@@ -25,6 +25,7 @@ let
   inherit (config.flake.lib)
     fleetDeployer
     machineSystems
+    mesh
     vars
     ;
   inventory = config.flake.clan.inventory.machines;
@@ -52,12 +53,38 @@ let
   # there only the power counts.
   idleSecondsOf = name: if lib.elem name macs then null else 1800;
   macs = lib.filter (name: config.flake.lib.hosts.${name}.class == "darwin") hosts;
-  # The host the build service runs on, whose gate waits for its builds.
+  # The host the build service runs on, whose gate waits for its work.
   buildHost = "magnetite";
+  # The units of the build host that a running build or its way in and out
+  # goes through: nixbot and its database, the store's daemon, the cache, the
+  # merge queue, and the name service, firewall, mesh and SSH that a fetch or a
+  # remote builder's connection needs. A release that touches one of them waits
+  # for running builds.
+  buildNeeds = [
+    "nixbot.service"
+    "nixbot.socket"
+    "nix-daemon.service"
+    "nix-daemon.socket"
+    "postgresql.service"
+    "niks3.service"
+    "nginx.service"
+    "gitea-mq.service"
+    "dnsmasq.service"
+    "firewall.service"
+    "tincr-${mesh.instance}.service"
+    "sshd.service"
+  ];
+  # What nixbot's units ask for and `buildNeeds` leaves out, with the reason.
+  buildNeedsLeftOut = {
+    "postgresql.target" =
+      "a switch starts targets and stops none of them; the server behind this one is postgresql.service";
+    "network-online.target" = "a switch starts targets and stops none of them";
+    "unclean-boot.service" = "only wanted, so nixbot goes on without it, and no switch restarts it";
+  };
 
   # Read back through the flake, so a check can render every reader below with
-  # another source.
-  inherit (config.flake.lib.fleetConvergence) source;
+  # another source, or another time limit.
+  inherit (config.flake.lib.fleetConvergence) source nixbotBusyLimit nixbotBusyEnds;
   # How the source's credential is presented: `cominAuth` to comin's remote,
   # `sourceEnvironment` to every git command of this repository's programs.
   # git runs a helper given as `!<command>` in a shell, with the operation as
@@ -529,12 +556,74 @@ let
       );
     };
 
+  # Judge of `buildNeeds` over the build host's `units` and, for each unit of
+  # nixbot's own, what it `asks` for.
+  buildNeedsProblems =
+    {
+      buildNeeds,
+      leftOut,
+      units,
+      asks,
+    }:
+    map (unit: "${buildHost} has no ${unit}, which flake.lib.fleetConvergence.buildNeeds names") (
+      lib.subtractLists units buildNeeds
+    )
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        unit: asked:
+        map (
+          other:
+          "${buildHost}'s ${unit} asks for ${other}, which is neither in flake.lib.fleetConvergence.buildNeeds nor in buildNeedsLeftOut"
+        ) (lib.subtractLists (buildNeeds ++ lib.attrNames leftOut) asked)
+      ) asks
+    );
+  # What nixbot's units ask for: Requires=, Wants= and BindsTo=, however the
+  # configuration states them.
+  nixbotAsks =
+    hostConfig:
+    lib.concatMapAttrs
+      (
+        type: suffix:
+        lib.mapAttrs'
+          (
+            name: unit:
+            lib.nameValuePair "${name}.${suffix}" (
+              lib.concatMap
+                (
+                  kind:
+                  lib.filter (other: other != "") (lib.splitString " " (toString (unit.unitConfig.${kind} or "")))
+                )
+                [
+                  "Requires"
+                  "Wants"
+                  "BindsTo"
+                ]
+            )
+          )
+          (
+            lib.filterAttrs (
+              name: _: name == "nixbot" || lib.hasPrefix "nixbot-" name
+            ) hostConfig.systemd.${type}
+          )
+      )
+      {
+        services = "service";
+        sockets = "socket";
+        timers = "timer";
+      };
+
   failures =
     name: hostConfig:
     let
       packages = packagesOf name;
     in
-    hostProblems {
+    lib.optionals (name == buildHost) (buildNeedsProblems {
+      inherit buildNeeds;
+      leftOut = buildNeedsLeftOut;
+      units = lib.attrNames hostConfig.systemd.units;
+      asks = nixbotAsks hostConfig;
+    })
+    ++ hostProblems {
       inherit name signers;
       facts = factsOf name hostConfig;
       isEnrolled = lib.elem name enrolled;
@@ -555,6 +644,36 @@ let
   # The gate's refusal of the pending generation, kept where a reboot leaves
   # it, unlike /run, so a laptop that restarts within the hour still posts.
   refusal = "/var/lib/fleet-converge/refusal.json";
+  # Every word a gate refuses with, for those who show why a host waits.
+  # checks.x86_64-linux.fleet-converge-gate compares the list with the
+  # program's own.
+  waitCodes = [
+    "record"
+    "trailer"
+    "observe-only"
+    "deploying"
+    "hold"
+    "watcher"
+    "activating"
+    "rejected"
+    "unproven"
+    "other-files"
+    "off-main"
+    "unproposed"
+    "backward"
+    "needs-push"
+    "machine-key-unknown"
+    "machine-key"
+    "laptop-active"
+    "laptop-battery"
+    "no-session"
+    "nixbot-unknown"
+    "nixbot-step"
+    "nixbot-busy"
+    "no-watcher"
+  ];
+  # The series in which the gate says why the host waits, and since when.
+  waitingSeries = "vanixiets_converge_waiting_since_timestamp_seconds";
 
   # Read by both fleet-converge-gate and fleet-converge-health: what the
   # start-up step of a confirmed release (start_up.py) works on.
@@ -578,34 +697,51 @@ let
   # /etc/${gateConfigEtc} by the host's convergence module. keyFile is the file
   # its configuration gives sops-nix as sops.age.keyFile; keyJson is the file
   # that names its machine keys at a commit, from the repository's top.
-  gateConfigOf = name: keyFile: {
-    host = name;
-    inherit keyFile;
-    keyJson = inSource "sops/machines/${name}/key.json";
-    laptop = lib.elem name laptops;
-    observeOnly = lib.elem name observeOnly;
-    nixbotMetrics = if name == buildHost then nixbotMetrics else null;
-    idleSeconds = idleSecondsOf name;
-    record = "/var/log/deploy-record.jsonl";
-    log = "/var/log/fleet-converge-gate.log";
-    activationWait = 7200;
-    confirmWindow = 300;
-    inherit failedAtArm afterBuild refusal;
-    submitWait = 30;
-    refusalPostAfter = 3600;
-    # Where the rollback watcher keeps the verdicts; /var/run is /run on NixOS.
-    verdicts = "/var/run/fleet-deploy";
-    # Held by switch-to-configuration for its whole run; no Mac has it.
-    activationLock = "/run/nixos/switch-to-configuration.lock";
-    inherit (startUpConfig)
-      currentSystem
-      profile
-      startUpTimeout
-      startUpGrace
-      startUpPosted
-      post
-      ;
-  };
+  gateConfigOf =
+    name: keyFile:
+    {
+      host = name;
+      inherit keyFile;
+      keyJson = inSource "sops/machines/${name}/key.json";
+      laptop = lib.elem name laptops;
+      observeOnly = lib.elem name observeOnly;
+      nixbotMetrics = if name == buildHost then nixbotMetrics else null;
+      idleSeconds = idleSecondsOf name;
+      record = "/var/log/deploy-record.jsonl";
+      log = "/var/log/fleet-converge-gate.log";
+      activationWait = 7200;
+      confirmWindow = 300;
+      inherit failedAtArm afterBuild refusal;
+      submitWait = 30;
+      refusalPostAfter = 3600;
+      # The code of the pending generation's refusal and since when it is this
+      # one, for the series waitingSeries.
+      waiting = "/var/lib/fleet-converge/waiting.json";
+      # Written when no generation waits. A start by the clock, one a minute,
+      # judges only when this file is missing or this many seconds old: with the
+      # seconds a run takes, every fifth start.
+      idle = "/run/fleet-converge/idle";
+      idleInterval = 270;
+      # Where the rollback watcher keeps the verdicts; /var/run is /run on NixOS.
+      verdicts = "/var/run/fleet-deploy";
+      # Held by switch-to-configuration for its whole run; no Mac has it.
+      activationLock = "/run/nixos/switch-to-configuration.lock";
+      inherit (startUpConfig)
+        currentSystem
+        profile
+        startUpTimeout
+        startUpGrace
+        startUpPosted
+        post
+        ;
+    }
+    // lib.optionalAttrs (name == buildHost) {
+      inherit buildNeeds;
+      nixbotBusyLimit = if nixbotBusyEnds then nixbotBusyLimit else null;
+      # How long the dry activation of a release may take. The deploy record's
+      # lock is held meanwhile, for which a deploy waits 600 s.
+      dryActivateTimeout = 120;
+    };
 
   # What fleet-converge-health reads on a host of `class` ("nixos" or
   # "darwin"), installed under /etc/${healthConfigEtc} by the host's
@@ -684,12 +820,26 @@ in
       planProblems
       parseNixConfig
       hostProblems
+      buildNeeds
+      buildNeedsLeftOut
+      buildNeedsProblems
+      nixbotAsks
+      waitCodes
+      waitingSeries
       activationFilesFrom
       factsOf
       failures
       gateConfigOf
       healthConfigOf
       ;
+    # How long, in seconds from a release's first refusal for nixbot's work,
+    # running builds may hold it: time for one evaluation and an ordinary
+    # build. In a long queue a build always runs.
+    nixbotBusyLimit = 600;
+    # Whether that limit holds. Without it a release that touches `buildNeeds`
+    # waits until no build runs. It rests on nixbot finishing the builds that a
+    # restart cut off, which vmTests.x86_64-linux.nixbot-restart shows.
+    nixbotBusyEnds = false;
     # The repository the converging hosts and the deploys read. `address` is
     # https:// or SSH; for SSH the forge's host key must be declared on every
     # host that reads the repository. `directory` holds the flake, "." for the

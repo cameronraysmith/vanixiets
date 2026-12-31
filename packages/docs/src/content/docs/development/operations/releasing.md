@@ -72,7 +72,7 @@ The `Main:` line names the released commit.
 |---|---|
 | pyrite | on mains power, once its screen is locked or nobody has used it for 30 minutes |
 | cinnabar | as soon as it sees it |
-| magnetite | once nixbot has no build and no step, such as a publication after a merge, running or waiting |
+| magnetite | once nixbot has no step, such as a publication after a merge, running or waiting. If the release restarts something that builds need, also once no build runs |
 | argentum, rosegold | on mains power, also while somebody uses it or nobody is logged in |
 | stibnite | on mains power, also while somebody uses it, once crs58 is logged in at the desktop |
 
@@ -174,14 +174,16 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `needs-push` | One deploy. The server has no record of which commit it runs, for example after a reinstall. | Run `just host update-ask <server>`. Once is enough. |
 | `machine-key` | Its key. The release names a machine key the server does not have. | If you replaced the key, run `just host update-ask <server>` with a root key plugged in. If nobody did, find out who changed `sops/machines/<server>/key.json` before anything else. |
 | `machine-key-unknown` | A key that can be compared. Either the server's own key file or the release's `key.json` cannot be read. It does not pass by itself. | See [below](#machine-key-unknown). |
-| `off-main`, `unproposed` | The commit on `main`, or on `deploy-proposed`, as the server last fetched them. It looks again every 5 minutes. | Wait 10 minutes. If it goes on, find out how that release was made, and release a proposed commit. |
-| `unproven` | Those branches, which it cannot read in its own copy of the repository. It looks again every 5 minutes. | If it goes on, look at `sudo comin status` on the server. |
+| `off-main`, `unproposed` | The commit on `main`, or on `deploy-proposed`, as the server last fetched them. It looks again every minute. | Wait 10 minutes. If it goes on, find out how that release was made, and release a proposed commit. |
+| `unproven` | Those branches, which it cannot read in its own copy of the repository. It looks again every minute. | If it goes on, look at `sudo comin status` on the server. |
 | `other-files` | A newer release. This one does not hold the files of the commit it names. It is posted at once, with high priority. | Release nothing until you know how it was made. `just release` never makes one like it. Then release the commit again. |
 | `rejected` | A newer release. This one failed here before. | Merge a fix or a revert, and release it. |
 | `backward` | A release that contains what it runs. The server runs a newer commit than the release, usually after a hand deploy. | Release that commit or a newer one. |
 | `watcher`, `activating`, `deploying` | The end of a deploy that is under way. | Wait. A watcher ends by itself; the post says how to end one that does not. |
-| `no-watcher` | The rollback watcher, the program that would bring the server back. It did not start, and the server takes no release without it. It tries again every 5 minutes. | Read what the watcher said: on a Mac the lines before this one in the same log, on a server `journalctl -u fleet-converge-gate`. If the release already mends that, [deploy it by hand](#deploy-by-hand). |
-| `nixbot-busy`, `nixbot-unknown` | A quiet build service (magnetite only). | Wait. For `nixbot-unknown`, check that the build service runs. |
+| `no-watcher` | The rollback watcher, the program that would bring the server back. It did not start, and the server takes no release without it. It tries again every minute. | Read what the watcher said: on a Mac the lines before this one in the same log, on a server `journalctl -u fleet-converge-gate`. If the release already mends that, [deploy it by hand](#deploy-by-hand). |
+| `nixbot-step` | The end of a step at nixbot, such as a publication (magnetite only). The restart could cut it off, and nixbot does not finish it then. | Wait. If one hangs, stop it on nixbot's page. |
+| `nixbot-busy` | The end of the builds that run (magnetite only). The release restarts something they need. Builds that only wait do not count. | Wait. |
+| `nixbot-unknown` | An answer (magnetite only): nixbot's metrics, or what the release would restart. It does not pass by itself. | If the text names the dry activation, run that by hand as root on magnetite. Otherwise see whether nixbot runs there. |
 | `laptop-active` | A locked screen or 30 idle minutes (pyrite only). | Lock pyrite's screen, or [deploy the release by hand](#deploy-by-hand). |
 | `laptop-battery` | Mains power (pyrite and the Macs). | Plug it in. |
 | `no-session` | A login at the Mac's desktop. The log names whose home needs it. | That person logs in there. |

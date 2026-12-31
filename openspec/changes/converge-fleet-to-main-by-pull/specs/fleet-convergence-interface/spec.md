@@ -472,12 +472,12 @@ On magnetite, the gate SHALL judge nixbot's work after every other rule, from ni
 
 1. It SHALL refuse with `nixbot-step` while an effect run or a work item of the kinds `effect`, `effects`, `event-restart` or `scheduled` is pending or running (`nixbot_effects`, `nixbot_work_queue`), whatever the switch would touch.
 2. Otherwise it SHALL accept when the switch would touch none of `flake.lib.fleetConvergence.buildNeeds`. The gate reads the lines of the dry activation that begin with `would `. One of these that it does not know, and an output without the line `would activate the configuration...`, SHALL count as a touched unit of that list; a line that begins otherwise, as those of the difference between the two systems do, says nothing.
-3. Otherwise it SHALL refuse with `nixbot-busy` while a build is `evaluating` or `building` (`nixbot_builds`), for at most one hour from its first such refusal of that generation, and accept after it. Pending builds SHALL NOT hold a release.
+3. Otherwise it SHALL refuse with `nixbot-busy` while a build is `evaluating` or `building` (`nixbot_builds`), for at most ten minutes from its first refusal of that generation with `nixbot-step` or `nixbot-busy`, whatever it refused for in between, and accept after it. Pending builds SHALL NOT hold a release.
 4. It SHALL refuse with `nixbot-unknown` when the endpoint does not answer, a series named here is missing, or the dry activation fails. This refusal SHALL NOT end by itself.
 
-`buildNeeds` SHALL name these units of magnetite: `nixbot.service`, `nix-daemon.service`, `nix-daemon.socket`, `postgresql.service`, `niks3.service`, `nginx.service`, `gitea-mq.service`, `dnsmasq.service`, `nftables.service`, the tincr daemon's unit and `sshd.service`. Evaluation SHALL fail when magnetite's configuration has no unit of one of these names, and when a unit that one of nixbot's units requires, wants or binds to is neither in the list nor in a second list that gives a reason for leaving it out.
+`buildNeeds` SHALL name these units of magnetite: `nixbot.service`, `nixbot.socket`, `nix-daemon.service`, `nix-daemon.socket`, `postgresql.service`, `niks3.service`, `nginx.service`, `gitea-mq.service`, `dnsmasq.service`, `firewall.service`, the tincr daemon's unit and `sshd.service`. Evaluation SHALL fail when magnetite's configuration has no unit of one of these names, and when a unit that one of nixbot's units requires, wants or binds to is neither in the list nor in a second list that gives a reason for leaving it out.
 
-**Reason**: nixbot takes its unfinished builds up again after a restart (`nixbot/recovery.py` at the locked revision), those that ran included, and never runs an effect again. So a cut effect is lost work, or half a publication, and a cut build only time. A build that fetches or a remote builder's connection can also fail when the name service, the network or the store's daemon restarts under it, and a failed build is not taken up again; that is what the wait for running builds protects. The hour bounds it, because evaluations run one after the other, and a long queue always has a build running.
+**Reason**: nixbot takes its unfinished builds up again after a restart (`nixbot/recovery.py` at the locked revision), those that ran included. With `modules/nixos/nixbot-effects-claim.patch` it also takes up a finished build whose effects it had not yet written down, which no metric shows. It never runs an effect of a push again that had begun. So a cut effect is lost work, or half a publication, and a cut build only time. A build that fetches or a remote builder's connection can also fail when the name service, the network or the store's daemon restarts under it, and a failed build is not taken up again; that is what the wait for running builds protects. The ten minutes bound it, because evaluations run one after the other, and a long queue always has a build running.
 
 #### Scenario: a release that touches nothing a build needs
 - **WHEN** the gate check judges magnetite with 13 builds pending and one evaluating, no effect pending or running, and a dry activation that names `perses.service` alone
@@ -488,24 +488,32 @@ On magnetite, the gate SHALL judge nixbot's work after every other rule, from ni
 - **THEN** the gate refuses both with `nixbot-step`
 
 #### Scenario: a release that restarts something a build needs
-- **WHEN** the gate check judges, for each unit of `buildNeeds`, a dry activation that names it, with one build running, with builds pending alone, and with one build running and a first refusal 61 minutes old
+- **WHEN** the gate check judges, for each unit of `buildNeeds`, a dry activation that names it, with one build running, with builds pending alone, and with one build running and a first refusal 11 minutes old
 - **THEN** the gate refuses the first with `nixbot-busy` and accepts the other two
 
 #### Scenario: nixbot or the dry activation does not answer
 - **WHEN** the gate check judges magnetite with the endpoint unanswered, with each named series missing, and with a dry activation that fails
-- **THEN** the gate refuses each with `nixbot-unknown`, also after an hour
+- **THEN** the gate refuses each with `nixbot-unknown`, also after 11 minutes and after an hour
+
+#### Scenario: refusals of several kinds
+- **WHEN** the gate check judges one generation that would restart nixbot, with an effect running, then under a hold, then with a build running, and again with a build running 11 minutes after the first of these; and once more for a newer generation at that time
+- **THEN** the gate refuses the first three with their own codes, accepts the fourth, and refuses the newer generation with `nixbot-busy`
 
 #### Scenario: a dry activation prints an unknown line
-- **WHEN** the gate check judges a dry activation that names `perses.service` alone and prints an unknown line that begins with `would `, with one build running, again when the first refusal is 61 minutes old, and once with an unknown line that begins otherwise
+- **WHEN** the gate check judges a dry activation that names `perses.service` alone and prints an unknown line that begins with `would `, with one build running, again when the first refusal is 11 minutes old, and once with an unknown line that begins otherwise
 - **THEN** the gate refuses the first with `nixbot-busy` and accepts the other two
 
 #### Scenario: a generation that another rule refuses
 - **WHEN** the gate check judges a generation whose `Main:` commit a rejected line names, and whose `switch-to-configuration` would leave a file behind
 - **THEN** the gate refuses it, and the file does not exist
 
+#### Scenario: a merge's effects outlive a restart of nixbot
+- **WHEN** the machine test restarts nixbot after the build of a push to the default branch has succeeded and before nixbot has written its effects down, once in the build's first run and once in the run that an earlier restart began
+- **THEN** each push's effect runs afterwards, exactly once
+
 #### Scenario: builds outlive a restart of nixbot
-- **WHEN** a machine test restarts nixbot while one build runs and one is pending
-- **THEN** both builds end with a verdict, without a new push
+- **WHEN** a machine test restarts nixbot while one build runs, one is evaluated and one is pending
+- **THEN** all three end with a verdict, without a new push
 
 ### Requirement: Why a host waits is a metric
 

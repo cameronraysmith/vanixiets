@@ -146,7 +146,7 @@ A vetted commit SHALL be offered to every converging host at once. No host SHALL
 
 ### Requirement: A release does not cut off the build host's work
 
-A release that magnetite takes by itself SHALL NOT interrupt a running effect of the build service, and SHALL NOT restart what a running build needs unless it has waited an hour for the builds to end. A release that restarts nothing of that kind SHALL NOT wait for builds.
+A release that magnetite takes by itself SHALL NOT interrupt a running effect of the build service, and SHALL NOT restart what a running build needs unless it has waited ten minutes for the builds to end. A release that restarts nothing of that kind SHALL NOT wait for builds.
 
 **Discharged by**: `fleet-convergence-interface` requirement `The gate on magnetite holds a release only for the nixbot work it would cut off`.
 
@@ -156,7 +156,7 @@ A release that magnetite takes by itself SHALL NOT interrupt a running effect of
 
 #### Scenario: a release that restarts the build service
 - **WHEN** a release that restarts nixbot appears while a build runs
-- **THEN** magnetite keeps its configuration until no build runs or an hour has passed, and the builds that were cut off run again
+- **THEN** magnetite keeps its configuration until no build runs or ten minutes have passed, and the builds that were cut off run again
 
 ### Requirement: A host that fails its health check after converging returns to its previous configuration
 

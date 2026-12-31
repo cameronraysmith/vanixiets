@@ -1441,6 +1441,18 @@ A deploy whose commit is a landed commit (a `batch landed` `sha`) runs every cha
 A deploy of any other commit, such as the forge's commit of a stack merge or a direct push to `main`, counts for no change.
 A boot record repeats the booted closure with no `previous_closure`, so a deploy is a record whose `closure` differs from its `previous_closure`.
 
+How long each host took from a release's signature to its converged line, in minutes; `release.ts` is the time of the signed commit, and `position` its place on `deploy`:
+
+```sql
+SELECT r."position", r."commit", d."host",
+       CAST(CAST(min(d."ts") AS BIGINT) - CAST(r."ts" AS BIGINT) AS DOUBLE) / 60000000.0 AS "minutes"
+FROM "release" AS r
+JOIN "deploy_record" AS d ON d."converged" = r."release"
+WHERE d."kind" = 'converged'
+GROUP BY r."position", r."commit", r."ts", d."host"
+ORDER BY r."position" DESC, "minutes"
+```
+
 ### When devloop-reconcile fails
 
 `devloop-reconcile.service` runs at 02:15 UTC over the previous UTC day, from 00:00 to 24:00, as its own PostgreSQL role, the journal reader and the store's `regulator`.

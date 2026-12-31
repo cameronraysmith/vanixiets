@@ -62,7 +62,7 @@ Revised on 2026-12-23, after a review of the whole plan, a runtime test of 2026-
 
 **magnetite converges too, last and bounded (D13)**
 - magnetite runs comin like every other host. comin's evaluations there wait on the host's evaluation lock, so they never run beside nixbot's, and comin's unit has a hard memory limit.
-- The gate on magnetite holds a release while a step of nixbot runs, and, only when the switch would restart something a build needs, for up to an hour while builds run. nixbot takes unfinished builds up again after a restart, but never a step.
+- The gate on magnetite holds a release while a step of nixbot runs, and, only when the switch would restart something a build needs, for up to ten minutes while builds run. nixbot takes unfinished builds up again after a restart, but never a step.
 
 **Rules for convergence (D5-D10, D15)**
 - Only forward: a host never switches to a revision older than the one it runs.

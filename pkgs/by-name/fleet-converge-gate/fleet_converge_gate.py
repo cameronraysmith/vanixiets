@@ -50,9 +50,24 @@ reboot, and posted once it has lasted `refusalPostAfter` seconds, or at once
 when no later run can accept it, through the ntfy client the file `post`
 names; an accepted generation removes the file,
 and an observe-only host keeps none and posts nothing.
+
+On the build service's host the gate asks nixbot last (nixbot_refusal): only
+for a generation that every other rule accepts does it run that system's
+`switch-to-configuration dry-activate` as root, and read nixbot's metrics after
+it. That run holds the switch's own lock, at which a deploy's activation would
+fail, so it happens under the deploy record's lock: a deploy sets its hold
+first, and waits.
+
+While a generation waits, its first refusal and since when stand in the
+textfile `waitingMetric` as one series, and in no other case is there a file.
+
+The timer and the launchd job start the gate every minute. Such a start ends
+at once (rests) unless a generation waited when the gate last judged, or
+`idleInterval` seconds have passed since.
 """
 
 import fcntl
+import http.client
 import json
 import os
 import pwd
@@ -65,7 +80,7 @@ from datetime import datetime, timezone
 
 from comin_api import COMIN_API
 from comin_idle_wait import WATCHERS, ending, running_watchers
-from start_up import convergence_line, report_start_up_failure, send_post, set_start_up
+from start_up import convergence_line, read_bounded, report_start_up_failure, send_post, set_start_up
 from waiting_values import WAITING
 
 DEFAULT_CONFIG = "/etc/fleet-converge/gate.json"
@@ -99,6 +114,17 @@ KINDS = {
     "rejected": ({"host", "kind", "rejected", "commit", "reason", "ts"}, set()),
     "waiting": ({"host", "kind", "waiting", "commit", "ts"}, set()),
 }
+# Every word the gate refuses with. flake.lib.fleetConvergence.waitCodes lists
+# the same ones for those who show them.
+CODES = (
+    "record", "trailer", "observe-only", "deploying", "hold", "watcher", "activating", "rejected",
+    "unproven", "other-files", "off-main", "unproposed", "backward", "needs-push",
+    "machine-key-unknown", "machine-key", "laptop-active", "laptop-battery", "no-session",
+    "nixbot-unknown", "nixbot-step", "nixbot-busy", "no-watcher",
+)
+# The refusals from whose first one the time limit of nixbot-busy runs.
+NIXBOT_WORK_CODES = {"nixbot-step", "nixbot-busy"}
+WAITING_SERIES = "vanixiets_converge_waiting_since_timestamp_seconds"
 
 TRAILER = re.compile(r"^([A-Za-z-]+):[ \t]*(.*?)[ \t]*$")
 
@@ -211,14 +237,18 @@ def attributed_commit(entries):
 def decide(config, facts, generation, entries_or_error, now):
     """The gate's decision.
 
-    config      host, laptop, observeOnly, nixbotMetrics, idleSeconds (None
-                where a laptop in use takes a release), keyFile and keyJson
+    config      host, laptop, observeOnly, nixbotMetrics, buildNeeds and
+                nixbotBusyLimit (None for no limit) where that is set,
+                idleSeconds (None where a laptop in use takes a release),
+                keyFile and keyJson
     facts       deploying (bool), watchers (the rollback watchers that run,
                 other than this generation's own, or None when they cannot be
                 read), watchersUnread (why not), activating (whether a system
                 is being activated), idleSeconds (number or None), onAC (bool
                 or None), withoutSession (the users of sessionUsers with no
-                desktop session, on darwin), nixbotWork (number or None), headMain (sha or None),
+                desktop session, on darwin), nixbot (what ask_nixbot read, once
+                it has), nixbotSince (when the generation was first refused for
+                nixbot's work, or None), headMain (sha or None),
                 descends ({sha: bool}: whether the generation's Main: commit
                 descends from or equals sha), heldKeys (the public halves of
                 the identities in the host's key file, or None when they cannot
@@ -237,8 +267,7 @@ def decide(config, facts, generation, entries_or_error, now):
     The first refusal is the reason reported; `append` holds a waiting line
     for each thing only a person can give the host that the commit waits for,
     written the first time the commit waits for it. With
-    nothing pending the decision logs nothing, since the timer runs the gate
-    every 5 minutes.
+    nothing pending the decision logs nothing.
     """
     host = config["host"]
     result = {"accept": False, "refusals": [], "append": [], "log": [], "watchers": []}
@@ -343,12 +372,11 @@ def decide(config, facts, generation, entries_or_error, now):
                 refuse("laptop-battery", "the host is not on AC power")
         if facts.get("withoutSession"):
             refuse("no-session", f"no desktop session of {', '.join(facts['withoutSession'])}, whose home needs one to activate")
-        if config.get("nixbotMetrics"):
-            work = facts.get("nixbotWork")
-            if work is None:
-                refuse("nixbot-unknown", "nixbot's metrics could not be read")
-            elif work != 0:
-                refuse("nixbot-busy", "nixbot has a build or a step pending or running")
+        # Last, since its answer comes from a program of the new system.
+        if config.get("nixbotMetrics") and not result["refusals"]:
+            refusal = nixbot_refusal(config, facts.get("nixbot"), facts.get("nixbotSince"), now)
+            if refusal is not None:
+                refuse(*refusal)
 
     if result["refusals"]:
         code, text = result["refusals"][0]
@@ -365,30 +393,118 @@ def run(*args, check=True, timeout=None):
     return subprocess.run(args, check=check, capture_output=True, text=True, timeout=timeout)
 
 
-def read_nixbot_work(url):
+def read_metrics(url):
+    """The text of the metrics endpoint, or None when it does not answer."""
     try:
         with urllib.request.urlopen(url, timeout=10) as response:
-            return nixbot_work(response.read().decode())
-    except OSError:
+            return response.read().decode()
+    except (OSError, http.client.HTTPException, ValueError):
         return None
+
+
+def ask_nixbot(config, system):
+    """What the switch to `system` would touch and then nixbot's metrics:
+    {output, why, metrics}, where `why` says why the dry activation failed. It
+    skips the switch's sync of the store, which waits for every running
+    build's writes."""
+    if system is None:
+        why, output = "comin names no system of this generation", ""
+    else:
+        why, output = read_bounded(
+            [f"{system}/bin/switch-to-configuration", "dry-activate"],
+            time.monotonic() + config["dryActivateTimeout"], 10, {**os.environ, "NIXOS_NO_SYNC": "1"})
+    return {"output": output, "why": why, "metrics": read_metrics(config["nixbotMetrics"])}
+
+
+# The work items that are a step, by their kind in nixbot's work queue. Of the
+# others, `change` and `rerun` build, `deliver` and `report` tell the forge,
+# `refresh-schedules` reads a repository's schedules; each goes on after a
+# restart.
+STEP_KINDS = {"effect", "effects", "event-restart", "scheduled"}
+SAMPLE = re.compile(r"(nixbot_builds|nixbot_effects|nixbot_work_queue)\{(.*)\} (\S+)")
 
 
 def nixbot_work(metrics):
-    """How much work a restart of nixbot would cut off; None when unknown: the
-    builds, and the work items not done, which a step after a merge is from the
-    push on. A deliver item only reports to the forge, and goes on after a
-    restart."""
-    builds, items = None, 0
+    """Whether a step is pending or running and how many builds run, or None
+    when one of the three metrics is missing or unreadable. nixbot always
+    writes a metric's TYPE line, and a sample only for a status that something
+    has."""
+    step, builds = False, 0
+    missing = {"nixbot_builds", "nixbot_effects", "nixbot_work_queue"}
     try:
         for line in metrics.splitlines():
-            name, _, value = line.rpartition(" ")
-            if name == "nixbot_queue_depth":
-                builds = float(value)
-            elif re.match(r'nixbot_work_queue\{(?!.*kind="deliver").*status="(pending|running)"', name):
-                items += float(value)
-    except ValueError:
+            if line.startswith("# TYPE "):
+                missing.discard(line.split()[2])
+            sample = SAMPLE.fullmatch(line)
+            if sample is None:
+                continue
+            name, labels, count = sample.group(1), dict(re.findall(r'(\w+)="([^"]*)"', sample.group(2))), int(float(sample.group(3)))
+            if name == "nixbot_builds":
+                builds += count if labels["status"] in ("evaluating", "building") else 0
+            elif labels["status"] in ("pending", "running") and (name == "nixbot_effects" or labels["kind"] in STEP_KINDS):
+                step = step or count > 0
+    except (ValueError, KeyError):
         return None
-    return None if builds is None else builds + items
+    return None if missing else (step, builds)
+
+
+# What a dry activation prints of itself. switch-to-configuration names the
+# units it would touch; sops-install-secrets, run as a unit, names one a line.
+WOULD_ACTIVATE = "would activate the configuration..."
+WOULD_TOUCH = re.compile(r"would (?:(?:stop|reload|restart|start) the following units: (.+)|(?:restart|reload) (\S+\.[a-z]+))")
+# The lines of switch-to-configuration, sops-install-secrets and
+# update-users-groups.pl that touch no system unit.
+WOULD_NOT_TOUCH = re.compile(
+    r"would (?:activate the configuration\.\.\."
+    r"|NOT stop the following changed units: .+"
+    r"|(?:stop|NOT restart|reload|restart|start) the following user units: .+"
+    r"|restart systemd"
+    r"|stop swap device: .+"
+    r"|(?:add|modify|remove) (?:rendered )?secrets?: .+"
+    r"|(?:revive|remove) (?:group|user) .+)"
+)
+
+
+def touched_needs(output, needs):
+    """What of `needs` the switch would touch by its dry activation's output,
+    and every line of it that may hide such a unit."""
+    lines = output.splitlines()
+    touched = []
+    for line in lines:
+        if not line.startswith("would "):
+            continue
+        named = WOULD_TOUCH.fullmatch(line)
+        if named is not None:
+            touched += [unit for unit in (named.group(1) or named.group(2)).split(", ") if unit in needs]
+        elif WOULD_NOT_TOUCH.fullmatch(line) is None:
+            touched.append(f"something unknown ({line[:200]})")
+    if WOULD_ACTIVATE not in lines:
+        touched.append("something unknown (its dry activation is cut short)")
+    return list(dict.fromkeys(touched))
+
+
+def nixbot_refusal(config, asked, since, now):
+    """Why nixbot's work holds the release, as (code, text), or None. nixbot
+    takes a build up again that a restart cut off, but no step of a push. So a
+    step holds every release, and a running build only one that touches what
+    builds need, until nixbotBusyLimit seconds after `since`."""
+    if asked is None:
+        return "nixbot-unknown", "nixbot was not asked"
+    work = None if asked["metrics"] is None else nixbot_work(asked["metrics"])
+    if work is None:
+        return "nixbot-unknown", "nixbot's metrics could not be read, or lack its builds, effects or work queue"
+    step, builds = work
+    if step:
+        return "nixbot-step", "nixbot has a step, such as a publication, pending or running"
+    if asked["why"] is not None:
+        return "nixbot-unknown", f"what the switch would restart is not known: {asked['why']}"
+    touched = touched_needs(asked["output"], config["buildNeeds"])
+    limit = config["nixbotBusyLimit"]
+    if not touched or not builds:
+        return None
+    if limit is not None and since is not None and (now - parse_ts(since)).total_seconds() >= limit:
+        return None
+    return "nixbot-busy", f"nixbot runs {builds} builds, and the switch would touch {', '.join(touched)}"
 
 
 def idle_seconds(darwin):
@@ -602,8 +718,6 @@ def host_facts(config, state, generation, entries, measured):
         facts["onAC"] = on_ac(darwin)
     if config.get("sessionUsers"):
         facts["withoutSession"] = [user for user in config["sessionUsers"] if not has_session(user)]
-    if config.get("nixbotMetrics"):
-        facts["nixbotWork"] = read_nixbot_work(config["nixbotMetrics"])
     # On darwin, what the run in comin's post-build command measured.
     facts.update(measured)
     return facts
@@ -655,11 +769,13 @@ def judge_fixture(path):
     if main and fixture.get("repository"):
         config = fixture["config"]
         facts = {**facts, **repository_facts(fixture["repository"], fixture["generation"]["deploy"], main, entries, config["keyJson"]), "heldKeys": held_keys(config["keyFile"])}
+    facts = {**facts, "nixbotSince": nixbot_since(fixture["config"], fixture.get("generation"))}
     result = decide(fixture["config"], facts, fixture.get("generation"), entries, now)
     with open(record, "a") as f:
         for line in result["append"]:
             f.write(json.dumps({**line, "ts": format_ts(now)}) + "\n")
     track_refusal(fixture["config"], fixture.get("generation"), result, now)
+    track_waiting(fixture["config"], fixture.get("generation"), result, now)
     print(json.dumps(result))
     return 0
 
@@ -669,17 +785,19 @@ REFUSAL_HINTS = {
     "hold": "It converges once the hold expires or root on {host} ends it, as releasing.md shows under End a hold.",
     "watcher": "It converges once no rollback watcher runs.",
     "activating": "It converges once that activation has ended.",
-    "unproven": "It judges again every 5 minutes. If it goes on, read `comin status` and the branches origin/main and origin/deploy-proposed in comin's repository on {host}.",
-    "off-main": "It judges again every 5 minutes, after comin's next fetch. If it goes on, find out who signed that release, and release a commit of main.",
-    "unproposed": "It judges again every 5 minutes, after comin's next fetch. If it goes on, see whether the commit was built and proposed, and release one that was.",
+    "unproven": "It judges again every minute. If it goes on, read `comin status` and the branches origin/main and origin/deploy-proposed in comin's repository on {host}.",
+    "off-main": "It judges again every minute. If it goes on after comin's next fetch, find out who signed that release, and release a commit of main.",
+    "unproposed": "It judges again every minute. If it goes on after comin's next fetch, see whether the commit was built and proposed, and release one that was.",
     "other-files": "No later run accepts it. Find out how that release was made before you sign another; the next release replaces it.",
     "needs-push": "Push-deploy it (just host update-ask {host}), which attributes a commit to it; it then converges.",
     "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one the release names; "
                    "otherwise find who changed {key_json}.",
     "machine-key-unknown": "Run `age-keygen -y {key_file} >/dev/null` as root on {host}, and read {key_json} on main.",
-    "no-watcher": "It tries again every 5 minutes, and takes no release without the watcher that would return it. "
+    "no-watcher": "It tries again every minute, and takes no release without the watcher that would return it. "
                   "What the watcher itself said stands before this in the log on a Mac, and in `journalctl -u fleet-converge-gate` on a server.",
-    "nixbot-busy": "It converges once nixbot has no build and no step pending or running.",
+    "nixbot-step": "The switch could cut the step off, and nixbot does not finish it then. It converges at a moment without one. If one hangs, stop it on nixbot's page.",
+    "nixbot-busy": "It converges once nixbot runs no build.",
+    "nixbot-unknown": "It does not pass by itself. If the text names the dry activation, run that by hand as root on {host}; otherwise see whether nixbot runs there.",
 }
 
 
@@ -699,13 +817,15 @@ def refusal_step(config, held, generation, result, now):
     """The refusal state after this judgement and the post it calls for.
 
     held is the state the last judgement left, {uuid, deploy, main, since,
-    posted, notArmed}, or None. Returns (state, post): a state of None removes the
-    file, and post is None or {title, message, priority}, due once per
-    generation: at once for URGENT_CODE, otherwise after refusalPostAfter
-    seconds of refusal. A
-    judgement whose every refusal is a LAPTOP_CODES one keeps no state. The
-    first NOT_ARMED_CODE starts a refusal of its own, with its own hour and
-    post: the gate had accepted, which ended every refusal before it.
+    posted, notArmed, nixbotSince}, or None. Returns (state, post): a state of
+    None removes the file, and post is None or {title, message, priority}, due
+    once per generation: at once for URGENT_CODE, otherwise after
+    refusalPostAfter seconds of refusal. A judgement whose every refusal is a
+    LAPTOP_CODES one keeps no state. The first NOT_ARMED_CODE starts a refusal
+    of its own, with its own hour and post: the gate had accepted, which ended
+    every refusal before it.
+    nixbotSince is the time of the generation's first NIXBOT_WORK_CODES
+    refusal, and stays through every other refusal of it.
     """
     if generation is None:
         return held, None
@@ -715,9 +835,14 @@ def refusal_step(config, held, generation, result, now):
     if codes and codes <= LAPTOP_CODES:
         return None, None
     not_armed = NOT_ARMED_CODE in codes
-    if held is None or held.get("uuid") != generation["uuid"] or (not_armed and not held.get("notArmed")):
+    earlier = held if held is not None and held.get("uuid") == generation["uuid"] else {}
+    if not earlier or (not_armed and not earlier.get("notArmed")):
         main = main_of(generation.get("message"))
         held = {"uuid": generation["uuid"], "deploy": generation["deploy"], "main": main, "since": format_ts(now), "posted": False, "notArmed": not_armed}
+        if "nixbotSince" in earlier:
+            held["nixbotSince"] = earlier["nixbotSince"]
+    if codes & NIXBOT_WORK_CODES and "nixbotSince" not in held:
+        held = {**held, "nixbotSince": format_ts(now)}
     urgent = [refusal for refusal in result["refusals"] if refusal[0] == URGENT_CODE]
     lasted = (now - parse_ts(held["since"])).total_seconds()
     if held["posted"] or (not urgent and lasted <= config["refusalPostAfter"]):
@@ -754,15 +879,95 @@ def track_refusal(config, generation, result, now):
             log(config, [f"fleet-converge-gate: {config['host']}: could not post the refusal ({type(failed).__name__}); the next run tries again"])
             state = {**state, "posted": False}
     if state is None:
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
+        remove(path)
     elif state != held:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path + ".tmp", "w") as f:
-            json.dump(state, f)
-        os.replace(path + ".tmp", path)
+        write_file(path, json.dumps(state))
+
+
+def nixbot_since(config, generation):
+    """When the pending generation was first refused for nixbot's work, by the
+    `refusal` file; None when it was not, or an earlier gate wrote the file."""
+    try:
+        with open(config.get("refusal") or "") as f:
+            held = json.load(f)
+    except (FileNotFoundError, ValueError):
+        return None
+    return held.get("nixbotSince") if generation is not None and held.get("uuid") == generation["uuid"] else None
+
+
+def track_waiting(config, generation, result, now):
+    """Write the textfile `waitingMetric`: one series with the refusal that
+    holds the pending generation and since when it is this one. The time is
+    kept in the file `waiting`, which a reboot leaves, unlike the textfile.
+    With no refusal there is no textfile, nor while comin does not answer.
+    Failing here keeps no release back."""
+    path = config.get("waitingMetric")
+    if not path:
+        return
+    try:
+        if generation is None or result["accept"]:
+            remove(path)
+            remove(config["waiting"])
+            return
+        wait = {"uuid": generation["uuid"], "code": result["refusals"][0][0]}
+        try:
+            with open(config["waiting"]) as f:
+                held = json.load(f)
+        except (FileNotFoundError, ValueError):
+            held = {}
+        if {**held, **wait} != held:
+            held = {**wait, "since": now.timestamp()}
+            write_file(config["waiting"], json.dumps(held))
+        labels = f'code="{wait["code"]}",commit="{(main_of(generation.get("message")) or "")[:12]}"'
+        write_file(path, (
+            f"# HELP {WAITING_SERIES} Since when the host's gate refuses the pending release with this code.\n"
+            f"# TYPE {WAITING_SERIES} gauge\n"
+            f"{WAITING_SERIES}{{{labels}}} {held['since']:.0f}\n"))
+    except OSError as e:
+        log(config, [f"fleet-converge-gate: {config['host']}: cannot keep why the release waits: {e}"])
+
+
+def remove(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def write_file(path, text):
+    """Replace the file by a rename. The new one is made and never opened: the
+    textfile's directory belongs to node_exporter's user, who could have put a
+    link there."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    remove(path + ".tmp")
+    with open(path + ".tmp", "x") as f:
+        f.write(text)
+    os.replace(path + ".tmp", path)
+
+
+def rests(config):
+    """Whether the clock started this run and nothing calls for it: no build
+    was handed over, no generation waited at the last judgement, and that was
+    less than `idleInterval` seconds ago. systemd names the timer in
+    TRIGGER_UNIT; launchd does not tell its interval from a person."""
+    if not config.get("idle") or os.path.exists(config["afterBuild"]):
+        return False
+    if sys.platform != "darwin" and "TRIGGER_UNIT" not in os.environ:
+        return False
+    try:
+        return 0 <= time.time() - os.path.getmtime(config["idle"]) < config["idleInterval"]
+    except FileNotFoundError:
+        return False
+
+
+def note_idle(config, idle):
+    """Leave for `rests` whether a generation waits."""
+    if not config.get("idle"):
+        return
+    if idle:
+        write_file(config["idle"], "")
+    else:
+        remove(config["idle"])
 
 
 def main():
@@ -775,6 +980,8 @@ def main():
         config = json.load(f)
     if os.environ.get("COMIN_PHASE") == "build":
         return hand_off(config)
+    if rests(config):
+        return 0
     # A start merged into this run's job leaves its note for the next turn.
     while True:
         status = judge_once(config, take_hand_off(config))
@@ -1047,10 +1254,14 @@ def judge_once(config, handed):
         state = await_submission(config, handed["uuid"]) if handed else comin_state(config)
     except COMIN_FAILURES as e:
         log(config, [f"fleet-converge-gate: {config['host']}: comin status failed ({type(e).__name__}); nothing judged"])
+        note_idle(config, True)
+        if config.get("waitingMetric"):
+            remove(config["waitingMetric"])
         return 1
     generation = pending_generation(state)
     if generation is None:
         record_unchanged(config)
+    note_idle(config, generation is None)
     # deploy-record-append takes the same lock, so no hold is appended between
     # the read of the record and comin's acceptance.
     with open(config["record"] + ".lock", "a") as lock:
@@ -1061,8 +1272,17 @@ def judge_once(config, handed):
             entries = e
         measured = (handed or {}).get("memory") or {}
         facts = host_facts(config, state, generation, entries, measured) if generation else {}
+        if config.get("nixbotMetrics"):
+            facts["nixbotSince"] = nixbot_since(config, generation)
         now = datetime.now(timezone.utc)
         result = decide(config, facts, generation, entries, now)
+        # Every other rule accepts the generation, and nixbot was not asked.
+        if [code for code, _ in result["refusals"]] == ["nixbot-unknown"]:
+            facts["activating"] = activation_runs(config)
+            if not facts["activating"]:
+                facts["nixbot"] = ask_nixbot(config, out_path_of(state, generation["uuid"]))
+                now = datetime.now(timezone.utc)
+            result = decide(config, facts, generation, entries, now)
         if result["accept"] and activation_runs(config):
             result = decide(config, {**facts, "activating": True}, generation, entries, now)
         log(config, result["log"])
@@ -1076,6 +1296,7 @@ def judge_once(config, handed):
                 log(config, [f"fleet-converge-gate: {config['host']} generation {generation['uuid']} refused: {': '.join(refusal)}"])
                 result = {**result, "accept": False, "refusals": [refusal]}
     track_refusal(config, generation, result, now)
+    track_waiting(config, generation, result, now)
     return 0
 
 
@@ -1089,11 +1310,7 @@ def hand_off(config, darwin=sys.platform == "darwin"):
     note = {"uuid": os.environ.get("COMIN_GENERATION", "")}
     if darwin:
         note["memory"] = memory_facts()
-    path = config["afterBuild"]
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "w") as f:
-        json.dump(note, f)
-    os.replace(path + ".tmp", path)
+    write_file(config["afterBuild"], json.dumps(note))
     start = START_COMMAND["darwin" if darwin else "nixos"]
     try:
         subprocess.run(start, check=True, timeout=COMIN_TIMEOUT)

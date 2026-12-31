@@ -163,6 +163,10 @@
       # RestartChangesSystem reads: written to the textfile collector by
       # flake.modules.nixos.start-up-probe on every NixOS host.
       config.flake.lib.startUpProbe.seriesName
+      # Why a host waits to take a release, and since when: written to the
+      # textfile collector by fleet-converge-gate on every host that takes
+      # releases.
+      config.flake.lib.fleetConvergence.waitingSeries
       # GitHub's last accepted delivery to the merge queue, which
       # MergeQueueDeaf reads: written to the textfile collector by
       # flake.modules.nixos.queue-delivery-probe on magnetite.
@@ -325,6 +329,7 @@
       "vanixiets_swap_used_bytes"
       "nix_daemon_busy_worker_age_seconds"
       "vanixiets_activation_timestamp_seconds"
+      config.flake.lib.fleetConvergence.waitingSeries
     ];
 
     # ADR-004:121's launchd allow-list, by label, as glob patterns; each
