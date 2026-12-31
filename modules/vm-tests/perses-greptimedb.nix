@@ -1060,14 +1060,44 @@
                   assert got[0][1] == -2.0, f"a merge that no server runs reads as {got}"
                   got = delivery_rows("recent-changes/0", queries["recent-changes/0"], *UNDEPLOYED_HOURS)
                   assert [row[2:3] + row[7:10] for row in got] == [["vanixiets #5012", "not yet", "not yet", 0]], got
-                  store_sql(two_repositories_link(BASE), "devloop", netrc="collector")
-                  got = delivery_rows("recent-changes/0", queries["recent-changes/0"], *TWO_REPOSITORIES_EXPECTED["recent-changes/0"][0])
-                  assert got[:4] == both["recent-changes/0"][:4], got
-                  taken = new_york(BASE - 12 * 3600)
-                  assert got[4][7:10] == [taken, taken, 1], got[4]
-                  got = delivery_rows(key, queries[key], *UNLINKED_HOURS)
-                  assert rows_equal(got, [[(BASE + UNLINKED_HOURS[1] * 3600) * 1000, 6 * 3600.0]]), got
-                  ok("two repositories with the same pull request numbers and check names stay apart, and a record that names a merge commit gives its deployment")
+                  for statement in exports_fixture(BASE):
+                      store_sql(statement, "devloop", netrc="collector")
+                  changes = "recent-changes/0"
+                  span = TWO_REPOSITORIES_EXPECTED[changes][0]
+                  text = queries[changes]
+
+                  def orbifold_changes(text):
+                      return [row[2:3] + row[7:10] for row in delivery_rows(changes, text, *span) if row[2].startswith("orbifold")]
+
+                  want = delivery_expected({changes: EXPORTS_CHANGES}, BASE, 0)[changes]
+                  assert orbifold_changes(text) == want, (orbifold_changes(text), want)
+                  others = [row for row in delivery_rows(changes, text, *span) if not row[2].startswith("orbifold")]
+                  assert others == both[changes][:4], others
+                  for name, old, new in [
+                      ("exportedByAnyMerge", ' AND l."exported" = (p."changed" IS NOT NULL)', ""),
+                      ("unchangedNotRecorded", "WHEN NOT p.\"changed\" THEN 'servers unchanged' ", ""),
+                  ]:
+                      assert old in text and orbifold_changes(text.replace(old, new)) != want, f"mutant {name} accepted"
+                      print(f"mutant {name} rejected: {changes}")
+                  exported = {}
+                  for key, ((first, last), encoded) in EXPORTS_EXPECTED.items():
+                      exported[key] = delivery_expected({key: encoded}, BASE, BASE + last * 3600)[key]
+                      got = delivery_rows(key, queries[key], first, last)
+                      assert rows_equal(got, exported[key]), (key, got, exported[key])
+                  for name, (key, old, new) in EXPORTS_MUTANTS.items():
+                      assert old in queries[key], f"mutant {name} finds nothing to replace in {key}"
+                      got = delivery_rows(key, queries[key].replace(old, new), *EXPORTS_EXPECTED[key][0])
+                      assert not rows_equal(got, exported[key]), f"mutant {name} accepted: {key} returns {got}"
+                      print(f"mutant {name} rejected: {key} returns {got}")
+                  key = "tile-deploy/0"
+                  got = delivery_rows(key, queries[key], *EXPORTED_HOURS)
+                  assert got[0][1] == -2.0, f"an exported merge that no server runs reads as {got}"
+                  got = delivery_rows(key, queries[key].replace(' AND count(p."changed") = 0', ""), *EXPORTED_HOURS)
+                  assert got[0][1] == -1.0, f"mutant exportedUnknown accepted: {got}"
+                  got = delivery_rows(changes, text, *EXPORTED_HOURS)
+                  assert [row[2:3] + row[7:10] for row in got] == [["orbifold #5015", "not yet", "not yet", 0]], got
+                  ok("a merge in orbifold is deployed when a server takes its public commit or a later one, and a merge that changes no server is not counted")
+                  ok("two repositories with the same pull request numbers and check names stay apart")
 
               with subtest("17: the old address of each renamed view redirects to its new one"):
                   for old, new in MOVED_VIEWS.items():
