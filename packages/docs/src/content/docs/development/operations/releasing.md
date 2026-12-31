@@ -4,7 +4,7 @@ description: "The operator's runbook for releases: how to release, deploy a rele
 ---
 
 A merge changes no server.
-You release a merged commit by signing it with a steering key, which lives on a security key, and pyrite, cinnabar and magnetite then take it by themselves, all at once.
+You release a merged commit by signing it with a release key, which lives on a security key, and pyrite, cinnabar and magnetite then take it by themselves, all at once.
 
 **When to release.** Once a week is a good rhythm, and whenever you want a merged change on the servers.
 Every morning something waits, the post `ReleaseAwaited` on `fleet-alerts` says how many merges, and since when.
@@ -165,7 +165,7 @@ Never move `deploy` back to be rid of the commit. The servers would refuse the b
 ### No commit on `deploy` is signed by a listed key
 
 `just release` then says that it sees no release and cannot tell whether the commit it offers is older than what the servers run.
-That is expected right after you replaced a steering key. If you replaced none, answer `no` and ask.
+That is expected right after you replaced a release key. If you replaced none, answer `no` and ask.
 
 ## A server that does not take a release
 

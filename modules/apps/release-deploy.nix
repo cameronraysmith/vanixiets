@@ -55,7 +55,7 @@ in
             '';
           }
         );
-        meta.description = "Sign a proposed main commit with a steering key and push it as a release for the converging hosts";
+        meta.description = "Sign a proposed main commit with a release key and push it as a release for the converging hosts";
       };
     };
 }
