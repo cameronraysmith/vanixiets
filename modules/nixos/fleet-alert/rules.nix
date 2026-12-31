@@ -2323,7 +2323,7 @@ in
                   for = "0s";
                   severity = "warning";
                   annotations = {
-                    summary = "Requests to the production instance of ${app} fail: in the last 10 min at least 5 requests, and more than 2 % of all, got a server error from ${app} itself (HTTP status 500 or higher). Health checks are not counted. The dashboard \"${app}\" shows the error rate by build: https://obs.scientistexperience.net/projects/fleet/dashboards/${app}?var-environment=production. If the errors began with the newest build, revert the commit \"run ${app} ... in production\" on orbifold's main; its message says whether the data has to be put back too";
+                    summary = "Requests to the production instance of ${app} fail: in the last 10 min at least 5 requests, and more than 2 % of all, got a server error from ${app} itself (HTTP status 500 or higher). Health checks are not counted. The dashboard \"${app}\" shows the error rate by build: https://obs.scientistexperience.net/projects/fleet/dashboards/${app}?var-environment=production. If the errors began with the newest build, revert the newest commit on orbifold's main that puts a build of ${app} into production (git log --grep='${app} .*production'); its message says whether the data has to be put back too";
                     resolved = "In the last 10 min fewer than 5 requests to the production instance of ${app} failed, or no more than 2 % of them. This is also the case without any visitors, so check the dashboard \"${app}\" before you consider the problem fixed";
                   };
                 }
