@@ -1,10 +1,13 @@
 # The commit and the source hash are in pin.json: Renovate proposes the head
 # of the branch it names, and realize-pin rewrites both. passthru.src is this
 # fetch itself, so the realizer's src step hashes `.#agent-plugins-cloudflare.src`.
-{ lib, fetchFromGitHub }:
+{
+  inputs,
+  fetchFromGitHub,
+}:
 let
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "agent-plugins-cloudflare";
     })
     pin

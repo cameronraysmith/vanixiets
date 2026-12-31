@@ -5,6 +5,7 @@
 # update fails with a hash mismatch instead of reusing a stale output.
 {
   lib,
+  inputs,
   runCommand,
   apm,
   git,
@@ -14,7 +15,7 @@
   apmDepsHash,
 }:
 let
-  pluginGroups = import ../../../modules/lib/_plugin-groups.nix;
+  inherit (inputs.self.lib) pluginGroups;
   pluginsDir = pluginGroups.root;
   # Every skill group, independent of the compose's firstPartyPackages, so a
   # narrowed package list cannot change the content under an unchanged name.

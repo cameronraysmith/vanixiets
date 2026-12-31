@@ -309,7 +309,7 @@
               echo dirty > "$WORK/f"
               echo dirty > "$WORK/uncommitted"
               mkdir -p "$WORK/modules/lib"
-              touch "$WORK/modules/lib/_fleet-source.nix"
+              touch "$WORK/modules/lib/fleet-convergence.nix"
             }
             # untouched: the working copy's branch, HEAD and edits are as fresh left them.
             untouched() {

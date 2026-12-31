@@ -1,6 +1,6 @@
 # vanixiets-root: prints the directory that holds vanixiets in the git
 # repository it is run in. That is the nearest one with
-# modules/lib/_fleet-source.nix, from the current directory up to the
+# modules/lib/fleet-convergence.nix, from the current directory up to the
 # repository's top. Fails where there is none, so that no program works on
 # another repository's files instead.
 #
@@ -23,10 +23,10 @@ refuse() {
 }
 
 dir=$(pwd -P)
-while [ ! -e "$dir/modules/lib/_fleet-source.nix" ]; do
+while [ ! -e "$dir/modules/lib/fleet-convergence.nix" ]; do
   if [ "$dir" = "$top" ] || [ "$dir" = / ]; then
     [ -z "$own" ] || refuse
-    echo "vanixiets-root: no vanixiets here: no modules/lib/_fleet-source.nix from $(pwd -P) up to $top" >&2
+    echo "vanixiets-root: no vanixiets here: no modules/lib/fleet-convergence.nix from $(pwd -P) up to $top" >&2
     exit 1
   fi
   dir=$(dirname "$dir")

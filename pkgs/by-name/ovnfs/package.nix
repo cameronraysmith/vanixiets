@@ -1,5 +1,6 @@
 {
   lib,
+  inputs,
   stdenv,
   buildGo127Module,
   fetchFromGitHub,
@@ -8,8 +9,7 @@
   go_1_27,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "ovnfs"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "ovnfs"; })
     pin
     pinPlan
     ;

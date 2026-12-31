@@ -28,8 +28,16 @@
       # the system that the build server made from the other repository.
       isThere = builtins.pathExists ../../../../apps/ironstar/flake.nix;
       lock = builtins.readFile ../../../../apps/ironstar/flake.lock;
-      # The evaluator that nixbot uses has no getFlake for a directory in a tree.
-      ironstar = import ../../../../modules/_call-flake.nix lock {
+      # The evaluator that nixbot uses has no getFlake for a directory in a tree. So
+      # this is Nix's own program for it, from the source that the repository around
+      # this directory pins in its lock.
+      callFlake =
+        let
+          inherit (lib.importJSON ../../../../flake.lock) nodes root;
+          source = builtins.fetchTree nodes.${nodes.${root}.inputs.nix-source}.locked;
+        in
+        import "${source}/src/libflake/call-flake.nix";
+      ironstar = callFlake lock {
         ${(builtins.fromJSON lock).root} = {
           inherit (self) sourceInfo;
           dir = "apps/ironstar";

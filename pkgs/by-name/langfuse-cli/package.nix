@@ -13,6 +13,7 @@
 # langfuse-query check builds from this package's contracts.
 {
   lib,
+  inputs,
   stdenvNoCC,
   fetchurl,
   makeWrapper,
@@ -21,7 +22,7 @@
 }:
 let
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "langfuse-cli";
     })
     pin

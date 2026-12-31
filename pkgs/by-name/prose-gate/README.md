@@ -11,17 +11,17 @@ Code blocks, inline code, indented blocks in comments and the `description` in a
 
 ## The shared copy
 
-`kit/` is the directory `kit/prose-gate` of the repository `sciexp/orbifold` at commit `4594037b73354c1fef8d01c275a51d72ae9272c2`, byte for byte.
-It has the program, its test, the common list `rules.ini` and the rules in `styles/`, and `package.nix` builds it.
-Two parts of it are not used here: its flake module `default.nix`, for which this repository has `modules/prose-gate.nix`, and its own build of uncomment, in place of which `package.nix` gives it our `uncomment-bin`.
-Do not edit it: change the original, then copy the directory anew and write its commit and its tree here.
+`kit/` has the program, its test, the common list `rules.ini` and the rules in `styles/`.
+They come from the directory `kit/prose-gate` of the repository `sciexp/orbifold` at commit `4594037b73354c1fef8d01c275a51d72ae9272c2`, byte for byte.
+Do not edit them: change the original, then copy the same files anew and write the commit here.
+`package.nix` builds them. It began as the package of the original and is kept here by itself, so a change of the original's package, such as a new test of a rule, is made in it by hand.
+The commit hook is not copied either: this repository has it in `modules/prose-gate.nix`.
 
-The git tree of both directories has to be `6b19e399b8fee9a04a173d2349b350cf4da4a7b1`.
-The first command prints it for a commit of this repository, the second in a clone of the original:
+Every line that the first command prints for a commit of this repository has to stand among those that the second prints in a clone of the original:
 
 ```bash
-git rev-parse <commit>:pkgs/by-name/prose-gate/kit
-git rev-parse 4594037b7:kit/prose-gate
+git ls-tree <commit>:pkgs/by-name/prose-gate/kit
+git ls-tree 4594037b7:kit/prose-gate
 ```
 
 The rules come from [vale-llm-slop](https://github.com/Syntaf/vale-llm-slop) and [vale-ai-tells](https://github.com/tbhb/vale-ai-tells), both under the MIT licence; the package installs both licence files beside them.

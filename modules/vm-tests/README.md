@@ -283,6 +283,7 @@ What it establishes:
 - a second run of `fleet-records`, once the rows of the first have arrived, writes nothing but its `look`, so each time, text and null comes back from the store as it was written;
 - an episode that ended and returns has an empty `ended_at` again;
 - both hold across a file that was moved because it was full, and the receiver read each line of every file once;
+- the span in the evaluator's file reaches `look`, and without that file the unit does not fail but the last-success stamp stays old;
 - another account reads neither folder.
 
 The rules of the programs are held by their unit tests.

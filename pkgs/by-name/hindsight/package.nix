@@ -17,6 +17,7 @@
 # Source: https://github.com/vectorize-io/hindsight
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   autoPatchelfHook,
@@ -25,8 +26,7 @@
 }:
 let
   inherit (stdenv.hostPlatform) system;
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "hindsight"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "hindsight"; })
     pin
     pinPlan
     ;

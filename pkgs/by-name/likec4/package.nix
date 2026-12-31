@@ -21,8 +21,7 @@
   dejavu_fonts,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "likec4"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "likec4"; })
     pin
     pinPlan
     ;

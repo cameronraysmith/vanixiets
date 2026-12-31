@@ -30,6 +30,7 @@
 # source: https://github.com/svkozak/pi-acp
 {
   lib,
+  inputs,
   buildNpmPackage,
   fetchFromGitHub,
   nodejs,
@@ -37,8 +38,7 @@
   writableTmpDirAsHomeHook,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "pi-acp"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "pi-acp"; })
     pin
     pinPlan
     ;

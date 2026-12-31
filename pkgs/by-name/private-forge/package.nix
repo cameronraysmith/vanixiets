@@ -2,8 +2,12 @@
 # runtime test of the source setting. `private-forge <port> <directory>
 # <token>` serves the bare repositories in the directory to a client whose
 # password is the token, and answers any other 401.
-{ pkgs }:
-pkgs.writers.writePython3Bin "private-forge" { flakeIgnore = [ "E501" ]; } ''
+{
+  lib,
+  writers,
+  gitMinimal,
+}:
+(writers.writePython3Bin "private-forge" { flakeIgnore = [ "E501" ]; } ''
   import base64
   import gzip
   import os
@@ -34,7 +38,7 @@ pkgs.writers.writePython3Bin "private-forge" { flakeIgnore = [ "E501" ]; } ''
       def upload_pack(self, path, *args, stdin=b""):
           repository = os.path.join(root, os.path.basename(path))
           return subprocess.run(
-              ["${pkgs.gitMinimal}/bin/git", "-c", "safe.directory=*", "upload-pack", "--stateless-rpc", *args, repository],
+              ["${gitMinimal}/bin/git", "-c", "safe.directory=*", "upload-pack", "--stateless-rpc", *args, repository],
               input=stdin, stdout=subprocess.PIPE, check=True, env={**os.environ, "GIT_PROTOCOL": self.headers.get("Git-Protocol", "")},
           ).stdout
 
@@ -60,4 +64,11 @@ pkgs.writers.writePython3Bin "private-forge" { flakeIgnore = [ "E501" ]; } ''
 
 
   ThreadingHTTPServer(("", port), Forge).serve_forever()
-''
+'').overrideAttrs
+  {
+    meta = {
+      description = "Serve git repositories over HTTP to clients with a token, for tests";
+      license = lib.licenses.mit;
+      mainProgram = "private-forge";
+    };
+  }

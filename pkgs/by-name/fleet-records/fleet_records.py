@@ -8,20 +8,25 @@ The dashboards "Alerts" and "Host deployments" show these tables:
   about: `release` (the host's comin took a release by itself), `request` (through the deployer), `by_hand`, `boot`,
   `way_back` (the return to the system before, after a failure).
 - rule_change: when a rule was added, changed or removed, with the commit that brought it.
-- look: for each source and hour, whether this program could read it, so that an hour without alerts can be told from
-  an hour in which nobody looked.
+- look: for each source and hour, whether this program could read it. The rows with source `alerts` and subject
+  `evaluator` say instead when the alert rules were evaluated; only they tell an hour without alerts from an hour in
+  which nobody looked.
 
 A `hold` in deploy_record is what somebody who deploys to a host leaves there, so that comin does not replace the system
 until the hold ends; a row of kind `release` ends it early. Everywhere else a release is a signed version of the
 servers' configuration, and a row of kind `rejected` says that the host's health check refused one.
 
 Reads the store with an account that can only read, and appends to <out>/<table>.jsonl the rows that the
-store does not have yet, or has with other fields. The collector ships these lines. A row that is written
-again has the same key and time as before, and in the store takes the place of the earlier one.
-So a run that is killed does no harm, nor does one whose lines have not arrived when the next one starts.
+store does not have yet, or has with other fields. The collector ships these lines. The store upserts on primary key
+and time index, and both are derived from the source rows, so every run is idempotent: one may be killed, or start
+before the lines of the last one have arrived.
 
-Episodes and deploys that began in the last 90 days are made anew each time. One that began earlier stays as it was
-last written, also when it ends later.
+Each run recomputes the episodes and deploys that began in the last 90 days. It also recomputes every older episode that
+in the store is open or ended within them, since an alert that fires again soon after its end keeps its first `fired_at`.
+Other rows are never written again.
+
+If the tables are emptied and filled anew, set SPAN for that run to the age of the oldest alert that is still open: with
+no stored row, one that began before the span is not found.
 
 What the records do not tell is null, or the word not_known. The absence of a failure is never written as healthy.
 """
@@ -41,7 +46,7 @@ import urllib.request
 US = 1_000_000
 HOUR = 3600 * US
 DAY = 24 * HOUR
-SPAN = 90 * DAY  # what began earlier is left as it stands
+SPAN = 90 * DAY  # recomputed at each run; an episode is until it has been over for as long
 PAUSE = 15 * 60 * US  # after a longer pause between two runs the hour's row in `look` says "partly"
 
 # The key of each table and its time. A row is recognized by them, so a change of how they are made writes every row a
@@ -91,14 +96,16 @@ class Store:
             token = base64.b64encode(f"{user}:{password}".encode()).decode()
             self.headers = {"Authorization": f"Basic {token}"}
 
-    def rows(self, table, columns, extra=(), when=None, since=None):
-        """`columns` by name, times as microseconds; `extra`: (name, expression); only from `since` on in the column `when`."""
+    def rows(self, table, columns, extra=(), when=None, since=None, or_unfinished=False):
+        """`columns` by name, times as microseconds; `extra`: (name, expression); only from `since` on in the column `when`,
+        and with `or_unfinished` also the episodes that are open or ended since then."""
         parts = [f'CAST("{c}" AS BIGINT) AS "{c}"' if c in TIMES else f'"{c}"' for c in columns]
         parts += [f'{expression} AS "{name}"' for name, expression in extra]
         names = [*columns, *(name for name, _ in extra)]
         sql = f'SELECT {", ".join(parts)} FROM "{table}"'
         if since is not None:
-            sql += f' WHERE "{when}" >= to_timestamp_micros({since})'
+            sql += f' WHERE "{when}" >= to_timestamp_micros({since})' + (
+                f' OR "ended_why" IS NULL OR "ended_at" >= to_timestamp_micros({since})' if or_unfinished else "")
         body = urllib.parse.urlencode({"sql": sql}).encode()
         try:
             with urllib.request.urlopen(urllib.request.Request(self.url, body, self.headers), timeout=60) as answer:
@@ -324,6 +331,30 @@ def look(source, before, now, trouble):
     return row
 
 
+def evaluated(spans, now):
+    """The rows of `look` that say when alerts were evaluated, so that a time without alerts can be called quiet.
+
+    `spans` is the evaluator's own file, in seconds: it has judged every rule at each run from `since` to `until`, and
+    before that last at `before` (null if never). A span becomes one row per hour, and a gap becomes one row. Each is
+    keyed by its beginning, so it grows from run to run. All hours of the span are made, since this program may have missed some.
+
+    The evaluator begins a new span after a pause of more than 180 s; that limit has to stay below PAUSE, or a gap could
+    later be written as complete. The file holds only the last gap, not a history."""
+    since, until = spans["since"] * US, spans["until"] * US
+    before = spans["before"] * US if spans.get("before") is not None else None
+    base = {"source": "alerts", "subject": "evaluator", "missing": None}
+    rows = []
+    for start in range(max(since // HOUR, (now - SPAN) // HOUR + 1) * HOUR, until, HOUR):
+        lo, hi = max(start, since), min(start + HOUR, until)
+        if lo < hi:
+            rows.append(base | {"covers_from": lo, "covers_to": hi, "ended": "complete", "ran_at": lo})
+    for lo, hi in ((before, since), (until, now if now - until > PAUSE else until)):
+        if lo is not None and lo < hi:
+            rows.append(base | {"covers_from": lo, "covers_to": hi, "ended": "failed", "ran_at": lo + 1,
+                                "missing": "no run judged every rule"})
+    return rows
+
+
 def different(table, made, there):
     """The rows of `made` that the store lacks or holds with another field."""
     keys, when = TABLES[table]
@@ -348,13 +379,13 @@ def append(path, rows):
         f.write(lines.encode())
 
 
-def run(store, rules, system, out, now):
+def run(store, rules, system, out, now, spans=None):
     """Returns what could not be read or made; an empty list is a good run."""
     troubles, looks = [], []
 
-    def read(table, columns, extra=(), when=None, since=None):
+    def read(table, columns, extra=(), when=None, since=None, or_unfinished=False):
         try:
-            rows = store.rows(table, columns.split(), extra, when, since)
+            rows = store.rows(table, columns.split(), extra, when, since, or_unfinished)
         except Unread as e:
             troubles.append(str(e))
             return None
@@ -363,7 +394,10 @@ def run(store, rules, system, out, now):
     # The newest change of a rule can be of any age. A deploy is explained by what came up to an hour before it, so
     # the sources are read from a day earlier than what is made of them.
     begin = now - SPAN
-    there = {t: read(t, COLUMNS[t], (), when, None if t == "rule_change" else begin) for t, (_, when) in TABLES.items()}
+    there = {t: read(t, COLUMNS[t], (), when, None if t == "rule_change" else begin, t == "episode")
+             for t, (_, when) in TABLES.items()}
+    unfinished = {e["episode"]: e["fired_at"] for e in there["episode"] or []
+                  if e["ended_why"] is None or (e["ended_at"] or 0) >= begin}
     source = {"when": "ts", "since": begin - DAY}
     # What an alert is about is read only for the rules named in `public`; for the others the store returns a digest.
     # A rule without `subjectPrivate`, or one that no longer runs, gets no new episodes. Its rows stay, but an open one
@@ -375,7 +409,7 @@ def run(store, rules, system, out, now):
     public = ", ".join("'" + r.replace("'", "''") + "'" for r, private in sorted(known.items()) if not private) or "''"
     events = read("alert_event", "rule host severity state fired_at ts audience told_person_at",
                   [("instance", f'CASE WHEN "rule" IN ({public}) THEN CAST("instance" AS STRING) ELSE \'\' END'),
-                   ("apart", "encode(sha256(CAST(\"instance\" AS STRING)), 'hex')")], **source)
+                   ("apart", "encode(sha256(CAST(\"instance\" AS STRING)), 'hex')")], when="ts", since=min([begin, *unfinished.values()]) - DAY)
     records = read("deploy_record", "host kind closure previous_closure commit hold release converged rejected ts",
                    [("by_hand", "coalesce(\"session\" = 'hand' OR \"session\" LIKE 'repair %', false)")], **source)
     requests = read("deploy_request", "id host commit closure outcome finished_at ts", **source)
@@ -406,11 +440,18 @@ def run(store, rules, system, out, now):
         for name, rows in (("alert_event", events), ("deploy_record", records), ("deploy_request", requests)):
             looks.append(look(name, there["look"], now, "the source was not read" if rows is None else None))
         looks.append(look("rules", there["look"], now, unknown_system))
+        if spans is not None:
+            try:
+                with open(spans) as f:
+                    looks += evaluated(json.load(f), now)
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                troubles.append(f"{spans}: {type(e).__name__}")
         made["look"] = looks
     for table, rows in made.items():
         if there[table] is not None:
             when = TABLES[table][1]
-            fresh = different(table, [r for r in rows if r[when] >= begin or table == "rule_change"], there[table])
+            kept = [r for r in rows if r[when] >= begin or table == "rule_change" or r.get("episode") in unfinished]
+            fresh = different(table, kept, there[table])
             append(os.path.join(out, f"{table}.jsonl"), fresh)
             print(f"{table}: {len(rows)} made, {len(fresh)} written")
     return troubles
@@ -425,6 +466,7 @@ def main():
     p.add_argument("--rules", required=True, help="JSON whose field `rules` lists the rules that run")
     p.add_argument("--host", required=True, help="the host whose system brought these rules")
     p.add_argument("--system", required=True, help="that system, a store path or a link to it")
+    p.add_argument("--evaluated", help="the evaluator's JSON file with since, until and before, in seconds")
     p.add_argument("--out", required=True, help="the folder for <table>.jsonl")
     a = p.parse_args()
     password = ""
@@ -435,7 +477,7 @@ def main():
         rules = json.load(f)["rules"]
     # The link is made when the system is activated; by an hour later the host's record of that has arrived.
     system = {"host": a.host, "closure": os.path.realpath(a.system), "since": int(os.lstat(a.system).st_mtime) * US}
-    troubles = run(Store(a.store, a.database, a.user, password), rules, system, a.out, int(time.time()) * US)
+    troubles = run(Store(a.store, a.database, a.user, password), rules, system, a.out, int(time.time()) * US, a.evaluated)
     for t in troubles:
         print(f"fleet-records: {t}", file=sys.stderr)
     return 1 if troubles else 0

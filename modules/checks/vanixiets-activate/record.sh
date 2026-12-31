@@ -54,7 +54,7 @@ export VANIXIETS_ACTIVATE_SOURCE=file://$t/source
 # them in the source; feature is not on main.
 git init -q holder
 mkdir -p holder/platform/v/modules/lib
-touch holder/platform/v/modules/lib/_fleet-source.nix
+touch holder/platform/v/modules/lib/fleet-convergence.nix
 git init -q source
 land() {
   echo "$1" >holder/platform/v/system && git -C holder add -A && git -C holder commit -qm "$1"

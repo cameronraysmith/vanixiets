@@ -21,14 +21,14 @@
 # update: nix run .#realize-pin -- flux-web-ui <version>
 {
   lib,
+  inputs,
   stdenv,
   buildGoModule,
   buildNpmPackage,
   fetchFromGitHub,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "flux-web-ui"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "flux-web-ui"; })
     pin
     pinPlan
     ;

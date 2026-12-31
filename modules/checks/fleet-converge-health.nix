@@ -39,18 +39,16 @@
 # anySession and anyUserError each fail
 # their case. So does the program itself in a unit whose PATH lacks nix-env
 # (unitWithoutNixEnv).
-# It also builds ./_fleet-converge-signers.nix, the restart of comin for what
+# checks.x86_64-linux.fleet-converge-signers runs the restart of comin for what
 # it started with.
 {
   config,
   lib,
   self,
-  inputs,
-  withSystem,
   ...
 }:
 let
-  host = import ./_converging-host.nix { inherit self inputs withSystem; };
+  host = self.lib.convergingHost { };
 in
 {
   perSystem =
@@ -82,7 +80,7 @@ in
           >>"$FLEET_DEPLOY_WATCH_ROOT/posts"
       '';
       token = "fixture-token";
-      privateForge = import ./_private-forge.nix { inherit pkgs; };
+      privateForge = self'.packages.private-forge;
       refusingCache = pkgs.writeText "refusing-cache.py" ''
         import http.server, os, sys
 
@@ -100,8 +98,7 @@ in
         os.rename(sys.argv[1] + ".new", sys.argv[1])
         server.serve_forever()
       '';
-      movedSource = import ./_moved-source.nix {
-        inherit config lib withSystem;
+      movedSource = self.lib.movedSource {
         credential = "${pkgs.writeText "fixture-token" token}";
       };
       # Each mutant is the program, or its module start_up.py, with one text
@@ -244,10 +241,6 @@ in
               pkgs.git
               pkgs.jq
             ];
-            signersRestart = import ./_fleet-converge-signers.nix {
-              inherit pkgs lib;
-              inherit (self'.packages.fleet-converge-health) signers;
-            };
           }
           ''
             failed=0

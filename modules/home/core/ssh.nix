@@ -49,20 +49,19 @@ let
     )
   ) logins;
 
-  # `<name>-hs`: the same host over the tailnet, for the day the mesh fails.
-  # tailscaled itself dials, because no host takes the tailnet's names into its
-  # resolver. It looks up a name it does not know in the ordinary way, so a
-  # short name could lead over another network. The full one cannot, because
-  # only the tailnet knows it. The key is the one pinned for the mesh name.
+  # The same host over the tailnet, under its full name there, for the day the
+  # mesh fails. tailscaled itself dials, because no host takes the tailnet's
+  # names into its resolver. It looks up a name it does not know in the
+  # ordinary way, so a short name here could lead over another network. The key
+  # is the one pinned for the mesh name.
   tailnetBlocks =
     tailscale:
     lib.listToAttrs (
       map (
         name:
-        lib.nameValuePair "${name}-hs" (
+        lib.nameValuePair "${name}.${tailnet.baseDomain}" (
           logins.${name}
           // {
-            HostName = "${name}.${tailnet.baseDomain}";
             HostKeyAlias = hosts.${name}.fqdn;
             ProxyCommand = "${lib.getExe' tailscale "tailscale"} nc %h %p";
           }

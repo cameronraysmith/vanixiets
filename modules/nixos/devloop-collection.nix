@@ -607,6 +607,10 @@ let
   # runs (modules/nixos/fleet-alert.nix).
   alertTransitionFile = "/var/log/fleet-alert/transitions.jsonl";
 
+  # The span in which fleet-alert.service judged every rule at each run, which
+  # fleet-records.service copies to devloop.look (modules/nixos/fleet-records.nix).
+  alertEvaluatedFile = "/var/lib/fleet-alert/evaluated";
+
   # The files release-record.service appends the releases on `deploy` and
   # that branch's head to, which magnetite's collector ships into
   # devloop.release and devloop.deploy_head.
@@ -1188,6 +1192,7 @@ in
       batchEventKeys
       mqEventKeys
       mqEventGrep
+      alertEvaluatedFile
       alertTransitionFile
       alertTransitionLines
       evalRunKeys

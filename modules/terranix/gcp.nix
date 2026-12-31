@@ -1,4 +1,4 @@
-{ config, ... }:
+{ config, self, ... }:
 let
   tincrPort = toString config.flake.lib.mesh.port;
   gcpMachines = config.flake.lib.cloudMachines.gcp;
@@ -12,7 +12,7 @@ in
       ...
     }:
     let
-      secret = import ./_secret.nix { inherit lib pkgs; };
+      secret = self.lib.terranixSecret pkgs;
 
       # GCP project configuration
       # Project ID configured here, credentials read from sops/secrets at runtime
@@ -149,7 +149,7 @@ in
       resource.null_resource = lib.mapAttrs' (
         name: cfg:
         lib.nameValuePair "install-gcp-${name}" (
-          import ./_install.nix {
+          self.lib.terranixInstall {
             inherit name;
             address =
               config.resource.google_compute_instance.${name}

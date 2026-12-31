@@ -160,7 +160,7 @@ The modules memory-pressure-guards, colima, shared-reference-tree, greptimedb, h
 
 ### Requirement: Named parts of base and ai, and the otel-collector split
 
-`flake.modules.{darwin,nixos}.base` SHALL be an import list of named `base-<concern>` aspects, and `flake.modules.homeManager.ai` an import list of one aspect per harness, each ordered to reproduce the earlier merge. `clan/services/otel-collector/` SHALL hold `agent.nix`, `ingress.nix`, `service.nix` and `_shared.nix`, assigning the same three outputs as before.
+`flake.modules.{darwin,nixos}.base` SHALL be an import list of named `base-<concern>` aspects, and `flake.modules.homeManager.ai` an import list of one aspect per harness, each ordered to reproduce the earlier merge. `clan/services/otel-collector/` SHALL hold `agent.nix`, `ingress.nix`, `service.nix` and `shared.nix`, the first three assigning the same three outputs as before. `shared.nix` SHALL set what they share: `flake.modules.nixos.otel-collector-core`, under a literal `key` so that a host with both roles loads it once, and `flake.lib.otelCollector`.
 
 #### Scenario: The key-set cost is measured
 

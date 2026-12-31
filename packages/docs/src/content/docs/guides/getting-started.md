@@ -107,7 +107,7 @@ just activate --ask
 This activates the working copy, uncommitted edits included.
 To activate exactly one commit instead, from a clean temporary clone, add `--main` for `origin/main`, or `--rev` with a branch, tag, `pr/<n>` or commit id, which is fetched from `origin` first: `just activate --rev main --ask`, `just host darwin stibnite --rev pr/1234 --unmerged --ask`.
 The program prints the commit it resolved and whether it is on `main`, and refuses a commit that is not on `main` unless `--unmerged` is given.
-It also refuses a commit from before the re-encryption of every secret to post-quantum readers, whose secrets the hosts' present keys cannot decrypt; the floor is recorded in `modules/lib/secret-rotation/_activation-floor.nix`.
+It also refuses a commit from before the re-encryption of every secret to post-quantum readers, whose secrets the hosts' present keys cannot decrypt; the floor is recorded in `modules/lib/secret-rotation/activation-floor.nix`.
 `nix run .#vanixiets-activate -- --help` lists the resolution rules.
 
 It would be best to first understand the more verbose ways of accomplishing similar tasks described below, and then revert to using various relevant variations of the above command, because its output is much more informative and easier to understand.

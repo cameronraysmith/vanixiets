@@ -308,10 +308,7 @@ resource.google_compute_instance.galena = {
 
 ### Underscore prefix
 
-Files/directories starting with `_` have special meaning:
-
-- `_aggregates.nix` - Module composition definitions
-- `_overlays/` - Overlay definitions (not auto-exported as separate outputs)
+No `.nix` file has a name, or lies in a folder, that begins with `_`: import-tree would pass over it without a word, and `checks.x86_64-linux.structure-skipped-paths` fails.
 
 ### Module paths
 

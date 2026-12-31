@@ -23,6 +23,7 @@
 # source: https://github.com/bastani-inc/atomic
 {
   lib,
+  inputs,
   stdenv,
   stdenvNoCC,
   nodejs_22,
@@ -38,8 +39,7 @@
   writableTmpDirAsHomeHook,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "atomic"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "atomic"; })
     pin
     pinPlan
     ;

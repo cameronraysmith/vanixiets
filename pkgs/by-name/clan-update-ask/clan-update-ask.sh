@@ -74,7 +74,7 @@ fi
 # from the clone, so an old commit cannot bring an older floor.
 floor=$CLAN_UPDATE_ASK_FLOOR
 if ! git -C "$clone" merge-base --is-ancestor "$floor" "$rev"; then
-  echo "clan-update-ask: the release is $rev, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for $host may be one that was replaced since; $host not activated" >&2
+  echo "clan-update-ask: the release is $rev, which does not descend from the floor $floor (modules/lib/secret-rotation/activation-floor.nix), so the machine key it stores for $host may be one that was replaced since; $host not activated" >&2
   exit 1
 fi
 git -C "$clone" checkout -q --detach "$rev"

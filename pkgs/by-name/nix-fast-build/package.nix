@@ -1,5 +1,6 @@
 {
   lib,
+  inputs,
   fetchFromGitHub,
   python3Packages,
   nix-eval-jobs,
@@ -7,7 +8,7 @@
 }:
 let
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "nix-fast-build";
     })
     pin

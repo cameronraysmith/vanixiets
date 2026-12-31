@@ -8,6 +8,7 @@
 # source: https://github.com/sebadob/rauthy
 {
   lib,
+  inputs,
   stdenv,
   path,
   callPackage,
@@ -16,8 +17,7 @@
   rust,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "rauthy"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "rauthy"; })
     pin
     pinPlan
     ;

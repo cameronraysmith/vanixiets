@@ -23,7 +23,7 @@
 # deploy main. So must those that deploy the
 # local origin/main, at once or when the fetch fails. The last three fetch into
 # the checkout, update from it, or do not hand over.
-{ lib, ... }:
+{ lib, self, ... }:
 {
   perSystem =
     {
@@ -153,7 +153,7 @@
           and ((.until | t) - (.ts | t) - 86400 | if . < 0 then -. else . end) <= 5
       '';
       older = "/nix/store/66666666666666666666666666666666-darwin-system-beta";
-      deployingHost = import ./_deploying-host.nix { inherit pkgs lib; };
+      deployingHost = self.lib.deployingHost pkgs;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
@@ -436,7 +436,7 @@
             run fetch-fails beta y
             refused fetch-fails "could not fetch the release, the branch deploy, from $TMPDIR/absent.git; nothing local is deployed instead"
             run below-floor beta y
-            refused below-floor "the release is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
+            refused below-floor "the release is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
 
             run no-release beta y
             refused no-release "could not fetch the release, the branch deploy, from $TMPDIR/no-release.git; nothing local is deployed instead"

@@ -8,6 +8,7 @@ import fleet_records as F
 
 M = 60 * F.US
 T = 1_798_000_000 * F.US // F.HOUR * F.HOUR  # the beginning of an hour
+H0 = T // F.HOUR * F.HOUR
 
 
 def event(state, first, ts, rule="Disk", instance="job=node,mountpoint=/", host="a", audience=None, told=None, apart=None):
@@ -32,12 +33,12 @@ class Memory:
         self.sources, self.broken, self.since = sources, set(), {}
         self.made = {t: {} for t in F.TABLES}
 
-    def rows(self, table, columns, extra=(), when=None, since=None):
+    def rows(self, table, columns, extra=(), when=None, since=None, or_unfinished=False):
         if table in self.broken:
             raise F.Unread(f"{table}: HTTP 500")
         if table in self.made:
             self.since[table] = since
-            return [dict(r) for r in self.made[table].values() if since is None or r[when] >= since]
+            return [dict(r) for r in self.made[table].values() if since is None or r[when] >= since or or_unfinished and (r["ended_why"] is None or (r["ended_at"] or 0) >= since)]
         rows = [dict(r) for r in self.sources[table] if since is None or r[when] >= since]
         if table == "alert_event":
             self.asked = dict(extra)
@@ -364,6 +365,75 @@ class Runs(unittest.TestCase):
             self.run_at(T + later)
             self.store.ship(self.dir.name)
             self.assertEqual({t: self.store.made[t] for t in first}, first)
+
+    def test_an_open_alert_of_any_age_stays_listed_and_gets_its_end(self):
+        def stands():
+            self.store.ship(self.dir.name)
+            return [(r["fired_at"], r["ended_at"], r["ended_why"]) for r in self.store.made["episode"].values()]
+
+        self.run_at(T)
+        self.run_at(T + 91 * F.DAY)
+        self.assertEqual(stands(), [(T, None, None)])
+        self.store.sources["alert_event"] += [event("resolved", T, T + 100 * F.DAY)]
+        self.run_at(T + 100 * F.DAY + M)
+        self.assertEqual(stands(), [(T, T + 100 * F.DAY, "not_known")])
+        self.assertEqual(len(self.lines("episode")), 2)
+        self.store.sources["alert_event"] += [event("fired", T, T + 100 * F.DAY + 9 * M)]
+        self.run_at(T + 100 * F.DAY + 10 * M)
+        self.assertEqual(stands(), [(T, None, None)])
+
+    def test_an_open_alert_of_any_age_ends_with_its_rule(self):
+        self.run_at(T)
+        self.store.ship(self.dir.name)
+        later = T + 95 * F.DAY
+        self.rules, self.closure = [{"alert": "Other", "subjectPrivate": False}], "s3"
+        self.store.sources["deploy_record"] += [record(later, closure="s3", previous_closure="s2")]
+        self.run_at(later + M)
+        self.store.ship(self.dir.name)
+        self.run_at(later + 6 * M)
+        self.store.ship(self.dir.name)
+        self.assertEqual([r["ended_why"] for r in self.store.made["episode"].values()], ["rule_removed"])
+
+    def spans(self, now, **spans):
+        path = os.path.join(self.dir.name, "evaluated")
+        with open(path, "w") as f:
+            json.dump(spans, f)
+        sys.stdout = open(os.devnull, "w")
+        try:
+            troubles = F.run(self.store, [{"alert": "Disk", "expr": "x", "subjectPrivate": False}], {"host": "a", "closure": "s2", "since": T}, self.dir.name, now, path)
+        finally:
+            sys.stdout.close()
+            sys.stdout = sys.__stdout__
+        self.store.ship(self.dir.name)
+        rows = sorted((r["covers_from"], r["covers_to"], r["ended"]) for r in self.store.made["look"].values() if r["source"] == "alerts")
+        return troubles, [((a - H0) // M, (b - H0) // M, w) for a, b, w in rows]
+
+    def test_the_hours_in_which_the_rules_were_evaluated_have_no_gap(self):
+        s = (H0 - 60 * M) // F.US
+        for now in (57, 62, 118, 121):
+            out = self.spans(H0 + now * M, since=s, until=(H0 + (now - 1) * M) // F.US, before=None)
+        self.assertEqual(out, ([], [(-60, 0, "complete"), (0, 60, "complete"), (60, 120, "complete")]))
+
+    def test_hours_that_this_program_missed_are_filled_in_later(self):
+        at = lambda m: (H0 + m * M) // F.US
+        self.spans(H0 + 31 * M, since=at(0), until=at(30), before=None)
+        self.assertEqual(self.spans(H0 + 331 * M, since=at(0), until=at(330), before=None)[1],
+                         [(60 * h, min(60 * h + 60, 330), "complete") for h in range(6)])
+        out = F.evaluated({"since": at(-200 * 24 * 60), "until": at(330)}, H0 + 331 * M)
+        self.assertEqual((len(out), out[0]["ran_at"] > H0 + 331 * M - F.SPAN), (2160, True))
+
+    def test_a_silent_evaluator_is_a_gap_that_grows_and_ends(self):
+        at = lambda m: (H0 + m * M) // F.US
+        self.spans(H0 + 21 * M, since=at(0), until=at(20), before=None)
+        self.assertEqual(self.spans(H0 + 40 * M, since=at(0), until=at(20), before=None)[1], [(0, 20, "complete"), (20, 40, "failed")])
+        self.assertEqual(self.spans(H0 + 55 * M, since=at(50), until=at(54), before=at(20))[1],
+                         [(0, 20, "complete"), (20, 50, "failed"), (50, 54, "complete")])
+
+    def test_without_the_evaluators_file_nothing_is_said_of_it(self):
+        self.assertEqual(self.run_at(T), [])
+        self.store.ship(self.dir.name)
+        self.assertFalse([k for k in self.store.made["look"] if k[0] == "alerts"])
+        self.assertEqual(self.spans(T + M, since=None)[0][0].split(": ")[1], "TypeError")
 
     def test_it_asks_for_ninety_days_and_for_every_rule(self):
         self.run_at(T)

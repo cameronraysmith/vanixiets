@@ -145,6 +145,43 @@
             )) ./justfile-references/fixture;
           };
           fixture = ./justfile-references/fixture;
+          # The fixture's Nix files, which the check writes beside the texts in
+          # its tree: a file of theirs under modules/ would be loaded as a module.
+          # The judge reads only the lists of runtime inputs in them.
+          planted = {
+            "modules/apps/caller.nix" = ''
+              { pkgs, ... }:
+              pkgs.writeShellApplication {
+                runtimeInputs = [
+                  pkgs.coreutils
+                  pkgs.just
+                ];
+              }
+            '';
+            "pkgs/by-name/clean/package.nix" = ''
+              { writeShellApplication, coreutils, justfile-tools }:
+              writeShellApplication {
+                # just is not listed here
+                runtimeInputs = [
+                  coreutils
+                  justfile-tools
+                ];
+              }
+            '';
+            "pkgs/by-name/excepted/package.nix" = ''
+              { writeShellApplication, just, coreutils }:
+              writeShellApplication {
+                runtimeInputs = [
+                  just
+                  coreutils
+                ];
+              }
+            '';
+            "pkgs/by-name/stale/package.nix" = ''
+              { writeShellApplication, coreutils }:
+              writeShellApplication { runtimeInputs = [ coreutils ]; }
+            '';
+          };
           judge = "${pkgs.python3.interpreter} ${./justfile-references/judge.py}";
           json = name: value: pkgs.writeText "justfile-references-${name}.json" (builtins.toJSON value);
         in
@@ -163,7 +200,14 @@
             targets() { grep -E '^[A-Za-z0-9_.-]+(:|::)([^:=]|$)' "$1" | sed 's/:.*//' | grep -v '^\.'; }
             targets ${fixture}/Makefile > fixture-targets.txt
             just --justfile ${fixture}/justfile --dump --dump-format json > fixture.json
-            ${judge} --dump fixture.json --root ${fixture}/_tree --scan . \
+            cp -r ${fixture}/tree fixture-tree
+            chmod -R u+w fixture-tree
+            ${lib.concatStrings (
+              lib.mapAttrsToList (path: text: ''
+                install -Dm644 ${builtins.toFile "sample.nix" text} fixture-tree/${path}
+              '') planted
+            )}
+            ${judge} --dump fixture.json --root fixture-tree --scan . \
               --allowances ${fixture}/allowances.json --exceptions ${fixture}/exceptions.json \
               --make-targets fixture-targets.txt > fixture-findings.txt
             if ! diff -u ${fixture}/expected.txt fixture-findings.txt; then

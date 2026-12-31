@@ -7,6 +7,7 @@
 # version is stamped into the binary at release time.
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   autoPatchelfHook,
@@ -16,7 +17,7 @@
 let
   inherit (stdenv.hostPlatform) system;
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "mergify-cli-bin";
     })
     pin

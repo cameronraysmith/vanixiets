@@ -12,6 +12,7 @@
 # Source: https://github.com/golemcloud/golem
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   autoPatchelfHook,
@@ -20,7 +21,7 @@
 let
   inherit (stdenv.hostPlatform) system;
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "golem-binary";
     })
     pin

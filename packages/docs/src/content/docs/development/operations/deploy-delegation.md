@@ -55,7 +55,7 @@ Only an account holding a root key can run the update, because it uploads the ho
 
 It serves cinnabar, magnetite, pyrite, argentum and rosegold.
 Run it from orbifold's `platform/vanixiets`; in a clone of the public repository it refuses, because nobody has judged that `origin/main`.
-It fetches the newest signed release from the branch `deploy` of the source setting's repository (`modules/lib/_fleet-source.nix`), with your own git credentials.
+It fetches the newest signed release from the branch `deploy` of the source setting's repository (`modules/lib/fleet-convergence.nix`), with your own git credentials.
 From a clean clone at that release it runs `with-root-key --alone clan machines update <host>`, and asks for the key's PIN and one touch.
 Before your yes it names the commit and the time it was signed. If that is older than you expect, answer no: an earlier release passes the check too.
 
@@ -63,7 +63,7 @@ It stops before building anything where no root identity is available, as in an 
 It also stops where the fetch fails: nothing local is deployed instead.
 It refuses when no release key signed the newest commit of `deploy`.
 It also refuses when that commit does not hold the files of the commit of `main` it names.
-It refuses a release that does not descend from the floor in `modules/lib/secret-rotation/_activation-floor.nix`, the one `vanixiets-activate --rev` has.
+It refuses a release that does not descend from the floor in `modules/lib/secret-rotation/activation-floor.nix`, the one `vanixiets-activate --rev` has.
 It also refuses to update when the clone is no longer the fetched commit unchanged.
 
 The recipe also runs the program of the release: the local `origin/main` selects only the program that fetches and checks the release.
