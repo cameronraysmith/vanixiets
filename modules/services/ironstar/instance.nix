@@ -154,7 +154,7 @@ let
             "The secrets by file name, each with its purpose. The sign-in server makes them."
             (
               lib.optionalAttrs signsIn {
-                client.purpose = "ironstar proves itself with it at ${config.signIn.issuer} as ${config.signIn.client}.";
+                client.purpose = "Client secret with which ironstar authenticates to ${config.signIn.issuer} as the client ${config.signIn.client}.";
               }
             );
         registration =

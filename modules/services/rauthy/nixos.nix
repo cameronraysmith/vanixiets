@@ -272,7 +272,7 @@ let
           {
             # The journal tag nginx writes takes 32 characters.
             assertion = lib.all (name: builtins.match "[a-z][a-z0-9]{0,14}" name != null) (lib.attrNames cfg);
-            message = "vanixiets.rauthy: an instance's name is at most 15 lower-case letters and digits: ${toString (lib.attrNames cfg)}.";
+            message = "vanixiets.rauthy: an instance's name must be a lower-case letter followed by at most 14 lower-case letters and digits: ${toString (lib.attrNames cfg)}.";
           }
           {
             assertion = lib.allUnique (lib.concatMap portsOf instances);

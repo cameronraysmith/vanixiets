@@ -174,7 +174,7 @@ let
             until curl -sf -o /dev/null -m 5 http://127.0.0.1:${toString instance.port}${instance.health}; do
               pending || exit 0
               if [ "$SECONDS" -gt 300 ]; then
-                echo "this ironstar has the data and does not answer"
+                echo "the new ironstar build has opened the database but did not pass its health check within 5 min"
                 exit 1
               fi
               sleep 1
@@ -264,14 +264,14 @@ let
         assertions = [
           {
             assertion = lib.all (name: builtins.match "[a-z][a-z0-9]{0,14}" name != null) (lib.attrNames cfg);
-            message = "vanixiets.ironstar: an instance's name is at most 15 lower-case letters and digits: ${toString (lib.attrNames cfg)}.";
+            message = "vanixiets.ironstar: an instance's name must be a lower-case letter followed by at most 14 lower-case letters and digits: ${toString (lib.attrNames cfg)}.";
           }
           {
             # A reload of such a firewall deletes every table that it did not make.
             assertion =
               lib.all (instance: instance.reachesOnly == null) instances
               || !(config.networking.nftables.enable && config.networking.nftables.flushRuleset);
-            message = "vanixiets.ironstar: `reachesOnly` does not hold with `networking.nftables.flushRuleset`, which deletes the rule at each reload of the firewall.";
+            message = "vanixiets.ironstar: `reachesOnly` has no effect together with `networking.nftables.flushRuleset`, which deletes its firewall rule at each reload of the firewall.";
           }
           {
             assertion = lib.all (
@@ -304,7 +304,7 @@ let
           }
           {
             assertion = lib.all (instance: instance.package != null) (lib.attrValues announced);
-            message = "vanixiets.ironstar: `announceTo` needs `package`: a build behind a link comes without a release.";
+            message = "vanixiets.ironstar: `announceTo` needs `package`: a build selected by `followsLink` changes without a release.";
           }
           {
             assertion = lib.all (instance: instance.reachesOnly != null) (lib.attrValues announced);
@@ -320,7 +320,7 @@ let
             assertion = lib.all (
               instance: instance.followsLink == null || (instance.madeUpData && instance.reachesOnly != null)
             ) instances;
-            message = "vanixiets.ironstar: an instance with `followsLink` runs code that nobody has signed for, so it needs `madeUpData` and `reachesOnly`.";
+            message = "vanixiets.ironstar: an instance with `followsLink` runs builds without a signed release, so it requires `madeUpData` and `reachesOnly`.";
           }
         ]
         ++ lib.mapAttrsToList (

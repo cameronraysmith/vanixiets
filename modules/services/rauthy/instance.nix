@@ -533,7 +533,7 @@ let
               // lib.genAttrs' confidentialClients (
                 id:
                 lib.nameValuePair "client-${id}" {
-                  purpose = "The app ${id} proves itself with it.";
+                  purpose = "Client secret with which the app ${id} authenticates.";
                   replace = "regenerate";
                   generate = "openssl rand -hex 32";
                 }
