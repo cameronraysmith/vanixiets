@@ -65,6 +65,7 @@ nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.renovate-token               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.nixbot-restart               # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.nix-build-groups             # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.mglru-off                    # Pyrite, kvm
 nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
@@ -109,6 +110,12 @@ It establishes nothing about clan, the forge, niks3, ntfy or darwin.
 It then restarts nixbot while it looks for a merge's steps, and requires that each step runs exactly once.
 Run it before a move of nixbot's pin lands: a release on magnetite cuts builds off after ten minutes because of what it shows. If it fails, set `nixbotBusyEnds` in `modules/lib/fleet-convergence.nix` to false in the same change.
 What it establishes: the header of `modules/vm-tests/nixbot-restart.nix`.
+
+### `nix-build-groups`
+
+`nix-build-groups`, a medium test on Pyrite (`kvm`), tests the Nix daemon under build load in one QEMU VM, without and with `flake.modules.nixos.nix-build-groups`, and enables and disables the module while a build runs.
+Run it before updating Nix or systemd: the module depends on the cgroup layout that Nix creates and on how systemd resets a unit's cgroup controllers at start.
+What it establishes: the header of `modules/vm-tests/nix-build-groups.nix`.
 
 ### `omnigraph-seed`
 

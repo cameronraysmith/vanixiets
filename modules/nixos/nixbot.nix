@@ -478,6 +478,9 @@ in
 
       # The evaluator runs in this unit and the builds in nix-daemon.service
       # beside it, both under system.slice with the default weight of 100.
+      # The daemon's worker processes for the evaluator also run in
+      # nix-daemon.service; nix-build-groups gives them a higher CPU weight than
+      # the builds.
       # Few evaluator processes stand against many build threads, and every
       # build of a round waits for the evaluation, so it goes first.
       systemd.services.nixbot.serviceConfig.CPUWeight = 400;
