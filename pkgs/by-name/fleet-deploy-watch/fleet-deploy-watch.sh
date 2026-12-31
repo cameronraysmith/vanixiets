@@ -117,11 +117,11 @@ claim() {
 # verdict <id> <verdict> [<reason>]: the watched id's first verdict, from root.
 verdict() {
   [ "${FLEET_DEPLOY_WATCH_UID:-$(id -u)}" = 0 ] || {
-    echo "fleet-deploy-watch: a verdict must be given as root" >&2
+    echo "fleet-deploy-watch: --confirm and --reject must run as root" >&2
     exit 1
   }
   [ "$(cat "$dir/watching" 2>/dev/null)" = "$1" ] || {
-    echo "fleet-deploy-watch: $1 is not the watched id; nothing done" >&2
+    echo "fleet-deploy-watch: $1 is not the deployment being watched; nothing changed" >&2
     exit 1
   }
   claim "$@" || {
@@ -245,7 +245,7 @@ record() {
   [ -n "$line" ] || return 0
   rejected=$(jq -c --arg reason "$1" '. + {kind: "rejected", reason: $reason}' <<<"$line")
   deploy-record-append --file "$root/var/log/deploy-record.jsonl" "$rejected" ||
-    echo "fleet-deploy-watch $id: could not append the rejected line"
+    echo "fleet-deploy-watch $id: could not append the rejected entry to the deploy record"
 }
 
 # announce [stayed]: the rejected line's one post, tried up to three times,
@@ -255,22 +255,22 @@ announce() {
   local priority=high verb="rejected" did=${left:-returned to its previous system}
   [ -n "$rejected" ] && [ -r "$root/etc/fleet-converge/post.json" ] || return 0
   post=$(cat "$root/etc/fleet-converge/post.json")
-  [ "${1:-}" != stayed ] || did="kept its system"
-  [ -z "$left" ] || priority=urgent verb="is NOT back from"
+  [ "${1:-}" != stayed ] || did="kept its current system"
+  [ -z "$left" ] || priority=urgent verb="FAILED to roll back"
   title=$(jq -r --arg verb "$verb" '"\(.host) \($verb) main \((.commit // "?")[:12])"' <<<"$rejected")
-  message=$(jq -r --arg did "$did" --arg state "$state" '"\(.host) \($did) and will not take main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) again: \(.reason). \($state)A later commit that fixes this converges. Details: /var/log/deploy-record.jsonl and the rollback watcher'"'"'s log on \(.host)."' <<<"$rejected")
+  message=$(jq -r --arg did "$did" --arg state "$state" '"\(.host) rejected main \((.commit // "?")[:12]) (release \(.rejected[:12])): \(.reason). It \($did) and will not deploy this commit again. \($state)Release a newer commit that fixes the problem. Details on \(.host): /var/log/deploy-record.jsonl and the rollback watcher'"'"'s log."' <<<"$rejected")
   send "the rejection"
 }
 
 # unfinished: the one post for a Mac whose activation did not end.
 unfinished() {
   local priority=high did
-  did="has not finished after $((wait / 60)) minutes, and nothing was returned"
+  did="has not finished after $((wait / 60)) minutes, and nothing was rolled back"
   echo "fleet-deploy-watch $id: the activation of $release $did"
   [ -r "$root/etc/fleet-converge/post.json" ] || return 0
   post=$(cat "$root/etc/fleet-converge/post.json")
   title=$(jq -r '"\(.host) has not finished activating main \((.commit // "?")[:12])"' <<<"$line")
-  message=$(jq -r --arg did "$did" '"\(.host): the activation of main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) \($did). Look at the Mac and end the installer that still runs. Then run `just activate --main` on the Mac itself, or `just host update-ask \(.host)`. Details: /var/log/comin.log on \(.host)."' <<<"$line")
+  message=$(jq -r --arg did "$did" '"\(.host): the activation of main \((.commit // "?")[:12]) (release \(.rejected[:12])) \($did). Check the Mac and stop the installer that is still running. Then run `just activate --main` on the Mac itself, or `just host update-ask \(.host)`. Log on \(.host): /var/log/comin.log."' <<<"$line")
   send "the unfinished activation"
 }
 
@@ -318,19 +318,19 @@ turn() {
 # which no system can be put back to.
 left='' state=''
 back() {
-  local restart="A restart starts $startup." partly='' now switched
+  local restart="A restart boots $startup." partly='' now switched
   returnBy=$((SECONDS + returnWait))
   if [ "$(starts)" = "$startup" ]; then
-    echo "fleet-deploy-watch $id: the host still starts from $startup"
+    echo "fleet-deploy-watch $id: the boot default is still $startup"
   elif [ "$startup" = "$root/nix/var/nix/profiles/system" ]; then
     echo "fleet-deploy-watch $id: the host had no system profile when this watcher was armed; the one it has now stays"
-    restart="A restart starts $(starts)."
+    restart="A restart boots $(starts)."
   else
-    echo "fleet-deploy-watch $id: putting the system the host starts from back to $startup"
+    echo "fleet-deploy-watch $id: restoring the boot default to $startup"
     { nix-env -p "$root/nix/var/nix/profiles/system" --set "$startup" &&
       { [ -n "$domain" ] || turn "$startup/bin/switch-to-configuration" boot; }; } || {
-      left="could not put its start-up system back"
-      restart="What a restart starts is not certain; it should be $startup."
+      left="could not restore its boot default"
+      restart="It is not certain which system a restart boots; it should be $startup."
     }
   fi
   # A switch relinks the running system before it has moved the units, so the
@@ -379,7 +379,7 @@ if [ "$wait" = return ]; then
   [ -z "$left" ] || finish open
   finish
 fi
-echo "fleet-deploy-watch $id: watching $before, with $startup to start from, as $(id -un)"
+echo "fleet-deploy-watch $id: watching as $(id -un); a rollback restores $before and the boot default $startup"
 waited=0
 while [ "$(current)" = "$before" ]; do
   # A deploy of the running closure never changes the link; its confirmation
