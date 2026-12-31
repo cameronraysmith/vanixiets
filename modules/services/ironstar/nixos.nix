@@ -27,7 +27,7 @@ let
             followsLink = mkOption {
               type = types.nullOr types.str;
               default = null;
-              description = "In place of `package`: run the build of ironstar that this link leads to, and go on with a new one within five minutes, for a trial copy that is always the newest version. Nobody has signed for that code, so such an instance needs `madeUpData` and `reachesOnly`, and has neither the nightly copy nor the command. A timer starts it, not a switch of the system.";
+              description = "Symbolic link to the ironstar build to run instead of `package`. A new target of the link is started within five minutes, which suits a test instance of the newest version. Such builds are not part of a signed release, so the instance requires `madeUpData` and `reachesOnly`, and it has neither the nightly copy nor the command `ironstar-<name>`. A timer starts it, not the activation of a system configuration.";
             };
             port = mkOption {
               type = types.port;
@@ -38,7 +38,7 @@ let
               type = types.nullOr types.str;
               default = null;
               example = "fleet-releases";
-              description = "The ntfy topic that gets one quiet notice when another build has the data and answers. A build that has them and does not answer within five minutes is reported like every failed service, by `observability-notify`, whose token both use. Only for an instance with `package`.";
+              description = "The ntfy topic that receives one low-priority notice when a new build has opened the database and passes its health check. If the build does not pass it within five minutes, `observability-notify` reports the failure as for any service; both use its ntfy token. Only for an instance with `package`.";
             };
             announcement = mkOption {
               type = types.str;
@@ -68,13 +68,13 @@ let
                 "${config.backupDirectory}/tables"
               ];
               defaultText = lib.literalMD "`backupDirectory` and the folder `tables` in it";
-              description = "The directory of the copies, and the folder in it that belongs to each copy, for a job that takes one copy and has to be told what goes along.";
+              description = "The directory of the copies and the subdirectory that every copy requires, for a backup job that uploads a single copy and needs to know which files belong to it.";
             };
             reachesOnly = mkOption {
               type = types.nullOr types.str;
               default = null;
               example = "192.0.2.1";
-              description = "The address of the sign-in server, when the program shall be able to open a connection to nothing else than port 443 there and its `collector`, not even on loopback. Whatever else that address serves at this port stays open to it. The name of the sign-in server has to be in /etc/hosts, because the program then reaches no name server.";
+              description = "IP address of the sign-in server. If set, a firewall rule limits the program's outgoing connections to port 443 of this address and to its `collector`; the rule also applies on loopback. Other services at the same address and port remain reachable. The name of the sign-in server must be in /etc/hosts, because the program cannot reach a DNS server.";
             };
             signIn = mkOption {
               type = types.nullOr (
@@ -89,7 +89,7 @@ let
                     nginx = mkOption {
                       type = types.bool;
                       default = true;
-                      description = "Whether this host's nginx answers browsers at `domain`, with a certificate. The host then needs an entry `flake.fleet.webServices.<domain>`, whose `reach` says who may reach it. With false something else has to end TLS and pass requests on to `port`, with the browser's `Host`, without holding answers back, and without `/health`, which answers everybody.";
+                      description = "Whether this host's nginx serves `domain` over HTTPS. The host then requires an entry `flake.fleet.webServices.<domain>`, whose `reach` controls access. With false, another reverse proxy must terminate TLS and forward requests to `port` with the original `Host` header, without buffering responses, and without exposing `/health`, which requires no authentication.";
                     };
                   };
                 }

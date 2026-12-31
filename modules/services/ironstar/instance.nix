@@ -96,7 +96,7 @@ let
         package = mkOption {
           type = types.nullOr types.package;
           default = null;
-          description = "The program. Null where the place it runs in finds the program itself.";
+          description = "The ironstar package. Null if the module that runs the instance determines the program itself.";
         };
         worker = mkOption {
           type = types.nullOr types.package;
@@ -130,8 +130,8 @@ let
         };
 
         render = value (types.functionTo types.raw) ''
-          Given the place it runs in, `{ name, address, port, stateDirectory,
-          tablesDirectory, secretsDirectory }`, the `arguments` and the
+          Function from the runtime settings of a host, `{ name, address, port, stateDirectory,
+          tablesDirectory, secretsDirectory }`, to the `arguments` and the
           `environment` of the program and the path of its `database`. `address`
           is an IPv4 address, and without `signIn` the program refuses one that
           other machines reach. It writes to `stateDirectory` and to
