@@ -140,8 +140,8 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 | `<server> rejected main …` (high) | The release failed its check there. The server is back on its earlier system and never takes that commit again. | Read the reason in the post. Merge a fix or a revert, and release it. If the reason says `switch inhibitor`, see [A release that needs a restart](#a-release-that-needs-a-restart). |
 | `<server> FAILED to roll back main …` (urgent) | The release failed its check there, and the server is not back on its earlier system, or only in part. The post says what it runs and what a restart boots. | If the post says that a restart boots the earlier system, restart the server. Otherwise deploy to it by hand. Read the rollback watcher's log there for the reason. |
 | `<Mac> has not finished activating main …` (high) | The Mac began to activate the release two hours ago and has not ended, usually because an installer that Homebrew started hangs. Nothing was returned, and nobody watches it any more. | On the Mac, end the installer that still runs. Then activate the Mac by hand, as [Enroll a Mac](#enroll-a-mac) says. |
-| `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. With high priority and the word `other-files` it comes at once: the release is not what it says. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
-| `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
+| `<server> refuses to deploy main …` | The server has turned the release down for over an hour. It is not broken. With high priority and the word `other-files` it comes at once: the release is not what it says. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
+| `<server> could not set main … as the boot default` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
 | `HandDeployUnfinished` | A deploy by hand has not reported its end for over 3 hours. Until it does, the server takes no release and no other deploy. | Ask the person the post names. See [A deploy by hand that never ended](#a-deploy-by-hand-that-never-ended). |
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
@@ -187,7 +187,7 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `no-watcher` | The rollback watcher, the program that would bring the server back. It did not start, and the server takes no release without it. It tries again every minute. | Read what the watcher said: on a Mac the lines before this one in the same log, on a server `journalctl -u fleet-converge-gate`. If the release already mends that, [deploy it by hand](#deploy-by-hand). |
 | `nixbot-step` | The end of a step at nixbot, such as a publication (magnetite only). The restart could cut it off, and nixbot does not finish it then. | Wait. If one hangs, stop it on nixbot's page. |
 | `nixbot-busy` | The end of the builds that run (magnetite only). The release restarts something they need. Builds that only wait do not count. It lasts ten minutes at most, counted from the first `nixbot-busy` or `nixbot-step`. | Wait. nixbot begins the builds that the restart cuts off again. A build that fails because of the restart is not repeated: queue its pull request again. |
-| `nixbot-unknown` | An answer (magnetite only): nixbot's metrics, or what the release would restart. It does not pass by itself. | If the text names the dry activation, run that by hand as root on magnetite. Otherwise see whether nixbot runs there. |
+| `nixbot-unknown` | An answer (magnetite only): nixbot's metrics, or what the release would restart. It does not pass by itself. | If the text names `dry-activate`, run that command by hand as root on magnetite. Otherwise see whether nixbot runs there. |
 | `laptop-active` | A locked screen or 30 idle minutes (pyrite only). | Lock pyrite's screen, or [deploy the release by hand](#deploy-by-hand). |
 | `laptop-battery` | Mains power (pyrite and the Macs). | Plug it in. |
 | `no-session` | A login at the Mac's desktop. The log names whose home needs it. | That person logs in there. |
@@ -210,7 +210,7 @@ In both cases, [deploy the release by hand](#deploy-by-hand), or release somethi
 
 ### `machine-key-unknown`
 
-No alert carries this name. You learn of it from the `refuses main` post, after an hour.
+No alert carries this name. You learn of it from the `refuses to deploy main` post, after an hour.
 
 1. On the server, as root, run `age-keygen -y /var/lib/sops-nix/key.txt >/dev/null`. It prints nothing when the key file is good.
 2. If it fails, install the key again with `just host update-ask <server>` and a root key.
