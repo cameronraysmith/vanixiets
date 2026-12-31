@@ -100,12 +100,12 @@ def changed(before, after, bare, clone_dir):
 
 def report_lines(clone_dir, commit):
     path = os.path.realpath(clone_dir)
-    return (f"shallow boundary between the local branch and upstream's: {path} (the copy holds {commit} without its"
-            f" history, and it lies between the local branch and upstream's origin/master)\n"
-            f"to repair it: ghq-sync --deepen 1000000 {path} then ghq-sync -u {path} (that deepen hides none of the"
-            f" history the copy holds, where a smaller one can; if the update still fails with git's fast-forward"
-            f" refusal and without this line, upstream rewrote its branch and this boundary was not the cause;"
-            f" ghq-sync --help, under --deepen, says what the deepen costs and names the other repair)\n")
+    return (f"shallow boundary between the local branch and upstream's: {path} (the clone has commit {commit} without its"
+            f" parents, between the local branch and upstream's origin/master, so git cannot fast-forward)\n"
+            f"to repair it: ghq-sync --deepen 1000000 {path} then ghq-sync -u {path} (a smaller depth can hide"
+            f" history that the clone already has; if the update still fails to fast-forward but does not print this"
+            f" message, upstream rewrote its branch; for the cost of the deepen and the alternative, see --deepen in"
+            f" ghq-sync --help)\n")
 
 
 def blocked(name, clone_dir, bare, commit):

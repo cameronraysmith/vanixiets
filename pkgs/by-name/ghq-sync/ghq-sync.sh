@@ -3,8 +3,8 @@
 
 usage() {
   cat <<'USAGE'
-ghq-sync - lazy, partial-clone-aware ghq wrapper for the Category-2 reference
-tree. Fetches repositories as shallow blobless clones, updates them, deepens
+ghq-sync - lazy, partial-clone-aware ghq wrapper for clones of upstream
+reference repositories. Fetches them as shallow blobless clones, updates them, deepens
 their history in place, promotes lazy clones to full clones, and hydrates the
 blobs a revision needs, on demand.
 
@@ -38,46 +38,45 @@ Options:
   --deepen N       Deepen each resolved repo by N commits (git fetch --deepen=N),
                    keeping the blobless partial filter. git marks the commits N
                    below each shallow boundary as new boundaries even when the
-                   clone holds their history, so a sized N can hide history the
-                   clone held. --deepen 1000000 reaches the roots below the
-                   boundaries of the branches it fetches and hides none; a
-                   boundary on a tag's commit no fetched branch reaches can
-                   remain, and hides nothing. It is the repair an update names
-                   when a commit the clone holds without its history lies
-                   between the local branch and upstream's ("shallow boundary
-                   between the local branch and upstream's"); run -u after it.
-                   If -u then fails with git's fast-forward refusal and
-                   without that line, upstream rewrote its branch and the
-                   boundary was not the cause. If the line still appears
-                   after a deepen that printed "deepened: <path>", the
-                   history runs deeper than the deepen reaches, and --full
-                   repairs it; after one that printed "failed:
-                   <path>", the deepen did not run to its end (see the lock
-                   below), and the line says nothing of the depth. The deepen
-                   fetches the commits and trees of the whole history below
-                   those boundaries, which on a large copy can take long,
-                   within the writer's limit of one hour per command. A deepen
-                   that limit stops normally leaves the clone's history as it
-                   was and can be rerun, starting over; if git had to be
-                   killed it can leave .git/shallow.lock, after which each
-                   deepen of that copy prints "failed: <path>" and a tag fetch
-                   at depth 1 fails, each with git's "Unable to create
+                   clone already has their history, so a small N can hide
+                   history that was present. --deepen 1000000 fetches the
+                   complete history below the boundaries of the branches it
+                   fetches and hides none; a boundary on a tag's commit that no
+                   fetched branch reaches can remain, and hides nothing.
+                   Run this when an update prints "shallow boundary between the
+                   local branch and upstream's": the clone has a commit without
+                   its parents between the two branch tips, so git cannot
+                   verify a fast-forward. Run -u after it.
+                   If -u then still fails because git cannot fast-forward, but
+                   no longer prints that message, upstream rewrote its branch.
+                   If the message still appears after a deepen that printed
+                   "deepened: <path>", the history is deeper than N commits;
+                   use --full. A deepen that printed "failed: <path>" did not
+                   complete (see the lock file below), so the message can
+                   remain whatever the depth. The deepen fetches all commits and trees
+                   below those boundaries, which can take long for a large
+                   repository; the writer limits each command to one hour. A
+                   deepen that reaches this limit normally leaves the clone's
+                   history unchanged and can be rerun from the start. If git
+                   had to be killed, it can leave .git/shallow.lock behind;
+                   then each deepen of that clone prints "failed: <path>" and a
+                   tag fetch at depth 1 fails, each with git's "Unable to create
                    '<path>/.git/shallow.lock': File exists.", until the tree's
-                   administrator removes the file once no git runs there. A
-                   failed deepen prints git's error after its "failed:" line.
-                   --full is the other repair that hides nothing, at the cost
-                   of every blob and a full clone.
+                   administrator removes the file while no git process runs
+                   there. A failed deepen prints git's error after its
+                   "failed:" line. --full also hides no history, but downloads
+                   every blob and makes a full clone.
   --full           Promote each resolved lazy clone to a full clone in place. A
                    target that is not yet cloned is cloned fully (plain ghq get).
                    The promote refetches upstream's branches and the tags the
                    clone has, then fetches anything else its refs reach that is
                    missing, and then removes every remote's promisor settings
-                   and extensions.partialclone; if something stays missing it
-                   prints "failed: <path>" and the clone stays partial, its
-                   promisor settings as they were. A tag upstream moved moves,
-                   printing "tag moved upstream: <path> <tag> (<old> ->
+                   and extensions.partialclone; if objects are still missing it
+                   prints "failed: <path>" and the clone stays partial, with its
+                   promisor settings unchanged. A tag that moved upstream is
+                   updated, printing "tag moved upstream: <path> <tag> (<old> ->
                    <new>)", or "tag re-made upstream: ..." for an annotated tag
-                   re-made at the same commit; a tag upstream deleted stays.
+                   recreated at the same commit; a tag deleted upstream is kept.
   --hydrate REV    Make every blob and tree of REV's tree present in each
                    resolved partial clone, keeping its filter and depth, so that
                    `git show REV:PATH` and checkouts of REV need no lazy fetch.
@@ -118,9 +117,10 @@ Options:
                    depth 1 without moving their history boundary, and each such
                    tag commit stays unhydrated until --hydrate TAG or until an
                    update brings in a branch commit that reaches it (fetch mode).
-                   A tag upstream moved moves and the writer names it with both
-                   commits, or both tag objects for an annotated tag re-made at
-                   the same commit; a tag upstream deleted stays.
+                   A tag that moved upstream is updated, and the writer prints
+                   the old and new commit, or the old and new tag object for an
+                   annotated tag recreated at the same commit; a tag deleted
+                   upstream is kept.
   -j, --jobs N     Bounded concurrency for --deepen/--full/--hydrate (default: 6).
   -n, --dry-run    Print intended actions for --deepen/--full/--hydrate/--all/
                    --seed-zoxide; no mutation.

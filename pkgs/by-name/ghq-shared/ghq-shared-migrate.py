@@ -29,10 +29,10 @@ becomes owned by the writer, gains group read, and loses group write, every
 permission for others and any setuid, setgid or sticky bit. Repositories with
 uncommitted changes or commits on no remote are listed before anything moves;
 they move as they are, except for one kind of difference that is not a change:
-an LFS path whose file holds exactly the content its committed pointer names,
-as an account's git-lfs left it, is set back to that pointer file by the
-writer, whose git, like every account's in the shared tree, runs no LFS filter
-there. The content is kept in the state directory, and rollback puts it back.
+an LFS path whose file has exactly the content that its committed pointer
+references, as checked out by git-lfs, is replaced with that pointer file by the
+writer, because git in the shared tree runs no LFS filter for any account.
+The content is saved in the state directory, and rollback restores it.
 
 --set-aside renames an account's ~/ghq to ~/ghq.pre-shared-<date>, still owned
 by the account, links ~/ghq to the shared root, and prints each repository's
@@ -537,13 +537,13 @@ def report(entries, winners, set_aside):
             continue
         if not entry["admin"]:
             say(f"{name}: refused: not an administrator ({ADMIN_GROUP}) of this host, so its tree is not moved in place;"
-                f" use --set-aside {name}, which leaves these to reclone through the writer, as {name}:")
+                f" use --set-aside {name}, and then reclone these through the writer, as {name}:")
             for line in reclone_commands(entry, protocols):
                 say(line)
             continue
         if entry["refusals"]:
-            say(f"{name}: refused: {len(entry['refusals'])} entries in {entry['tree']} could have been written by another"
-                f" account, which would then write the shared tree; correct them and rerun:")
+            say(f"{name}: refused: {len(entry['refusals'])} entries in {entry['tree']} are or were writable by another"
+                f" account, so their content cannot be trusted in the shared tree; correct them and rerun:")
             for path, reason in entry["refusals"]:
                 say(f"  refused: {path if printable(path) else repr(path)}: {reason}")
             continue
@@ -552,14 +552,14 @@ def report(entries, winners, set_aside):
         for rel, info in entry["repos"].items():
             flags = []
             if info["gitfile"]:
-                flags.append("has a .git file; stays aside")
+                flags.append("has a .git file instead of a .git directory; not moved to the shared tree")
             else:
                 if info["dirty"]:
                     flags.append("uncommitted changes")
                 if info["local_only"]:
                     flags.append("commits on no remote")
                 if winners.get(rel) != name:
-                    flags.append(f"kept aside; {winners.get(rel)} holds the deeper clone")
+                    flags.append(f"not moved; the clone of {winners.get(rel)} has more history and is used")
             if flags:
                 say(f"  {rel}: {', '.join(flags)}")
 
@@ -720,7 +720,7 @@ def migrate(entry, winners, writer, date):
                 if info["gitfile"] or winners.get(rel) != name:
                     continue
                 if os.path.lexists(os.path.join(ROOT, rel)):
-                    say(f"  {rel}: {os.path.join(ROOT, rel)} appeared after the plan; stays aside")
+                    say(f"  {rel}: {os.path.join(ROOT, rel)} was created after the plan was made; not moved")
                     continue
                 place(os.path.join(entry["tree"], rel), os.path.join(ROOT, rel), entry["same_volume"], manifest, writer, ROOT)
                 fix_ownership(os.path.join(ROOT, rel), writer, manifest, os.path.join(manifest.dir, "repos", rel))
@@ -940,7 +940,7 @@ def rollback(names, writer):
             # A run that stopped before recording anything took no step; clearing it lets apply run again.
             if name in names:
                 os.rename(os.path.join(STATE, name), os.path.join(STATE, f"{name}.rolled-back-{datetime.datetime.now():%Y%m%d%H%M%S}"))
-                say(f"{name}: no step was taken; cleared")
+                say(f"{name}: no step had been taken; removed its empty state")
                 cleared.add(name)
             continue
         # Records of earlier versions carry no start time; their file's modification time stands in.
