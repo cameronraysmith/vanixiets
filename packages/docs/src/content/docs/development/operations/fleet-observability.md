@@ -607,6 +607,7 @@ Do not start with `SIGTERM` on the worker: Nix acts on it only at an interruptio
 Unit failures go to the same topic as plain messages without a title.
 The notified units of each host are its `notifiedUnits` in `modules/lib/observability-hosts.nix`.
 On every collecting NixOS host they are `opentelemetry-collector` and `otel-envelope`; magnetite adds `greptimedb`, `greptimedb-schema`, `greptimedb-envelope`, `fleet-alert`, `devloop-pg-grants`, `devloop-reconcile`, `perses`, `omnigraph-server` and its `zfs-set-*` and `zfs-assert-*` oneshots, and cinnabar adds `fleet-deadman`.
+cinnabar and pyrite also notify `zfs-assert-root-nix-noautosnap`.
 A host that turns on `vanixiets.omnigraphBackup.enable` must also notify `restic-backups-omnigraph`, `omnigraph-backup-metric` and `zfs-set-root-omnigraph-quota`, which the backup module asserts; the first two exist only with the backup on and the third only on a host that serves a local omnigraph root, and no host does either yet.
 On stibnite only `otel-envelope` posts its own notices, as `FAILED otel-envelope on stibnite` without `.service` (see "Reading FAILED otel-envelope on stibnite"); its other jobs report through the launchd alerts.
 Print the current list for a host:

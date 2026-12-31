@@ -325,7 +325,7 @@ The ingress's queues must still sum to under 640 MiB, the budget of the ingress 
 The ingress assertion fails if the store would create a different set of databases from the one the ingress routes to.
 
 To add a unit, add its pattern to `systemdUnits`; an agent assertion fails the evaluation of any host on which more than `budget.units` services, notifier instances (`systemdUnitsNotifierPattern`) apart, match it.
-If the unit is a store unit (`greptimedb*`) or a disk-share oneshot (`zfs-set-*`, `zfs-assert-*`) on magnetite, also add it to magnetite's `notifiedUnits` in `flake.lib.observabilityHosts`.
+If the unit is a store unit (`greptimedb*`) on magnetite, also add it to magnetite's `notifiedUnits` in `flake.lib.observabilityHosts`; a host's `zfs-set-*` and `zfs-assert-*` oneshots come into its `notifiedUnits` from `flake.lib.zfsBootInvariants`.
 
 To add an owner, give the new omnigent worker owner the next alias (`owner-3`, then `owner-4`).
 Never renumber an existing alias, and never put any part of an owner's name in an alias.
