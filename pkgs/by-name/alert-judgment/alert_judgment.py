@@ -71,7 +71,7 @@ REFUSALS = {
     "unreported_has_what_and_span": "an incident that no rule reported needs what happened, --from and --to, and episodes have none of them",
     "span_runs_forward": "--from must lie before --to",
     "episodes_have_a_rule": "a judgment about episodes names their rule",
-    "rule_is_decided_on": "a rule and what becomes of it (--on-rule) are given together",
+    "rule_is_decided_on": "--on-rule (what to do with the rule) is needed when a judgment concerns a rule, and only then",
     "keep_has_a_reason": "keeping a rule needs a reason (--why), and nothing else takes one",
     "change_has_a_link": "changing or removing a rule needs the link to the change (--link), and nothing else takes one",
     "link_is_one_word": "a link has no spaces",
@@ -295,8 +295,8 @@ def mirror(args, truth, store):
         ours = {tuple(row.values()) for row in rows}
         if held != ours:
             raise Silent(
-                f"the store's table {name} differs from the truth: it lacks {len(ours - held)} rows "
-                f"and has {len(held - ours)} that the truth has not"
+                f"the store's table {name} differs from the PostgreSQL database: {len(ours - held)} rows are missing "
+                f"and {len(held - ours)} rows exist only in the store"
             )
     print(", ".join(f"{name} {len(rows)}" for name, rows in tables.items()))
 
@@ -458,7 +458,7 @@ def parser():
     a.add_argument("--into", type=line, metavar="RULE", help="with merge: the rule that takes over")
     a.add_argument("--judge", required=True, type=line, metavar="SESSION", help="the session that judges")
     a.add_argument("--judge-kind", required=True, choices=JUDGE_KIND)
-    a.add_argument("--replaces", type=int, metavar="JUDGMENT", help="the earlier judgment that this one is better than")
+    a.add_argument("--replaces", type=int, metavar="JUDGMENT", help="number of the earlier judgment that this one replaces")
     a.set_defaults(run=add)
 
     c = commands.add_parser(
@@ -486,7 +486,7 @@ def parser():
     o.add_argument("--rule", type=line, help="only this rule, in the counts too")
     o.set_defaults(run=show_open)
 
-    s = commands.add_parser("show", help="print judgments in full, or one line for each that stands")
+    s = commands.add_parser("show", help="print judgments in full, or one line for each that has not been replaced")
     s.add_argument("judgment", type=int, nargs="*")
     s.add_argument("--blind", action="store_true", help="only the episodes, for a second reader, without the first one's answers")
     s.set_defaults(run=show)
