@@ -1758,6 +1758,124 @@
             }
           ]
         }
+      },
+      "title-share": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Titles below 1.8 per day",
+            "description": "A model scores from 0 to 3 how idiomatic the title of each commit on main reads. The check before a pull request rejects a title below 1.8. The line is the alert's limit of 20%, which applies from 50 commits a day. Each bar covers 24 hours from the start of the selected range; the alert counts UTC days."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "percent-decimal"
+                }
+              },
+              "visual": {
+                "display": "bar"
+              },
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 0.2,
+                    "name": "alert",
+                    "color": "#b57614"
+                  }
+                ]
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 0,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#4a7fd6"
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__from + g.\"day\" * 86400000) AS \"ts\", max(v.\"below 1.8\") AS \"below 1.8\"\nFROM (SELECT unnest(range(0, CAST(ceil(($__to - $__from) / 86400000.0) AS BIGINT))) AS \"day\") AS g\nLEFT JOIN (SELECT date_bin(INTERVAL '1 day', c.\"ts\", to_timestamp_millis($__from)) AS \"ts\",\n       avg(CASE WHEN c.\"score\" < 1.8 THEN 1.0 ELSE 0.0 END) AS \"below 1.8\"\nFROM (SELECT t.\"project\", t.\"score\", t.\"ts\", row_number() OVER (PARTITION BY t.\"commit\" ORDER BY t.\"received_at\" DESC) AS \"place\"\n      FROM \"devloop\".\"commit_title\" AS t\n      WHERE t.\"landed\" AND t.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS c\nWHERE c.\"place\" = 1\nGROUP BY 1) AS v ON v.\"ts\" = to_timestamp_millis($__from + g.\"day\" * 86400000)\nCROSS JOIN (SELECT min(f.\"ts\") AS \"first\" FROM \"devloop\".\"commit_title\" AS f) AS k\nWHERE to_timestamp_millis($__from + g.\"day\" * 86400000) + INTERVAL '1 day' > k.\"first\"\nGROUP BY 1\nORDER BY \"ts\""
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "title-projects": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Scores by project",
+            "description": "Commits on main in the selected range. \"root\" stands for commits that change orbifold itself or several projects."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "defaultColumnHidden": true,
+              "columnSettings": [
+                {
+                  "name": "project",
+                  "header": "Project",
+                  "hide": false,
+                  "width": 110
+                },
+                {
+                  "name": "below",
+                  "header": "Below 1.8",
+                  "hide": false,
+                  "align": "right",
+                  "width": 85
+                },
+                {
+                  "name": "median",
+                  "header": "Median",
+                  "hide": false,
+                  "align": "right",
+                  "width": 75
+                },
+                {
+                  "name": "commits",
+                  "header": "Commits",
+                  "hide": false,
+                  "align": "right",
+                  "width": 80
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT 0 AS \"value\", c.\"project\" AS \"project\", count(*) AS \"commits\",\n       round(percentile_cont(c.\"score\", 0.5), 2) AS \"median\",\n       concat(CAST(CAST(round(avg(CASE WHEN c.\"score\" < 1.8 THEN 100.0 ELSE 0.0 END)) AS BIGINT) AS STRING), '%') AS \"below\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM (SELECT t.\"project\", t.\"score\", t.\"ts\", row_number() OVER (PARTITION BY t.\"commit\" ORDER BY t.\"received_at\" DESC) AS \"place\"\n      FROM \"devloop\".\"commit_title\" AS t\n      WHERE t.\"landed\" AND t.\"ts\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS c\nWHERE c.\"place\" = 1\nGROUP BY c.\"project\"\nORDER BY avg(CASE WHEN c.\"score\" < 1.8 THEN 1.0 ELSE 0.0 END) DESC, \"commits\" DESC"
+                  }
+                }
+              }
+            }
+          ]
+        }
       }
     },
     "layouts": [
@@ -2010,6 +2128,37 @@
               "height": 7,
               "content": {
                 "$ref": "#/spec/panels/time-to-restore"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Commit titles",
+            "collapse": {
+              "open": false
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/title-share"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/title-projects"
               }
             }
           ]
