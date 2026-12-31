@@ -350,6 +350,7 @@
       "org.nixos.otel-agent-session-envelope"
       "org.nixos.prometheus-node-exporter"
       "org.nixos.omnigent-host-*"
+      "org.nixos.commit-title-record"
     ];
 
     # The allow-listed labels whose evaluated KeepAlive is true (ADR-004:123),
@@ -908,6 +909,34 @@
             "test"
           ];
           timeIndex = "finished_at";
+        };
+        # One row per non-merge commit on main of the followed repository,
+        # from the line that commit-title-record on stibnite appends: how
+        # idiomatic a model finds the commit's subject, from 0 to 3, the median
+        # of three answers. The subject itself is not stored. ts is the
+        # committer date, project the member the commit changes, or root,
+        # model the model that answered, and rule_version a hash of the
+        # question, so a commit scored with another question has a second row.
+        # landed is false for a commit that is not on main; no program writes
+        # such a row yet. received_at is the store's clock when it wrote the
+        # row, which CommitTitleRecordSilent reads.
+        commit_title = {
+          columns = [
+            (column "project" "string")
+            (column "commit" "string")
+            (column "score" "double")
+            (column "model" "string")
+            (column "rule_version" "string")
+            (column "landed" "boolean")
+            ((column "received_at" "timestamp") // { writeTime = true; })
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "commit"
+            "rule_version"
+          ];
+          timeIndex = "ts";
         };
         # One row per login sshd accepts on a collecting NixOS host, from
         # the `Accepted ` line of sshd.service's journal, parsed on the host

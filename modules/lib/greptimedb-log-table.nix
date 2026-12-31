@@ -8,7 +8,7 @@
 # flake.lib.greptimedbLogTable { name; table; recordTimestamps ? [ ];
 # eventFilter ? null; } → { ddl; alters; pipeline; }. `table` is { columns;
 # primaryKey; timeIndex; }, each column { name; type; nullable; } of the
-# four types below, and optionally:
+# five types below, and optionally:
 #   - `source`: { log = <key>; } or { resource = <key>; }, the OTLP log
 #     attribute or resource attribute the column is read from. A column with
 #     a source is coerced leniently: a value of another type becomes null
@@ -35,6 +35,7 @@ let
 
   storeType = {
     int64 = "BIGINT";
+    double = "DOUBLE";
     string = "STRING";
     boolean = "BOOLEAN";
     timestamp = "TIMESTAMP(6)";
@@ -44,6 +45,7 @@ let
   # (GreptimeTeam/greptimedb@v1.2.1:src/pipeline/src/etl/value.rs:58-100).
   transformType = {
     int64 = "int64";
+    double = "float64";
     string = "string";
     boolean = "boolean";
     timestamp = "time, us";
@@ -104,10 +106,10 @@ in
 
       # One VRL assignment per allow-listed column, after the event is
       # replaced by an empty object. An empty attribute ("") and an absent
-      # one become null before any coercion, because to_int and to_bool turn
-      # null into 0 and false
+      # one become null before any coercion, because to_int, to_float and to_bool
+      # turn null into 0, 0.0 and false
       # (vectordotdev/vrl@v0.33.1:src/stdlib/to_int.rs:12,
-      # src/stdlib/to_bool.rs:11). VRL takes no `if` as an object-literal
+      # src/stdlib/to_float.rs, src/stdlib/to_bool.rs:11). VRL takes no `if` as an object-literal
       # value, so the fields are assigned one by one.
       vrlAssignment =
         column:
@@ -123,6 +125,7 @@ in
             if column ? source then
               {
                 int64 = "to_int(${attribute}) ?? null";
+                double = "to_float(${attribute}) ?? null";
                 boolean = "to_bool(${attribute}) ?? null";
                 string = "string(${attribute}) ?? null";
               }
@@ -130,6 +133,7 @@ in
             else
               {
                 int64 = "to_int!(${attribute})";
+                double = "to_float!(${attribute})";
                 boolean = "to_bool!(${attribute})";
                 string = "string!(${attribute})";
                 timestamp = "string!(${attribute})";

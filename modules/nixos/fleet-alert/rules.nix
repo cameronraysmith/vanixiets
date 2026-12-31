@@ -71,9 +71,11 @@
 # ConvergenceHeldOrWaiting, HandDeployUnfinished,
 # ConvergenceWaitingForKey, ReleaseAwaited,
 # DeployHeadUnverified, SshLoginWithUndeclaredKey,
-# TernAttachWithUndeclaredKey, SshLoginRecordSilent and MergeQueueDeaf read
+# TernAttachWithUndeclaredKey, SshLoginRecordSilent, MergeQueueDeaf,
+# CommitTitlesUnidiomatic and CommitTitleRecordSilent read
 # devloop's ci_build, eval_run, ci_attribute, runtime_test_result,
-# deploy_record, release, deploy_head and login_event in SQL, which promtool
+# deploy_record, release, deploy_head, login_event, commit_title and
+# main_event in SQL, which promtool
 # cannot parse;
 # vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
 # runtimeRules, convergenceRule and releaseRecord cases and
@@ -2073,6 +2075,63 @@ in
           severity = "warning";
           annotations.resolved = "No build result is overdue on main of the repository below: its newest commit has a result again, or has waited for one for less than 2 h";
           annotations.summary = "The build status of branch main of the repository below is unknown: its newest commits have had no build result for more than 2 h. nixbot may be stopped, GitHub's webhooks may not reach it, it may still be building, or its results may not reach the alert evaluator. Check the builds page first. If no build is running there, run on magnetite: sudo systemctl restart nixbot; it then builds the newest commit of main if it missed that commit. It skips a commit that it has built before, which includes commits merged by the merge queue; in that case the next push to main resolves this alert. If the message says that main was not read from GitHub, check the merge queue instead: on magnetite, sudo systemctl status gitea-mq";
+        }
+        # A day in UTC counts by the committer dates. The bound, 1.8, is the one
+        # below which commits-title refuses a title. A model that writes titles
+        # with the wording rule had 6 of 48 below it and one without the rule 20
+        # of 48, so 20 % lies between the two. At a true rate of 12 %, 50 commits
+        # exceed 20 % by chance in about one case of thirty, and fewer commits
+        # do so more often. A day is judged when rows of it arrive
+        # and for 48 h after the last one, not by its age, so that a Mac that was
+        # offline for days still has them judged; days over two weeks old are
+        # taken for a backfill. A commit scored with two questions counts once, by
+        # the row stored last.
+        (
+          let
+            lookback = "48h";
+          in
+          {
+            alert = "CommitTitlesUnidiomatic";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            database = "devloop";
+            language = "sql";
+            expr = lib.concatStringsSep " " [
+              "WITH scored AS (SELECT to_char(ts, '%Y-%m-%d') AS day, score, received_at, row_number() OVER (PARTITION BY CAST(\"commit\" AS STRING) ORDER BY received_at DESC) AS place"
+              "FROM commit_title WHERE landed AND ts >= date_trunc('day', now() - INTERVAL '14 days')),"
+              "days AS (SELECT day, count(*) AS titles, sum(CASE WHEN score < 1.8 THEN 1 ELSE 0 END) AS low, max(received_at) AS arrived FROM scored WHERE place = 1 GROUP BY day)"
+              "SELECT day, concat(CAST(low AS STRING), ' of ', CAST(titles AS STRING), ' commit titles score below 1.8') AS value"
+              "FROM days WHERE titles >= 50 AND low * 5 > titles AND arrived >= now() - INTERVAL '${sqlSpan lookback}'"
+            ];
+            for = "0s";
+            severity = "warning";
+            annotations.summary = "On the day below, more than 20 % of the commits that landed on main have a subject that a model scores below 1.8 of 3 for how idiomatic it reads. The usual cause is an agent that writes commit messages without the rule commit-wording.md of the skill preferences-git-version-control, or a change of that file. The commits are listed by just obs sql devloop --table 'SELECT project, \"commit\", score FROM commit_title WHERE score < 1.8 ORDER BY ts DESC LIMIT 50', and git show has their subjects";
+          }
+        )
+        # A quiet main has no new row either, so the rule waits for a push that
+        # is not recorded: one that is over 2 days old and later than the last
+        # row the store received. The recording runs once a day. Without any row
+        # there is no alert, since the table exists before stibnite has the job;
+        # a job that never succeeds is reported by LaunchdJobFailed.
+        {
+          alert = "CommitTitleRecordSilent";
+          subjectPrivate = false;
+          endsByClock = null;
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "SELECT '${config.flake.lib.fleetConvergence.built.slug}' AS repository, concat('no commit title was recorded since the push to main on ', ${newYork "min(pushed_at)"}) AS value"
+            "FROM main_event WHERE CAST(project AS STRING) = '${config.flake.lib.fleetConvergence.built.slug}' AND kind = 'moved'"
+            "AND pushed_at >= now() - INTERVAL '30 days' AND pushed_at < now() - INTERVAL '2 days'"
+            "AND pushed_at > (SELECT max(received_at) FROM commit_title)"
+            "HAVING count(*) > 0"
+          ];
+          for = "2h";
+          severity = "warning";
+          annotations = {
+            summary = "No score of a commit title has arrived for over 2 days although main moved, so CommitTitlesUnidiomatic is blind. The job org.nixos.commit-title-record on stibnite writes them once a day; stibnite may have been off, or nobody fetched in the checkout there from which the job reads main. On stibnite, ~/Library/Logs/commit-title-record.log has the last runs, and sudo launchctl kickstart system/org.nixos.commit-title-record starts one";
+            resolved = "Scores of commit titles arrive again";
+          };
         }
         # nixbot runs the effects a tagged commit declares, whether or not the
         # commit was ever on main, and gives them a token that can write check

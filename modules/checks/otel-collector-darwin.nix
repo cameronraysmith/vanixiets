@@ -98,6 +98,10 @@
           "orgXnixosXnix-daemon"
         ];
         probeLabels = self.lib.otelHostProbeLabels;
+        inherit (self.lib.otelCollectorSchema) launchdLabels;
+        # Source of commitTitleJobReported: stibnite's evaluated job.
+        titleJob =
+          self.darwinConfigurations.stibnite.config.launchd.daemons.commit-title-record.serviceConfig;
         # Source A of the envelope clauses: stibnite's evaluated fragment,
         # whose limiter and C5 values are literals there, not in flake.lib.
         fragment = {
@@ -203,6 +207,24 @@
         "process.executable.path"
         "process.owner"
       ];
+
+      # Whether the fragment reads the file, keeps exactly the table's columns
+      # and sends the lines to that table through a pipeline of their own.
+      recordFileShipped =
+        i: name: table: file:
+        let
+          a = i.fragment.agentSettings;
+          receiver = a.receivers."file_log/${name}" or { };
+          columns = map (c: c.name) self.lib.otelCollectorSchema.devloop.tables.${table}.columns;
+        in
+        (receiver.include or null) == [ file ]
+        && builtins.elem (self.lib.devloopCollection.keepAttributes columns) (receiver.operators or [ ])
+        && (a.service.pipelines."logs/devloop-${table}".receivers or null) == [ "file_log/${name}" ]
+        && builtins.elem {
+          key = "vanixiets.table";
+          value = table;
+          action = "upsert";
+        } (a.processors."resource/devloop-${table}".attributes or [ ]);
 
       # Value sources, per clause:
       #   - nodeTextfileOnLoopback: the renderer's `node` against ADR-003 item
@@ -518,27 +540,26 @@
             "nix_grpc_lookup_seconds_bucket"
             "nix_grpc_build_info"
           ];
-        # stibnite's evaluated fragment against devloopCollection's row file
-        # and the schema's columns: the darwin clone tests' rows are read
-        # from that file, keep exactly devloop.runtime_test_result's columns
-        # and reach that table through their own pipeline.
+        # stibnite's evaluated fragment against devloopCollection's row files
+        # and the schema's columns: the darwin clone tests' rows and the scores
+        # of the commit titles.
         runtimeTestResultShipped =
-          let
-            a = i.fragment.agentSettings;
-            receiver = a.receivers."file_log/runtime-test-result" or { };
-            columns = map (c: c.name) self.lib.otelCollectorSchema.devloop.tables.runtime_test_result.columns;
-          in
-          (receiver.include or null) == [ self.lib.devloopCollection.darwinRuntimeTestResultFile ]
-          && builtins.elem (self.lib.devloopCollection.keepAttributes columns) (receiver.operators or [ ])
+          recordFileShipped i "runtime-test-result" "runtime_test_result"
+            self.lib.devloopCollection.darwinRuntimeTestResultFile;
+        commitTitleShipped =
+          recordFileShipped i "commit-title" "commit_title"
+            self.lib.devloopCollection.commitTitleFile;
+        # The job that writes them runs as the user whose omp credentials it
+        # needs, once a day, and the probe reads its label, so LaunchdJobFailed
+        # reports a run that failed.
+        commitTitleJobReported =
+          i.titleJob.UserName == "crs58"
+          && builtins.length i.titleJob.StartCalendarInterval == 1
           &&
-            (a.service.pipelines."logs/devloop-runtime_test_result".receivers or null) == [
-              "file_log/runtime-test-result"
-            ]
-          && builtins.elem {
-            key = "vanixiets.table";
-            value = "runtime_test_result";
-            action = "upsert";
-          } (a.processors."resource/devloop-runtime_test_result".attributes or [ ]);
+            i.probeLabels {
+              inherit (i) launchdLabels;
+              daemonLabels = [ i.titleJob.Label ];
+            } == [ "org.nixos.commit-title-record" ];
       };
 
       mutants = {
@@ -826,6 +847,18 @@
                 j: j.job_name != "nix-grpc-daemon"
               ) i.fragment.agentSettings.receivers.prometheus.config.scrape_configs;
             };
+        };
+        commitTitleReceiverMissing = {
+          clause = "commitTitleShipped";
+          apply =
+            i:
+            lib.recursiveUpdate i {
+              fragment.agentSettings.receivers."file_log/commit-title".include = [ ];
+            };
+        };
+        commitTitleJobUnlisted = {
+          clause = "commitTitleJobReported";
+          apply = i: i // { launchdLabels = lib.remove "org.nixos.commit-title-record" i.launchdLabels; };
         };
         runtimeTestResultColumnDropped = {
           clause = "runtimeTestResultShipped";

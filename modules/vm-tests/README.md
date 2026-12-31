@@ -310,6 +310,7 @@ Run it before merging a change to either program, to how the collector reads or 
 What it establishes:
 - an ended request for a deploy reaches `deploy_request` without its reason, command, requester and session, and these stand neither in the shipped file nor in the collector's queue;
 - a line without the expected form fails the unit, and the next request passes;
+- the lines of commit titles reach `commit_title` with their scores as numbers, a commit scored again keeps one row, and another `rule_version` adds one;
 - a second run of `fleet-records`, once the rows of the first have arrived, writes nothing but its `look`, so each time, text and null comes back from the store as it was written;
 - an episode that ended and returns has an empty `ended_at` again;
 - both hold across a file that was moved because it was full, and the receiver read each line of every file once;
@@ -474,7 +475,7 @@ Run it before merging a change to `machines/nixos/magnetite/totum-stage.nix`, `n
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
 Run it before merging a change to any SQL alert rule, to `SecretValueEndsSoon` or `SecretValueEnded`, which it runs as PromQL over constants, or to the GreptimeDB package or its version.
 It executes every SQL rule of the rule table, selected by its `language`.
-It checks the answers of `CheckOutgrewItsClass`, `CheckHoldsUpTheRound`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `HandDeployUnfinished`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent`, `MergeQueueDeaf`, `IronstarSilent`, `IronstarFailing`, `IronstarStagingSilent` and through them totum's three; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
+It checks the answers of `CheckOutgrewItsClass`, `CheckHoldsUpTheRound`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `HandDeployUnfinished`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent`, `MergeQueueDeaf`, `CommitTitlesUnidiomatic`, `CommitTitleRecordSilent`, `IronstarSilent`, `IronstarFailing`, `IronstarStagingSilent` and through them totum's three; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
 Its script takes 9 to 14 s on Pyrite.
 
 ### `tuwunel-server-name-guard`

@@ -599,6 +599,12 @@ let
   # into devloop.runtime_test_result.
   darwinRuntimeTestResultFile = "${darwinVmTestRecordsRoot}/darwin-vm-test/runtime-test-result.jsonl";
 
+  # The file commit-title-record appends the score of each commit title of main
+  # to on stibnite (modules/machines/darwin/stibnite/commit-title-record.nix),
+  # which stibnite's collector ships into devloop.commit_title. The job runs as
+  # the owner of this directory, and the collector's account reads it there.
+  commitTitleFile = "${darwinVmTestRecordsRoot}/commit-title-record/commit-title.jsonl";
+
   # The file fleet-alert.service appends one line per alert transition to,
   # which the agent role ships into devloop.alert_event where the evaluator
   # runs (modules/nixos/fleet-alert.nix).
@@ -1199,6 +1205,7 @@ in
       deployRecordFile
       runtimeTestResultFile
       darwinRuntimeTestResultFile
+      commitTitleFile
       releaseFile
       deployHeadFile
       ;
