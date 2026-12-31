@@ -12,6 +12,14 @@
 # out is bounded: a name is letters, digits and hyphens and gets the prefix
 # `site-`; the link has to lead to a build of that same name; a link inside a
 # book is refused; only cinnabar may ask.
+#
+# A browser keeps what it has read and asks each time whether it still holds:
+# the answer is 304 without a body while the link leads to the same build. Every
+# file of the store has the same date, so the tag of a file is its build, read
+# from the link at each request; a new build shows at once and needs no reload.
+# nixpkgs' nginx makes such a tag itself, but not for a root with variables.
+# A file that orbifold's `name-by-content` named by its content is never asked
+# for again, and with it a new page cannot get the style of the old build.
 { config, lib, ... }:
 let
   inherit (config.flake.lib)
@@ -73,6 +81,16 @@ in
           "~^docs\.pr-(?<pr>[0-9]+)\.(?<name>[a-z0-9-]+)\.${zone}$" "${previews}/pr-$pr/site-$name";
         }
       '';
+      headers = ''
+        add_header Last-Modified "";
+        add_header ETag $vanixiets_tag;
+        add_header Cache-Control $vanixiets_keep always;
+        ${lib.concatStrings (
+          lib.mapAttrsToList (name: value: ''
+            add_header ${name} "${value}" always;
+          '') books.headers
+        )}
+      '';
       cinnabarOnly = ''
         allow ${cinnabar.address};
         deny all;
@@ -100,33 +118,63 @@ in
               default "/.no-book";
               "~[./](?<check>site[a-z0-9-]*) /nix/store/[a-z0-9]{32}-\k<check>$" "";
             }
+            map $vanixiets_within$realpath_root $vanixiets_build {
+              "~^/nix/store/(?<build>[a-z0-9]{32})-" $build;
+            }
+            # Weak, since the same file also goes out compressed.
+            map $vanixiets_build $vanixiets_tag {
+              "~." 'W/"$vanixiets_build"';
+            }
+            map "$vanixiets_there $vanixiets_build $http_if_none_match" $vanixiets_unchanged {
+              "~^yes (?<build>[a-z0-9]{32}) .*\"\k<build>\"" 1;
+            }
+            map "$status $vanixiets_asked" $vanixiets_keep {
+              default no-store;
+              "~^(200|206|304) .*\.[0-9a-f]{16}\.[a-z0-9]+$" "max-age=31536000, immutable";
+              "~^(200|206|304) " no-cache;
+            }
           '';
         virtualHosts.books = {
           default = true;
           inherit listen;
-          extraConfig = cinnabarOnly;
+          root = "${gcroots}$vanixiets_book";
+          # What the browser keeps still holds: the file is there, and its tag is
+          # this build's. The answer to that is a location, which `allow` and
+          # `deny` guard as any other; a `return` would come before them.
+          extraConfig = ''
+            ${cinnabarOnly}
+            disable_symlinks on from=$document_root;
+            set $vanixiets_asked $uri;
+            set $vanixiets_there "";
+            if (-f $document_root$vanixiets_within$uri) {
+              set $vanixiets_there yes;
+            }
+            if (-f $document_root$vanixiets_within''${uri}index.html) {
+              set $vanixiets_there yes;
+            }
+            if ($vanixiets_unchanged) {
+              rewrite ^ /.unchanged last;
+            }
+          '';
           locations = {
             "/" = {
-              root = "${gcroots}$vanixiets_book";
               # A link that leads to no build of that name gives a prefix that no
               # build has, so nothing is found there.
               tryFiles = "$vanixiets_within$uri $vanixiets_within\${uri}index.html =404";
-              # Every file of the store has the same date, so a browser could
-              # not tell a new page from the one it keeps.
               extraConfig = ''
-                disable_symlinks on from=$document_root;
                 error_page 404 /404.html;
                 charset utf-8;
                 charset_types text/plain text/css text/markdown application/javascript;
                 etag off;
                 if_modified_since off;
-                add_header Last-Modified "";
-                add_header Cache-Control no-store always;
-                ${lib.concatStrings (
-                  lib.mapAttrsToList (name: value: ''
-                    add_header ${name} "${value}" always;
-                  '') books.headers
-                )}
+                ${headers}
+              '';
+            };
+            "= /.unchanged" = {
+              tryFiles = "/.none =304";
+              extraConfig = ''
+                internal;
+                ${headers}
               '';
             };
             # Caddy's question, /known?domain=<host name>.

@@ -43,6 +43,12 @@ in
           echo chapter > $out/chapter/index.html
           echo words > $out/chapter.md
           echo "no such page" > $out/404.html
+          # A page and its style, once by a name that holds its content and once not.
+          echo "style of ${text}" > $out/style.css
+          named=style.$(sha256sum < $out/style.css | cut -c1-16).css
+          cp $out/style.css $out/$named
+          echo "${text} with $named" > $out/named.html
+          echo "${text} with style.css" > $out/plain.html
           ln -s ${private}/index.html $out/file-link.html
           ln -s ${private} $out/folder-link
         '';
@@ -51,6 +57,22 @@ in
       first = book "site-alpha" "first";
       # As long as the first, so that only the text tells the two apart.
       second = book "site-alpha" "newer";
+      # The same book, served with a fault.
+      faulty = port: text: {
+        listen = [
+          {
+            addr = "[::]";
+            inherit port;
+          }
+        ];
+        extraConfig = "set $faulty_book alpha;";
+        locations."/" = {
+          # With a variable in it, as the module's has, or nixpkgs' nginx would
+          # take its tag from the store path.
+          root = "${books.roots}/checks.x86_64-linux.site-$faulty_book";
+          extraConfig = text;
+        };
+      };
     in
     {
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
@@ -78,7 +100,27 @@ in
               # The host's name would bring magnetite's mesh services, which
               # need certificates.
               vanixiets.webReach.meshOnly = { };
-              networking.firewall.allowedTCPPorts = [ books.port ];
+              networking.firewall.allowedTCPPorts = [
+                books.port
+                9001
+                9002
+              ];
+              services.nginx.virtualHosts = {
+                # nginx's own tag, made of a file's date and length.
+                own-tag = faulty 9001 "add_header Cache-Control no-cache;";
+                # A right tag, but a style is kept under a name that stays.
+                kept-style = faulty 9002 ''
+                  etag off;
+                  add_header Last-Modified "";
+                  location ~ \.html$ {
+                    add_header ETag '"$realpath_root"';
+                    add_header Cache-Control no-cache;
+                  }
+                  location ~ \.css$ {
+                    add_header Cache-Control "max-age=14400";
+                  }
+                '';
+              };
               # nixbot's tables, by its own files.
               services.postgresql = {
                 enable = true;
@@ -133,6 +175,8 @@ in
               };
           };
           testScript = ''
+            from collections import Counter
+
             roots = "${books.roots}"
             zone = "${books.zone}"
             front = "[${addressOf "cinnabar"}]"
@@ -148,6 +192,42 @@ in
                 )
                 body, _, status = out.rpartition("\n")
                 return status.strip(), body.strip()
+
+
+            class Reader:
+                """A browser with a memory, as RFC 9111 has it: it keeps what it may and asks again when it must."""
+
+                def __init__(self, base):
+                    self.base = base
+                    self.kept = {}
+                    self.answers = Counter()
+
+                def ask(self, path, tag=None):
+                    given = f"-H 'If-None-Match: {tag}'" if tag else ""
+                    out = member.succeed(f"curl -si --max-time 10 {given} {self.base}{path}").replace("\r", "")
+                    head, _, body = out.partition("\n\n")
+                    first, *lines = head.splitlines()
+                    status = first.split()[1]
+                    self.answers[status] += 1
+                    pairs = (line.partition(": ") for line in lines)
+                    return status, {name.lower(): value for name, _, value in pairs}, body.strip()
+
+                def fetch(self, path):
+                    if path in self.kept:
+                        headers, body = self.kept[path]
+                        if "max-age" in headers["cache-control"]:
+                            return body
+                        status, _, _ = self.ask(path, headers["etag"])
+                        if status == "304":
+                            return body
+                    status, headers, new = self.ask(path)
+                    assert status == "200", (path, status)
+                    self.kept[path] = (headers, new)
+                    return new
+
+                def sees(self, page):
+                    text, _, style = self.fetch(page).split()
+                    return text, self.fetch(f"/{style}")
 
 
             start_all()
@@ -275,15 +355,53 @@ in
                 out = member.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Host: docs.source.{zone}' http://{serving}/")
                 assert out == "403", out
 
-            with subtest("a new build shows at once, also to a browser that kept the old one"):
-                headers = member.succeed(
-                    f"curl -sI --cacert /tmp/root.crt --resolve 'docs.alpha.{zone}:443:{front}' https://docs.alpha.{zone}/"
-                ).lower()
-                assert "cache-control: no-store" in headers and "nosniff" in headers, headers
-                assert "content-security-policy: default-src 'none';" in headers, headers
-                assert "etag" not in headers and "last-modified" not in headers, headers
+            with subtest("the build is the tag of a file, and what is not there is not kept"):
+                alpha = Reader(f"--cacert /tmp/root.crt --resolve 'docs.alpha.{zone}:443:{front}' https://docs.alpha.{zone}")
+                status, headers, body = alpha.ask("/")
+                assert (status, body) == ("200", "first") and headers["cache-control"] == "no-cache", (status, headers, body)
+                assert "last-modified" not in headers and headers["x-content-type-options"] == "nosniff", headers
+                assert headers["content-security-policy"].startswith("default-src 'none';"), headers
+                tag = headers["etag"]
+                assert tag == 'W/"${builtins.substring 11 32 "${first}"}"', tag
+                # "*" asks whether there is anything at all, which nginx answers itself.
+                for sent in (tag, tag.removeprefix("W/"), f'"other", {tag}', "*"):
+                    status, headers, body = alpha.ask("/", sent)
+                    assert (status, body) == ("304", "") and headers["etag"] == tag, (sent, status, headers, body)
+                    assert "content-security-policy" in headers, headers
+                for sent in ('"other"', tag[:-2] + '"'):
+                    assert alpha.ask("/", sent)[0] == "200", sent
+                named = alpha.ask("/named.html")[2].split()[-1]
+                assert alpha.ask(f"/{named}")[1]["cache-control"] == "max-age=31536000, immutable"
+                assert alpha.ask("/style.css")[1]["cache-control"] == "no-cache"
+                assert alpha.ask(f"/{named}", tag)[1]["cache-control"] == "max-age=31536000, immutable"
+                for path in ("/nowhere", "/style.0123456789abcdef.css", "/file-link.html", "/.unchanged"):
+                    for sent in (None, tag):
+                        status, headers, _ = alpha.ask(path, sent)
+                        assert status in ("403", "404") and headers["cache-control"] == "no-store" and "etag" not in headers, (path, sent, status, headers)
+                stranger = Reader(f"-g -H 'Host: docs.alpha.{zone}' http://{serving}")
+                for path in ("/", "/nowhere", f"/{named}"):
+                    assert stranger.ask(path, tag)[0] == "403", f"a stranger learns that {path} is unchanged"
+                # A link that leads to no build of its name has no tag either.
+                other = Reader(f"--cacert /tmp/root.crt --resolve 'docs.other.{zone}:443:{front}' https://docs.other.{zone}")
+                assert other.ask("/", tag)[0] == "404"
+
+            with subtest("a new build shows at once with its own style, also to a browser that kept the old one"):
+                direct = "http://[${addressOf "magnetite"}]"
+                own_tag, kept_style = Reader(f"-g {direct}:9001"), Reader(f"-g {direct}:9002")
+                before = ("first", "style of first")
+                for reader in (alpha, own_tag, kept_style):
+                    for page in ("/named.html", "/plain.html"):
+                        assert reader.sees(page) == before, (page, reader.sees(page))
+                asked = alpha.answers["304"]
+                assert alpha.sees("/named.html") == before and alpha.answers["304"] == asked + 1, "only the page is asked for again"
                 magnetite.succeed(f"ln -sfn ${second} {roots}/checks.x86_64-linux.site-alpha")
-                assert get(f"docs.alpha.{zone}") == ("200", "newer")
+                after = ("newer", "style of newer")
+                for page in ("/named.html", "/plain.html"):
+                    assert alpha.sees(page) == after, (page, alpha.sees(page))
+                # Were this test blind, it would find nothing wrong here either.
+                assert own_tag.sees("/plain.html") == before, "the old page goes unnoticed"
+                assert kept_style.sees("/plain.html") == ("newer", "style of first"), "an old style after a new build goes unnoticed"
+                assert alpha.ask(f"/{named}", tag)[0] == "404", "the old build's style is gone with it"
 
             with subtest("a book whose check is gone is gone"):
                 magnetite.succeed(f"rm {roots}/checks.x86_64-linux.site-alpha")
