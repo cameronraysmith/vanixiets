@@ -79,7 +79,7 @@ The signing keys and client secrets in Rauthy's copy are encrypted with the key 
 Restoring an old copy brings a deleted account or credential back. After a restore `rauthy-main deletions` names the accounts that are back.
 Kanidm keeps no such list, and nothing warns before or after its restore: whoever restores it has to know which people were removed since that night, and compares `kanidm person list` with that.
 
-## The nightly flow
+## The nightly backup
 
 At 02:30 UTC (with up to 15 min of random delay, and at the next boot if a night was missed) the timer starts `restic-backups-postgresql.service`:
 
@@ -136,7 +136,7 @@ The record lives under `/var/lib` so the last success survives a reboot; the tex
 
 The first recorded time covers a part that is never copied: it is the time the part was first activated, so `PostgresqlBackupStale` reports it 36 h later.
 
-## PostgresqlBackupStale
+## When PostgresqlBackupStale fires
 
 The alert fires when `time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600` (36 h) has held for 10 min. The night's run either did not happen or never fully succeeded. A run that fails also posts its own unit notice. This alert also covers a timer that never fires.
 
@@ -380,7 +380,7 @@ As root on the host:
    "$kanidmd" version
    ```
 
-   If the first two numbers differ from the copy's, stop and see "A copy of another release series".
+   If the first two numbers differ from the copy's, stop and see "Restoring a backup from another Kanidm version".
 3. Stop Kanidm and set its database aside:
 
    ```bash
@@ -408,7 +408,7 @@ As root on the host:
 7. Check a person and a group as in the [Kanidm runbook](/development/operations/identity/kanidm/), and sign in to one application.
 8. Remove the plain copies, which hold credentials: `rm -rf /root/k /root/kanidm-before /var/lib/kanidm/restore.json.gz`.
 
-### A copy of another release series
+### Restoring a backup from another Kanidm version
 
 Kanidm upgrades one release series at a time and refuses to restore another's backup.
 Restore with the series the copy names, then upgrade step by step:
@@ -421,7 +421,7 @@ Restore with the series the copy names, then upgrade step by step:
 ### If a plain copy of Kanidm leaked
 
 A copy from the bucket is no use to a finder without a root key or the recovery key. This section is for a plain one, or for the case that they have such a key.
-With the signing keys in it the finder can make a valid session for any account, `idm_admin` included, so this is urgent at any age of the copy. See "If a copy gets into wrong hands" for what else to renew.
+With the signing keys in it the finder can make a valid session for any account, `idm_admin` included, so this is urgent at any age of the copy. See "If a backup leaks" for what else to renew.
 The commands were tried on a throwaway server with Kanidm 1.12.4, not on magnetite.
 
 Log in as both administrators first, as in the [Kanidm runbook](/development/operations/identity/kanidm/): `admin` may change the domain, `idm_admin` the clients.
@@ -580,14 +580,14 @@ with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE" /tmp/f/var/lib/servi
 
 To run Rauthy on another host than magnetite, that host also needs the encryption key, which takes a fifth touch: `with-root-key --alone sops decrypt $vars/rauthy-main-encryption-1/key/secret`. Bring it there as that host's clan var, never as a file in a checkout. The host has to serve the same name, or no passkey works.
 
-## The off-host drill
+## Restore test
 
 The drill restores all six databases and the roles from the bucket into a scratch PostgreSQL on a Mac and compares them with magnetite's own dump files of the same night.
 It also decrypts the newest copies of Kanidm and Rauthy, restores Kanidm's into a scratch database and opens Rauthy's with its key.
 At the end it deletes everything again.
 The script is `scripts/postgresql-restore-drill/drill.sh`.
 
-### When to run it
+### When to run the restore test
 
 Twice a year, in June and in December, and also after:
 - a new PostgreSQL major version;
@@ -597,7 +597,7 @@ Twice a year, in June and in December, and also after:
 - a change of the backup tool, or of how the job uses it;
 - new keys for the bucket or the repository.
 
-### Running it
+### Running the restore test
 
 It needs a Mac with a root key plugged in, `with-root-key` on the `PATH`, 15 GB of free disk, and SSH to magnetite for the comparison values.
 See first how many PIN tries the key has left; `PIN tries remaining` is normally `3/3`:
@@ -646,7 +646,7 @@ rm /tmp/copy.tar.age
 
 Each time the name of the copy must appear, for Rauthy with `deletions.txt`, and no error. Nothing is written in the clear. In all that is two touches, one on each root key.
 
-### What it proves
+### What the restore test proves
 
 `PASSED` means that all of this held for the night compared:
 - orbifold, the public repository, a root key, the bucket and nixpkgs were enough to restore;
@@ -660,7 +660,7 @@ Each time the name of the copy must appear, for Rauthy with `deletions.txt`, and
 
 A pass holds for the script at the commit its log names on the line `script:`, and for the release on the line `repository:`. A commit that ends in `-dirty` had changed files, and that pass does not count.
 
-### What it does not prove
+### What the restore test does not prove
 
 - That the services run again, or that the files of Gitea, Synapse and Omnigent come back. The drill does not open their repository.
 - That a rebuilt host takes the data. The scratch server runs on macOS, whose text collation differs from the host's.
@@ -677,7 +677,7 @@ A pass holds for the script at the commit its log names on the line `script:`, a
 The script forgets the credentials before it loads anything, keeps the data only on an encrypted disk image, and deletes the image at the end, also after an error or Ctrl-C.
 A killed script or a crash skips the clean-up; then run `drill.sh --clean-up`.
 
-## If a copy gets into wrong hands
+## If a backup leaks
 
 What is personal in a readable copy cannot be called back: tell the people whose accounts are in it.
 What follows ends what the finder could still do with it.
@@ -810,7 +810,7 @@ After the enable change deploys:
 - check that `restic-postgresql snapshots` lists the dumps and `globals.sql`;
 - check that the series for the host appears in the `fleet` database.
 
-## Changing the module
+## Testing a change to the module
 
 Rerun the restore tests and the mutant after every change to `modules/nixos/postgresql-backup.nix`, `kanidm-backup-restore` also after a new Kanidm release series and `rauthy-backup-restore` also after a new Rauthy version.
 All are systemd-nspawn container tests, which need a builder with `uid-range`; on Pyrite, against a source already there (a checkout, or the store path `nix flake archive --to ssh-ng://pyrite.sciexp.internal` prints), keep the build on Pyrite with `--builders ''`:

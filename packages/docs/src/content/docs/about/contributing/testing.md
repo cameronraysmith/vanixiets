@@ -20,7 +20,7 @@ The testing strategy focuses on three principles:
 2. **Depth matches risk**: Configuration-only changes need less validation than module logic changes.
 3. **Trust boundaries**: Local validation for high-risk changes; trust CI for well-tested patterns.
 
-### Depth scaling by change type
+### Checks by type of change
 
 Match your validation depth to what you changed:
 
@@ -228,7 +228,7 @@ test.describe("Homepage", () => {
 });
 ```
 
-## Choosing check depth
+## Choosing which checks to run
 
 Use this decision tree to select the appropriate validation level:
 

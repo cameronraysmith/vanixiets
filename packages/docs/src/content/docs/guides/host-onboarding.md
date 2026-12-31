@@ -27,13 +27,13 @@ Configuration files live in `modules/machines/darwin/` and `modules/machines/nix
 
 For detailed learning-oriented walkthroughs, see the [Darwin Deployment Tutorial](/tutorials/darwin-deployment/) for macOS or [NixOS Deployment Tutorial](/tutorials/nixos-deployment/) for servers.
 
-## Adding a host to the fleet description
+## Adding a host to the configuration
 
 A host is declared once, as its record `flake.fleet.hosts.<host>` in `modules/lib/hosts.nix`, and composed once, in `modules/machines/<class>/<host>/default.nix`.
 Its people's accounts are attachments in `modules/lib/host-users.nix`.
 Every other list that names hosts is one of three kinds, and the table says what each needs for a new host.
 
-### Host lists by treatment
+### Host lists to update
 
 | List | Treatment | For a new host |
 |------|-----------|----------------|
@@ -43,7 +43,7 @@ Every other list that names hosts is one of three kinds, and the table says what
 | `modules/lib/observability-hosts.nix` | hand-written, checked | a row, with `collect = false` until the host's first watched deploy; `host-list-keys` fails until it exists |
 | ssh `logins` (`modules/home/core/ssh.nix`, `flake.lib.sshLogins`) | hand-written, checked | the login used for the host; `host-list-keys` fails until it exists |
 | the `structure-fleet` pin (`modules/checks/structure/flake-shape.nix`) | hand-written, checked | the host and its class; `checks.x86_64-linux.structure-fleet` fails until it is added |
-| machine `testSizes` entries (`modules/checks/machines.nix`) | hand-written, checked | `nixos-<host> = { class = "medium"; measured = false; };` (or `darwin-<host>`): a check with fewer than three recorded runs is medium and unmeasured (`modules/checks/README.md`, "What every check here carries"), whatever class the existing hosts' measured entries give; `test-size-classes` fails naming a check with no entry |
+| machine `testSizes` entries (`modules/checks/machines.nix`) | hand-written, checked | `nixos-<host> = { class = "medium"; measured = false; };` (or `darwin-<host>`): a check with fewer than three recorded runs is medium and unmeasured (`modules/checks/README.md`, "Conventions"), whatever class the existing hosts' measured entries give; `test-size-classes` fails naming a check with no entry |
 | `.sops.yaml` | hand-written, checked | the machine's anchor and its place in the creation rules; `checks.x86_64-linux.sops-correspondence` fails until it matches `sops/machines/<host>/key.json` |
 | `flake.lib.darwinHostKeys` (`modules/lib/darwin-host-keys.nix`) | hand-written, checked | for a Mac, its `/etc/ssh/ssh_host_ed25519_key.pub`, once its clan machine key is committed; `host-list-keys` fails on an enrolled darwin host without a key, and on a key for any other name |
 | the evaluator table in `modules/lib/README.md` | left | a row; no check reads it |
@@ -55,7 +55,7 @@ A Mac's name is also written in `flake.lib.darwinHostKeys`.
 
 `host-list-keys` reports a missing or extra host as `"<list>": { "<host>": false }` in its diff, where `<list>` is `cloudMachines`, `observabilityHosts`, `sshLogins` or `darwinHostKeys`.
 
-### The record's fields
+### Host record fields
 
 - `tags`: the clan services select machines by `nixos` (sshd and tor) and `all` (emergency access), and `host-list-keys` reads `cloud`. The other tags, such as `darwin`, `hetzner`, `gcp`, `gpu`, `laptop`, `workstation`, `fleet` and `deployer-workstation`, select hosts on the command line. No tag decides who is in the private network (see [Joining the private network](#joining-the-private-network)).
 - `description`: free text, the clan inventory machine's description.
@@ -81,7 +81,7 @@ Deploy cinnabar and magnetite from that commit first: they have public addresses
 Each remaining member reaches the new host after its own next deploy.
 A phone is no Nix host; `modules/clan/services/tincr/README.md` says how one joins by invitation.
 
-### A new server's facts
+### Server settings
 
 - `serverType` (the Hetzner `serverType` or GCP `machineType` of its row in `modules/lib/cloud-machines.nix`) and `stateVersion` (in the record) are required and have no default, so a new host fails evaluation until both are written; a cloud row with neither type fails naming the host. A server type costs money and is chosen per host.
 - `stateVersion` is the NixOS release of the locked nixpkgs when the host is first installed (`nix eval --raw .#nixosConfigurations.<existing-host>.config.system.nixos.release`), and it never changes afterwards.

@@ -112,7 +112,7 @@ Related: SOPS, age, secrets, clan vars.
 Synonym: none.
 Related: module system, extraSpecialArgs.
 
-## Current architecture terms
+## Commands and tools
 
 **autowiring**: Automatic discovery and configuration of hosts from directory structure.
 Synonym: auto-wiring, directory-based discovery.
@@ -284,7 +284,7 @@ Meaning: Antimony sulfide mineral (Sb2S3), continuing element/mineral naming the
 - **VPN**: Virtual Private Network.
 - **VPS**: Virtual Private Server.
 
-## Architectural terms
+## Design and documentation terms
 
 **AMDiRE**: Artefact Model for Domain-independent Requirements Engineering.
 Description: Framework for artefact-based requirements engineering with context, requirements, and system layers.

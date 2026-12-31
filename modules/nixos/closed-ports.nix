@@ -1,5 +1,5 @@
 # Ports an upstream module opens on every interface that a host keeps closed;
-# modules/nixos/README.md, "Rented servers", says how to add one. This is the only
+# modules/nixos/README.md, "Cloud servers", says how to add one. This is the only
 # definition of allInterfaces: a second restatement of its default would
 # double the port ranges. Read a host's opened ports from it, because
 # allowedTCPPorts and allowedUDPPorts still hold the closed ones.

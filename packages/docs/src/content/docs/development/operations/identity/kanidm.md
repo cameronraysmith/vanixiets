@@ -210,7 +210,7 @@ The `overwriteMembers = false` setting means operationally-added members persist
 
 Reference: `modules/nixos/kanidm.nix` for the declarations.
 
-## Matrix-side password rail
+## Password login for Matrix
 
 Matrix-synapse's legacy username-plus-password login rail is phased out via `password_config.enabled = false`.
 Once it is disabled, all matrix logins must go through SSO.
@@ -218,7 +218,7 @@ This is distinct from kanidm-side credentials: kanidm always handles authenticat
 The matrix-side password rail closure does not affect kanidm credential management procedures documented above.
 During the transition both rails operate concurrently for a bounded window, with the password rail disabled only once SSO is confirmed end-to-end.
 
-## Future content
+## Not yet documented
 
 Sections to add as operational needs surface:
 

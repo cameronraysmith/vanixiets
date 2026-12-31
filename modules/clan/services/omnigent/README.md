@@ -92,7 +92,7 @@ Inspect the declared log and run `omnigent login https://omni.scientistexperienc
 Neither changing plist owner nor setting `ResidentSetSize` restores those Linux guarantees.
 Availability before first login, after logout/reboot, Keychain access and macOS Background Items approval remain runtime checks, not evaluation guarantees.
 
-## Human activation and acceptance
+## Manual activation and testing
 
 Follow this order on stibnite after selecting the configured `services.omnigent-host.user`:
 
@@ -208,7 +208,7 @@ The comparison is gone because, while a worker is unenrolled, the machine check 
 Controller gates compare complete protected projections against fixed, same-role chain and integrated baselines, allowing only Janette's asserted Git/jj mail, signer principal, GitHub username and their generated artifacts.
 Live Linux collisions, allocated IDs, effective sudo/trust and actual home permissions must still be checked before authorized activation or enablement as specified in the deployment plan.
 
-### Where stibnite's obligations are enforced
+### Checks for stibnite
 
 nixbot evaluates and builds the checks of `aarch64-darwin` as well as those of `x86_64-linux`, and requires both (`attribute = "checks"` in `nixbot.toml`, `flake.lib.gatedSystems` in `modules/systems.nix`).
 Stibnite's fleet obligations are asserted on `checks.aarch64-darwin.darwin-stibnite`, whose evaluation fails when one is unmet, so they gate every pull request as magnetite's and pyrite's do.

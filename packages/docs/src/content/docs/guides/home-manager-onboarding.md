@@ -6,7 +6,7 @@ sidebar:
 
 This guide covers onboarding users to machines where nix-darwin or NixOS is already configured by an admin.
 
-## When to use this guide
+## Prerequisites
 
 Use this procedure when:
 - An admin (crs58/cameron) has already deployed nix-darwin or clan on the host
@@ -274,7 +274,7 @@ home-manager switch --flake '.#"raquel@aarch64-darwin"'
 For NixOS machines managed via clan, user configuration uses the inventory pattern.
 This complements the home-manager user modules by handling system-level user creation (username, groups, password) while home-manager handles environment configuration.
 
-### When to use this pattern
+### When to use clan user instances
 
 Use clan inventory user instances when:
 - Deploying users to NixOS machines via clan

@@ -9,7 +9,7 @@ Old text that nobody edits stops nobody.
 A moved file is judged as new.
 Code blocks, inline code, indented blocks in comments and the `description` in a file's front matter are not read.
 
-## The shared copy
+## Source of the program and rules
 
 `kit/` has the program, its test, the common list `rules.ini` and the rules in `styles/`.
 They come from the directory `kit/prose-gate` of the repository `sciexp/orbifold` at commit `4594037b73354c1fef8d01c275a51d72ae9272c2`, byte for byte.
@@ -28,7 +28,7 @@ The rules come from [vale-llm-slop](https://github.com/Syntaf/vale-llm-slop) and
 [Vale](https://vale.sh) applies them.
 Some rules follow Simplified Technical English, but take nothing from the text or the word list of the standard ASD-STE100, and passing the gate is no conformance to it.
 
-## What this repository sets itself
+## Configuration
 
 - `.prose-rules` at the root changes the common list, one line for each rule: `RULE | error, warning, NO or max NUMBER | REASON`.
 - `.gitattributes` leaves files out: those marked `linguist-generated` or `linguist-vendored`, and those with `-prose-gate`, such as old notes and closed OpenSpec changes.
@@ -48,7 +48,7 @@ A comment that switches Vale off has no effect and is itself a finding.
 Commit messages are not judged, although the program can do it.
 On fifty messages of `main` its rules for them were wrong in eight of ten findings: they object to `by hand` and take the index page of the docs for git's index.
 
-## Findings in old text
+## Checking existing text
 
 `just prose-findings <commit>` prints every finding in the tree of a commit, with the commit that brought it, and then their number for each area.
 It takes a few minutes and is no gate: it exits 0 however many it finds.

@@ -4,7 +4,7 @@ This folder has the modules that only NixOS hosts take.
 Three of them change how people work on a server, and are explained here.
 Paths in this file are relative to `modules/`.
 
-## Rented servers
+## Cloud servers
 
 Both provider aspects import `nixos/rented-server.nix`, so every rented server takes it with its provider and no host is named.
 clan-core's recommended defaults (`nixosModules/clanCore/networking.nix`) open UDP 5353, multicast DNS, on every interface of every NixOS host, which suits a machine on a home or office network, where neighbours find it by its `.local` name; pyrite keeps it.

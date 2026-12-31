@@ -11,7 +11,7 @@ These tutorials intend to explain how this infrastructure works through hands-on
 This repository pertains to a particular set of users and machines and is not directly structured as a template, but could relatively easily be treated as such via renaming.
 :::
 
-## About these tutorials
+## Tutorials and guides
 
 In accordance with the [diataxis](https://diataxis.fr/) user documentation framework, these tutorials are **learning-oriented**.
 They guide you through exercises that build skills and understanding, explaining *why* things work the way they do, as opposed to only *how* to do them.

@@ -280,7 +280,7 @@ Its failed sends do not fail C4 of `otel-agent-session-envelope` (`sendFailedExe
 
 `LangfuseSendFailing` (`modules/nixos/fleet-alert/rules.nix`, `darwin-agent-session-telemetry` design D9) reads those counters from `fleet`, through each Langfuse host's `otelcol-agent-session` scrape (magnetite, pyrite and stibnite): per host, when the last day's `otelcol_exporter_send_failed_spans_total{exporter="otlp_http/langfuse"}` increase exceeds its `otelcol_exporter_sent_spans_total` increase for an hour, it fires at severity `info`, ntfy priority `low`, without paging. A Langfuse quota block answers 403, which the exporter drops at once and the envelope does not count, so this rule is the only notice of it; the store keeps the spans either way. `fleet-alert`'s legs `langfuseBlocked` and `langfuseHealthy` judge it.
 
-## The schema is the single source
+## Schema
 
 `flake.lib.otelCollectorSchema`, defined in `schema.nix`, holds every allow-list and bound the service reads.
 Nothing imports `schema.nix` by path; import-tree loads it as a flake-parts module.
@@ -357,7 +357,7 @@ cinnabar's measured rate is far below it: on 2026-10-29 its metrics queue held 5
 Retries never stop (`max_elapsed_time = "0s"`), because a persistent queue drops an item whose retries run out.
 `devloop_ci_attribute` holds about a day of store outage on the busiest day, about 64,800 attribute rows at roughly 0.5 KiB each; a fuller queue loses rows from the store's copy only, which `devloop-reconcile` reports and a receiver replay restores (runbook, "Replaying a gap").
 
-## Ordering after the schema job
+## Startup and OOM-kill order
 
 On a host that runs the store, the ingress orders the collector `After=` and `Wants=` `greptimedb-schema.service`.
 The store answers HTTP 400 for a database that does not exist, and the exporter drops a 400 as permanent; magnetite's first deployment lost 279 points that way.
@@ -512,7 +512,7 @@ Its line, `ok` or `FAIL`, ends with the run's UTC time and each footprint it rea
 The limits were confirmed on 2026-11-06 from footprints of 134M for `otelcol` and 106M for `otelcol-process` and 105 consecutive passing runs.
 Without `darwinMemory` the script's text is unchanged, so no NixOS envelope changes.
 
-## Hazards
+## Common pitfalls
 
 - `otel-ca` certificates have no revocation: a host's lost `otel-cert` key can write to `otlp/mesh` until `otel-ca` and every `otel-cert` are regenerated and deployed (runbook, "Rotating otel-ca").
 - `file_log/deploy-record` keeps its offset in a `receiver_filelog_deploy-record` file named after its receiver id, so renaming the receiver re-sends every host's whole `/var/log/deploy-record.jsonl` once.
@@ -532,7 +532,7 @@ Without `darwinMemory` the script's text is unchanged, so no NixOS envelope chan
 - The `sqlquery` logs signal is at Development stability and `journald` at Alpha in 0.166.0, so a collector bump runs `vmTests.x86_64-linux.devloop-ingest` before merge.
 - `basicauth` and `sqlquery` are deprecated names of `basic_auth` and `sql_query` at 0.166.0. The collector names a component's storage file after the type as configured, so renaming a `sqlquery` receiver starts its position again.
 
-## Coverage
+## Tests
 
 Module assertions run whenever a host imports the modules:
 

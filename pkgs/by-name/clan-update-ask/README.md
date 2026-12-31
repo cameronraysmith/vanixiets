@@ -29,7 +29,7 @@ No option skips the wait; to end the watcher on purpose, run the command the mes
 After that nothing returns the host to its previous system, and a return already under way may stop partway, so read what the host runs (`readlink -f /run/current-system`) first.
 When the watcher's state cannot be read, the message says so and gives no command.
 
-## What it deploys, and whose program runs
+## Which version is deployed
 
 It deploys a signed release and never `main`.
 The newest commit of `deploy` must be signed by a release key; the check and the list of keys are those of the servers.

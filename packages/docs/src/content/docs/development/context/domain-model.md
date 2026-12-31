@@ -460,7 +460,7 @@ final: prev: {
 - Manual secret storage
 - Disaster recovery
 
-## Domain-specific terminology
+## Glossary
 
 See `glossary.md` for term definitions.
 

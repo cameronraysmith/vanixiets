@@ -123,7 +123,7 @@ List, `lines` and module merges keep definition order, so their result depends o
 `collectModules` deduplicates imports by `key`.
 A file import is keyed by its path, so importing the same file twice applies it once.
 An anonymous module (an inline attribute set or function) is applied once only if it sets `key`, since otherwise it gets a key from the position it was reached at.
-This repository keys a module it exports under several names with `flake.lib.exportAs` (`modules/lib/export-as.nix`), and writes each order that matters in one place (`modules/README.md`, "Where order is written").
+This repository keys a module it exports under several names with `flake.lib.exportAs` (`modules/lib/export-as.nix`), and writes each order that matters in one place (`modules/README.md`, "Ordering").
 
 For detailed explanation of module system primitives, see [Module System Primitives](/concepts/module-system-primitives/).
 For how flake-parts uses these primitives, see [Flake-parts as Module System Abstraction](/concepts/flake-parts-module-system/).

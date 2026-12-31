@@ -5,7 +5,7 @@
 Both build on any kernel nixpkgs selects.
 Neither reaches pyrite until its source gate passes.
 
-## The source gate
+## Kernel source check
 
 Each module's `<module>.sources.json` records the kernel it was last revalidated on and four sections:
 
@@ -24,7 +24,7 @@ Both modules compile their own directory (`sound/hda/`, `drivers/bluetooth/`) fr
 Evaluation succeeds on every kernel.
 When the gate fails, `pyrite-audio`, `pyrite-bluetooth`, `pyrite-wifi` and `nixos-pyrite` fail at build time, and the failure names what changed.
 
-## When the gate fails
+## When the source check fails
 
 For each changed entry, read the kernel's change and decide whether the module still holds:
 

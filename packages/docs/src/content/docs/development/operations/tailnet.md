@@ -7,7 +7,7 @@ The tailnet is a second network beside the tincr mesh, which stays the main one.
 headscale on cinnabar runs it, and `modules/clan/services/headscale/README.md` says what it may and may not do.
 Every command marked "on cinnabar" runs as root there.
 
-## Close it
+## Shut down the tailnet
 
 On cinnabar:
 

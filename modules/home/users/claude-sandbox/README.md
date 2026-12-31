@@ -37,7 +37,7 @@ The app (`modules/apps/sandbox-setup.{nix,sh}`, which also builds the `sandbox-s
 - it realises that path with `--max-jobs 0 --option builders ''`, so the profile's closure is never built;
 - it runs `"$P/activate"` as `USER=root HOME=/root` under `timeout 240`, unless the realise failed or the path is already the current generation;
 - it appends one marker line to `/var/log/claude-sandbox-bootstrap/setup.log`;
-- it writes or removes the session notice by that marker (see "What a failed setup looks like"), and exits 0.
+- it writes or removes the session notice by that marker (see "Troubleshooting a failed setup"), and exits 0.
 
 To pin one closure, end the command's last line, the flake reference, with `-- /nix/store/…-home-manager-generation`.
 A pin is an argument because the setup step cannot read the environment's variables.
@@ -48,7 +48,7 @@ Where `github:` flake references work, `nix run github:sciexp/vanixiets#claude-s
 
 A change to the app or the profile reaches an environment only at its next snapshot rebuild; a revert on `main` is the normal rollback.
 
-## Rolling a change out now: the refresh trigger
+## Applying a change immediately
 
 To have an environment pick up `main` now, add, or replace, one refresh-trigger line before `exit 0` in its stored setup script, the one sanctioned edit to the bootstrap above; the edit costs one approval card and rebuilds the snapshot.
 Print the line from the Mac checkout with:
@@ -67,13 +67,13 @@ exit 0
 
 On 2026-11-22 Default ran closure `w6c3n94q…` with no transcript hook, and its staleness line said `moved=yes`; after a refresh it ran `rev=c0e8ddda`, `P=jv4m6yd1…`, with the hook present and `moved=no`.
 
-## Renewing while pinned
+## Renewing a pinned version
 
 niks3 drops a closure from `cache.scientistexperience.net` 14 days after its last push (`gc.olderThan` in `modules/nixos/niks3.nix`).
 An environment that follows `main` needs no renewal.
 A pinned environment does: replace its pin at least every 14 days, even when nothing else changed, or it eventually fails to fetch its closure and starts sessions without the profile.
 
-## Trying a change: the controller loop
+## Testing a change
 
 1. Push the commit and wait for nixbot to build `home-manager-claude-sandbox`.
 2. Start one cloud session on the environment as the controller, with a prompt (see `logs/claude-sandbox/` for past ones) that creates child sessions with `create_session` and reads the reports they push to new `claude/sandbox-reports-*` branches.
@@ -101,20 +101,20 @@ The command makes a local copy of the session with a new id and a derived-from r
 It writes the local JSONL only after one local turn, and can catch a turn mid-way ("Tool call result not in this copy").
 The `sandbox-claude-cloud` skill covers when to use cloud sessions and the CLI's traps.
 
-## Operator steps for a new environment
+## Setting up a new environment
 
 1. In claude.ai's environment settings, create or pick the environment and paste the bootstrap above into its setup box.
 2. Allow `*.nixos.org`, `*.scientistexperience.net` and `*.linear.app` among its allowed hosts; the first two serve the input sources, the app's wrapper inputs and the closure, the last the Linear skills' API.
 3. Set the variable `SOPS_AGE_KEY` to the `claude-sandbox` identity, the age key kept as an item in the person's Bitwarden vault, directly in the settings, never through chat or the clipboard.
    The key is readable by the model and every process in the session, and opens only the Linear keys in `secrets/home-manager/users/claude-sandbox/secrets.yaml`.
 
-## What a session sees
+## Logs and session hooks
 
 After a successful setup, `/var/log/claude-sandbox-bootstrap/` holds `setup.log` (one marker line per run), `run.log` (the walk, fetch and activation output, then one line per session hook) and `report.json` (the generation, closure size, skill count and tools).
 A successful run's marker reads like `2026-11-22T03:24:26Z mode=tracked tip=e43cce1d… rev=0cda729d… dist=1 skip=e43cce1d2cd4:narinfo select=44s realise=0/12s activate=0/3s nix=2.35.6 P=/nix/store/…-home-manager-generation`; `mode` is `tracked`, `pinned` or `none`, `dist` is the accepted commit's distance from `main`'s tip, and `skip` lists each newer commit with its reason (`eval/<code>`, `narinfo` or `budget`).
 At each session start, three hooks run by store path: `claude-sandbox-session-secrets` renders `~/.config/linear/credentials.toml` into `/dev/shm`, `claude-sandbox-repo-context` compiles each attached repository's `AGENTS.md`, and `claude-sandbox-staleness` compares the marker's tip with `main`'s; each appends a line to `run.log` (`session-secrets status=ok`, `repo-context repo=… rc=0 tier=default`, `staleness rev=… dist=main~0 main=… moved=no`).
 
-## What a failed setup looks like
+## Troubleshooting a failed setup
 
 The session still starts, but without the profile: no `/root/.claude/CLAUDE.md`, only the platform's own two skills, and none of the profile's tools.
 The setup app then leaves a notice for the session's start: it writes `/var/log/claude-sandbox-bootstrap/notice.json` and adds to `/root/.claude/settings.json`, creating it if absent, one `SessionStart` hook that prints that file.

@@ -43,6 +43,6 @@ The same change must remove the unit from `wanted.unitsWithPrivateDevices` in th
 | `homeRoomName` | `Home` | Display name of that room |
 | `configOverrides` | `{ }` | Deep-merged into upstream's `services.hermes-agent.settings` |
 
-## Reference
+## References
 
 - Upstream NixOS module: `~/projects/planning-workspace/hermes-agent/nix/nixosModules.nix`

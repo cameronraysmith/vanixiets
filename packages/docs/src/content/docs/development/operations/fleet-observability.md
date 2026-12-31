@@ -19,7 +19,7 @@ S1's store and collector, S2's dev-loop collection and S3's alert evaluator run 
 - `opentelemetry-collector.service` on every other collecting host collects that host's own metrics and deploy records and exports them over mutual TLS to magnetite (see "Agent hosts and their certificates").
 - On every collecting NixOS host that runs sshd, magnetite included, the collector's `journald/sshd-login` receiver reads each line of `sshd.service`'s journal that begins `Accepted `, takes it apart on the host and sends one row per accepted login to `devloop.login_event`, without the line itself (see "Accepted SSH logins").
 - On a collecting NixOS host that serves Tern sessions, `journald/tern-attach` does the same for each viewer Tern lets in, from the lines of `tern-remote.service` that end `logged in`, into the same table (see "Tern attaches").
-- `otel-envelope.timer` runs `otel-envelope.service` every 5 min on every collecting host to check that host's collector, and on magnetite also the store's series and row budget once an hour (see "Responding to an otel-envelope failure").
+- `otel-envelope.timer` runs `otel-envelope.service` every 5 min on every collecting host to check that host's collector, and on magnetite also the store's series and row budget once an hour (see "When otel-envelope fails").
 - `devloop-pg-grants.service` grants the collector's and the reconcile's PostgreSQL roles their columns of nixbot's database once per boot, and at an activation only when the unit changes, after waiting up to 300 s for the columns to exist.
 - `devloop-reconcile.timer` runs `devloop-reconcile.service` at 02:15 UTC to compare the previous UTC day of `devloop` with its sources.
 - `greptimedb-envelope.timer` runs `greptimedb-envelope.service` hourly to check the store's runtime envelope.
@@ -241,7 +241,7 @@ A lint behaviour or a configuration key that changed with the release fails `per
 Alerts and failure notices go to the ntfy topic `fleet-alerts` at `https://ntfy.sciexp.internal/fleet-alerts`.
 `ntfy.sciexp.internal` resolves through either mesh name service, cinnabar's and magnetite's dnsmasq, and from the hosts file of every NixOS and darwin member, and listens on cinnabar's mesh address, so a subscriber there must be a tincr member.
 caddy serves it with a certificate from its internal CA, so a subscriber must also trust caddy's root certificate.
-The root certificate is the public value of cinnabar's clan vars `caddy-root-ca`, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` (`CN=Caddy Local Authority - 2026 ECC Root`, SHA-256 fingerprint `7E:78:F6:7C:83:BD:DC:81:51:FF:EB:8F:82:1A:68:5D:02:89:9F:93:27:33:7F:9B:F2:41:9B:F9:3B:AA:2E:82`); caddy loads it from the deployed vars (see "caddy's root"), and the copy caddy stored before it did so is `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`.
+The root certificate is the public value of cinnabar's clan vars `caddy-root-ca`, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` (`CN=Caddy Local Authority - 2026 ECC Root`, SHA-256 fingerprint `7E:78:F6:7C:83:BD:DC:81:51:FF:EB:8F:82:1A:68:5D:02:89:9F:93:27:33:7F:9B:F2:41:9B:F9:3B:AA:2E:82`); caddy loads it from the deployed vars (see "Caddy's root certificate"), and the copy caddy stored before it did so is `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`.
 Before installing it anywhere, check that the committed file is still the one caddy holds:
 
 ```sh
@@ -292,14 +292,14 @@ curl -s --cacert vars/per-machine/cinnabar/caddy-root-ca/root.crt/value 'https:/
 Do not replace it with `-k`, which accepts any server answering for `ntfy.sciexp.internal`; `ntfy-send` verifies against the same root, which its closure carries.
 ntfy keeps each topic's messages on disk for a week, so they survive ntfy restarts and a poll or a reconnecting phone sees at most the last week.
 
-## caddy's root
+## Caddy's root certificate
 
 caddy's local authority on cinnabar signs `ntfy.sciexp.internal`'s certificate under a root that is cinnabar's clan vars `caddy-root-ca`.
 Its `root.crt` is public, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value`, and its `root.key` is secret, deployed to `/run/secrets/vars/per-machine/cinnabar/caddy-root-ca/root.key` with owner `caddy` and mode `0400`.
 caddy loads both through its `pki` global option, set by `modules/nixos/caddy-local-root.nix`, and cinnabar's build-time check `caddy-root-from-vars` fails if caddy's adapted configuration names other files or if the root's fingerprint differs from the one recorded in `modules/machines/nixos/cinnabar/caddy-root-ca.nix`.
 Every client reads the same file: `ntfy-send` carries it in its closure as a store path, and `services.fleet-services-trust` installs it into a darwin host's System keychain.
 
-### The import
+### How the root certificate was imported
 
 The root and key are the ones caddy generated on 2026-01-27.
 The operator (crs58) imported them on 2026-11-08 at 15:43:24Z, piping each file from caddy's storage on cinnabar into `CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/<file>`, with `TMPDIR` on a RAM disk that was detached afterwards, so the key's clear text reached no disk.
@@ -345,7 +345,7 @@ A failure posts `FAILED caddy-root-check.service on cinnabar`; `sudo journalctl 
 
 caddy stops its local authority once the root has less than the 7-day intermediate lifetime left, from 2035-11-29 14:29:17Z, so after that date no certificate is issued for ntfy and every post stops; the check fails from its first run after 2035-06-09 14:29:17Z, 180 days before the root's expiry.
 
-### Rotating caddy's root
+### Rotating Caddy's root certificate
 
 Rotate before 2035-06-09, or as soon as `caddy-root-check` reports the root's expiry.
 Every step is the operator's, and each merge lands through a pull request; run every `clan vars set` with `CLAN_NO_COMMIT=1` from the repository root, and the one that sets the key with `TMPDIR` on a RAM disk, as the import did.
@@ -483,9 +483,9 @@ A `critical` alert that stays firing is posted again once every 24 hours; a `war
 | `NixDaemonWorkerStuck` | warning | a nix-daemon worker that has a child process, a builder or a `__build-remote` hook, has been running for over 4 h (`nix_daemon_busy_worker_age_seconds`, which the darwin host probe and `nix-daemon-probe` on NixOS write every minute, per `host_name`); Nix bounds no worker's life, so a worker whose client stopped reading its stderr blocks forever, holding its store-path locks; idle connections, such as nixd's or nix-grpc-daemon's, have no child and do not count; every collecting host is expected to report it | find the worker and its client and kill the stalled client first, see "Clearing a stuck nix-daemon worker" |
 | `HostProbeStale` | warning | for 10 min, a textfile of a host's probe was over 300 s old, or node_exporter could not read it, so the values it writes are stale and the rules reading them are blind: on stibnite the launchd and SMART values of the darwin rules, on every NixOS host the pool capacity of `zpool-probe` | on stibnite `sudo launchctl print system/org.nixos.otel-host-probe` and `/var/lib/prometheus-node-exporter/otel-host-probe.log`; its time while stibnite sleeps does not count, because a pending alert restarts its clock when the host reports again; on a NixOS host the message's `file` names the textfile in `/run/node-exporter-textfile`, so for `zpool.prom` read `systemctl status zpool-probe.timer zpool-probe.service` and `sudo journalctl -u zpool-probe -n 20 --no-pager`; a NixOS host's activation removes every `.prom` file there that no writer in `vanixiets.nodeExporter.textfileWriters` writes, so a file a deploy retired does not fire it |
 | `PostgresqlCollationDrift` | warning | for 10 min, a PostgreSQL database's recorded collation version (`datcollversion`, where one is recorded) differed from the one the host's glibc provides, so its text indexes may be stale; the message's `datname` names the database and `collversion_recorded` and `collversion_actual` the versions, one instance per database; a parked service's database (`vanixiets.postgresqlCollation.parkedDatabases`) is not reported | on the host, for each named database, `sudo -u postgres psql -d <db> -c 'REINDEX DATABASE "<db>"' -c 'ALTER DATABASE "<db>" REFRESH COLLATION VERSION'`; reindex first, because the refresh alone only silences the drift |
-| `OmnigraphNotServing` | warning | for 5 min, `omnigraph-probe` found `omnigraph-server` not ready (`vanixiets_omnigraph_ready` 0, whether `/readyz` answered not ready or nothing answered) or serving a blocked graph (`vanixiets_omnigraph_graphs{state="blocked"}` above 0); a start that serves within 5 min is not reported, and a start of magnetite's server over its R2 root takes about 4 min 50 s, so a slow one can fire it | on the host `systemctl status omnigraph-server` and `sudo journalctl -u omnigraph-server -n 100 --no-pager`, then "Answering OmnigraphNotServing" in [the OmniGraph runbook](/development/operations/omnigraph/) |
+| `OmnigraphNotServing` | warning | for 5 min, `omnigraph-probe` found `omnigraph-server` not ready (`vanixiets_omnigraph_ready` 0, whether `/readyz` answered not ready or nothing answered) or serving a blocked graph (`vanixiets_omnigraph_graphs{state="blocked"}` above 0); a start that serves within 5 min is not reported, and a start of magnetite's server over its R2 root takes about 4 min 50 s, so a slow one can fire it | on the host `systemctl status omnigraph-server` and `sudo journalctl -u omnigraph-server -n 100 --no-pager`, then "When OmnigraphNotServing fires" in [the OmniGraph runbook](/development/operations/omnigraph/) |
 | `FleetRecordsStale` | warning | for 10 min, the last successful run of `fleet-records` was more than 1 h old, so the pages that show alerts and deploys stand still. It is also seen when the timer does not run | on magnetite `sudo journalctl -u fleet-records -n 40 --no-pager` names the source or the rule that it could not read; without lines, `systemctl status fleet-records.timer` |
-| `OmnigraphBackupStale` | warning | for 10 min, the last successful nightly backup of a local omnigraph root (`vanixiets_omnigraph_backup_last_success_timestamp_seconds`, stamped by `restic-backups-omnigraph` and republished every minute by `omnigraph-backup-metric`) was more than 36 h old, so one missed night fires it about 12 h later; a host that never completed a backup ages from the publisher's first run; only hosts whose row notifies `restic-backups-omnigraph`, which `vanixiets.omnigraphBackup.enable` requires, are expected to report the stamp, and no host has the backup on yet | on the host `systemctl status restic-backups-omnigraph.timer restic-backups-omnigraph.service` and `sudo journalctl -u restic-backups-omnigraph -n 100 --no-pager`, then "Answering OmnigraphBackupStale" in [the OmniGraph runbook](/development/operations/omnigraph/) |
+| `OmnigraphBackupStale` | warning | for 10 min, the last successful nightly backup of a local omnigraph root (`vanixiets_omnigraph_backup_last_success_timestamp_seconds`, stamped by `restic-backups-omnigraph` and republished every minute by `omnigraph-backup-metric`) was more than 36 h old, so one missed night fires it about 12 h later; a host that never completed a backup ages from the publisher's first run; only hosts whose row notifies `restic-backups-omnigraph`, which `vanixiets.omnigraphBackup.enable` requires, are expected to report the stamp, and no host has the backup on yet | on the host `systemctl status restic-backups-omnigraph.timer restic-backups-omnigraph.service` and `sudo journalctl -u restic-backups-omnigraph -n 100 --no-pager`, then "When OmnigraphBackupStale fires" in [the OmniGraph runbook](/development/operations/omnigraph/) |
 | `ConvergenceBehind` | warning | for 10 min, a host that follows releases ran a system older than the newest release it should have by now, with no hold and no wait to explain it; a release counts once it is older than the host's holding time, 4 h, or 24 h of reporting for a laptop, by the release's commit time, so a signing clock that is ahead delays the alert by as much and one that is behind brings it forward; a release whose build is not stored within 30 days stays the target, and the value says that the host may run it already | on the host `sudo comin status` and `/var/log/fleet-converge-gate.log` |
 | `ConvergenceHeldOrWaiting` | info | daily at 09:00 New York time: the hosts that take no release, each held, waiting for a push deploy or waiting for its machine key | a hold ends at the time shown, or [earlier](/development/operations/releasing/#end-a-hold); a push deploy is `just host update-ask <host>`; [Releasing to the servers](/development/operations/releasing/) covers each wait |
 | `HandDeployUnfinished` | warning | the hold of a deploy by hand (`just host update-ask`) stands for over 3 h, neither released nor expired, so the host takes no release and no other deploy. One instance per host and hold, on every host with a deploy record, posted at its first evaluation after the 3 h (`for` 0s). Its labels name host, hold and person, and its value gives the release command and whether that deploy has switched the server. A line whose hold id, host or person has not the form our programs write is posted without a command and without that text. A silent host does not freeze it (`storedEvents`). It resolves when the hold is released or expires, 24 h after it was set | ask that person whether the run still goes on; only once it is known to have ended, [release the hold](/development/operations/releasing/#a-deploy-by-hand-that-never-ended) |
@@ -536,7 +536,7 @@ cinnabar's `fleet-deadman` pings the check `fleet-deadman cinnabar` at the end o
 When no ping arrives for the check's 5-minute period plus its 10-minute grace, healthchecks.io emails the operator, and it emails again when pings resume.
 An email together with `FAILED fleet-deadman.service on cinnabar` on `fleet-alerts` means the alert path works and only the ping to `hc-ping.com` failed; an email with nothing on `fleet-alerts` means the alert path is down.
 The email does not watch the phone's `fleet-alerts` subscription, so a Monday without `WeeklyPipelineTest` and without an email still calls for a test post.
-"The external watch" below says how to read, pause and rotate the check.
+"External monitoring" below says how to read, pause and rotate the check.
 
 ### Clearing a stuck nix-daemon worker
 
@@ -605,7 +605,7 @@ Each posted `FAILED` also appends one line `<epoch> <unit> <host>` to `/var/lib/
 
 Lines of the deployer's record have not the expected form when `FAILED deploy-request-record.service on cinnabar` is posted, and they are missing from `deploy_request`. The unit's journal gives their number, and the next request starts behind them.
 
-## The external watch
+## External monitoring
 
 The check `fleet-deadman cinnabar` lives in a healthchecks.io account, not in the repository.
 Its period, grace and email integration are set in healthchecks.io's web interface; the values in force are period 5 minutes, grace 10 minutes and one email integration to a mailbox not hosted on the fleet.
@@ -692,7 +692,7 @@ sudo NTFY_TOKEN_FILE=/run/secrets/vars/shared/ntfy-alerter/token "$(command -v n
 `ntfy-send` reads the token from that file and passes it to curl on standard input, so it never appears on a command line.
 Use `fleet-acceptance` for tests; it is a `fleet-*` topic that nobody subscribes to by default.
 
-## Responding to an envelope failure
+## When greptimedb-envelope fails
 
 A `FAILED greptimedb-envelope.service on magnetite` notice means at least one envelope property failed.
 Read the run's output on magnetite; journal reads need `sudo` there:
@@ -730,7 +730,7 @@ The R7.2 lines about `high`, `oom_kill`, `max`, OOM kills and automatic restarts
 For those lines, a `FAILED` followed by `RESOLVED` an hour later records one past event, not a condition that cleared by itself.
 The store's restart also restarts `greptimedb-schema`, which reapplies the databases and their retention.
 
-## Forcing a failure deliberately
+## Testing failure notices
 
 To confirm the envelope and the notifier still work end to end, lower the anonymous-memory threshold with a runtime drop-in and run the envelope:
 
@@ -879,9 +879,9 @@ After magnetite's deploy, check on each agent that `curl -s http://127.0.0.1:888
 - The mesh carries the packets and authenticates nothing here: any tincr member reaches port 4318 on magnetite, and only a certificate gets past the handshake.
 - Nothing here proves that a series reached the store end to end: each host's `otel-envelope` judges its own collector's queues and loss counters, and `RuleSignalMissing <host>` reports an always-on host's silence, but no check compares what an agent sent with what the store holds.
 - The `alerter` token is on every collecting host, stibnite included, so a compromised stibnite, like a compromised pyrite, can post to any `fleet-*` topic; an anonymous post to a `fleet-*` topic is refused with 403, as one from stibnite was on 2026-11-05.
-- `ntfy-send` verifies `ntfy.sciexp.internal` against caddy's root with the store curl on Linux and darwin alike, and the permission hooks post through it, so a server answering for `ntfy.sciexp.internal` on the mesh without a chain to that root receives neither the token nor the message; whoever holds the root's key can still pass, which "caddy's root" states.
+- `ntfy-send` verifies `ntfy.sciexp.internal` against caddy's root with the store curl on Linux and darwin alike, and the permission hooks post through it, so a server answering for `ntfy.sciexp.internal` on the mesh without a chain to that root receives neither the token nor the message; whoever holds the root's key can still pass, which "Caddy's root certificate" states.
 
-## The ingress and its refusal
+## Ingress and client certificates
 
 magnetite's collector receives the other agents' exports on the receiver `otlp/mesh` at `https://[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, its tincr address, named `magnetite.sciexp.internal`.
 TCP 4318 is open on the mesh interface only, `tinc-vanixiets`.
@@ -905,7 +905,7 @@ On 2026-10-29, when the receiver had another address, stibnite printed `curl: (5
 TLS 1.3 sends the server's alert after the client's `Finished`, so curl meets it while sending (exit 55) or while reading (exit 56), as timing has it; a client that negotiates at most TLS 1.2 fails the handshake itself (exit 35).
 Any of the three is the refusal working; an HTTP status instead of `000` means the ingress accepted a client without a certificate.
 
-## Responding to an otel-envelope failure
+## When otel-envelope fails
 
 A `FAILED otel-envelope.service on <host>` notice means at least one clause of that host's collector envelope failed.
 Read the run's clause lines on that host:
@@ -952,7 +952,7 @@ Between budget runs, every run repeats each `B` clause the last budget run faile
 | `B0 budget-run: FAIL the last budget run was at <time>, <n> min ago` | no budget run has completed for over 65 minutes | `systemctl list-timers otel-envelope.timer` and the runs at minute `00` in `journalctl -u otel-envelope`, for one killed by `TimeoutStartSec` or a host that was down over the hour |
 | `B0 budget-run: FAIL no budget run since this state's first run at <time>` | the state has recorded no budget run in over 65 minutes since it was created | the same; a fresh state waits for the first minute `00` |
 
-To run the budget at once rather than on the hour, set `OTEL_ENVELOPE_FORCE_HOURLY=1` with a runtime drop-in, start the unit, and revert the drop-in, as "Forcing a failure deliberately" does for the store's envelope:
+To run the budget at once rather than on the hour, set `OTEL_ENVELOPE_FORCE_HOURLY=1` with a runtime drop-in, start the unit, and revert the drop-in, as "Testing failure notices" does for the store's envelope:
 
 ```sh
 printf "[Service]\nEnvironment=OTEL_ENVELOPE_FORCE_HOURLY=1\n" | sudo systemctl edit --runtime --stdin --drop-in=force-hourly otel-envelope
@@ -1319,7 +1319,7 @@ What the record and its alerts do not protect against:
 - The Macs are not covered: their sshd writes no accepted-login line that the unified log keeps, and reading that log needs root or the `admin` group.
 - Gitea, not the repository, decides the SSH keys of its `gitea` account on magnetite, so `SshLoginWithUndeclaredKey` does not judge that account's public-key logins: the forge's administrator creates its accounts (`DISABLE_REGISTRATION = true` and `ENABLE_AUTO_REGISTRATION = false` in `modules/nixos/gitea.nix`), their holders add SSH keys on `git.scientistexperience.net`, and each login with such a key, under Gitea's forced command, is recorded with account `gitea`.
 
-### The three questions
+### Example queries
 
 Each question covers the past 7 days.
 
@@ -1454,7 +1454,7 @@ sudo systemctl revert devloop-reconcile
 
 After a failure, the next passing run posts `RESOLVED devloop-reconcile.service on magnetite`, whatever day it checked, so rerun the day that failed rather than another.
 Revert the drop-in after the run, so the next night checks its own previous day.
-`DEVLOOP_RECONCILE_DATABASE` names the store database the same way, and a drop-in setting it to a database that does not exist forces a failure end to end, as "Forcing a failure deliberately" does for the envelope.
+`DEVLOOP_RECONCILE_DATABASE` names the store database the same way, and a drop-in setting it to a database that does not exist forces a failure end to end, as "Testing failure notices" does for the envelope.
 
 The timer is `Persistent=true`, so after magnetite was down at 02:15 the reconcile runs once at boot, for the previous day only.
 Days missed while magnetite was down are never reconciled by themselves: rerun each of them with `DEVLOOP_RECONCILE_DAY` as above, one day per start.
@@ -1501,7 +1501,7 @@ The collector also stores each nixbot query's position under a key that contains
 Both nixbot queries advance their position before the rows are delivered, so nixbot rows the collector's `memory_limiter` refuses are lost once they are older than the five-minute overlap; the reconcile reports them and the replay above restores them.
 `journald/gitea-mq` also advances its position first, but retries a refused line with no time limit, so a refusal holds its reader until the line is accepted rather than losing it.
 
-### The row budget
+### Daily row limit
 
 ADR-004 bounds `devloop` at 100,000 rows a day.
 The busiest day before S2, 2026-10-14, would send about 64,800 attribute rows, counting each row's five re-reads, and store 12,867.
@@ -1571,7 +1571,7 @@ The declaration does not set the TTL: the change that creates the table sets it,
 ## Not covered yet
 
 - S2 left for later slices: `devloop-reconcile` checks magnetite's deploy records alone, although stibnite's are collected since S5; and attributing a `dependency_failed` attribute to the derivation that failed under it, which would need error text or dependency edges that S2 does not store; the dashboards over `devloop` landed with S6 as the `devloop` view.
-- S3 left for later slices: the external watch of cinnabar and ntfy themselves landed with CAM-76 (#3716), under "The external watch"; the launchd and `HostProbeStale` rules landed with S5.
+- S3 left for later slices: the external watch of cinnabar and ntfy themselves landed with CAM-76 (#3716), under "External monitoring"; the launchd and `HostProbeStale` rules landed with S5.
 - S5: landed with CAM-72 (#3736, #3739, #3740, #3743, #3744): stibnite's darwin agent, under "The darwin agent on stibnite".
 - S6: landed with CAM-73 (#3720, #3721): the views at `obs.scientistexperience.net` behind Kanidm, under "Reaching the dashboard"; the SSH tunnel stays as the operator's fallback.
 - S7: omp telemetry and journald logs into `agent` and `fleet`.
