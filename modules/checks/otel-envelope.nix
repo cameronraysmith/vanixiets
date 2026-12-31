@@ -430,6 +430,12 @@
           from = ''mem=$(awk -v p="$pid" '$1 == "PID" { h = 1; next } h && $1 == p { print $2; exit }' "$tmp/top")'';
           to = ''mem=$(${psStub} -o rss= -p "$pid" | tr -d ' ')K'';
         };
+        c5SilenceNeverFails = {
+          case = "c5TopHangsSixth";
+          variants = [ "darwin" ];
+          from = ''missed=$(prev "top_missed:$label")'';
+          to = "missed=0";
+        };
         c5UnreadablePasses = {
           case = "c5MemUnparsable";
           variants = [ "darwin" ];
@@ -926,8 +932,24 @@
         }
         case_c5TopHangs() {
           local -x C5_TOP_101=agent-134M C5_TOP_202=hang OTEL_ENVELOPE_NOW=${toString c5Now}
-          run darwin "$(mktemp -d)" darwin-healthy up 1 \
-            && grep -qxF ${lib.escapeShellArg (c5Fail "org.nixos.otelcol-process: top failed or did not answer within 10 s" (agentRead (mib 134)))} "$work/out"
+          run darwin "$(mktemp -d)" darwin-healthy up 0 \
+            && grep -qxF ${lib.escapeShellArg (c5Ok "${agentRead (mib 134)}; org.nixos.otelcol-process not read, top did not answer (1 of 6)")} "$work/out"
+        }
+        # Five silent runs lie behind this one.
+        case_c5TopHangsSixth() {
+          local -x C5_TOP_101=agent-134M C5_TOP_202=hang OTEL_ENVELOPE_NOW=${toString c5Now}
+          local dir
+          dir=$(mktemp -d)
+          echo "top_missed:org.nixos.otelcol-process 5" > "$dir/state"
+          run darwin "$dir" darwin-healthy up 1 \
+            && grep -qxF ${lib.escapeShellArg (c5Fail "org.nixos.otelcol-process: top failed or did not answer within 10 s, 6 runs in a row" (agentRead (mib 134)))} "$work/out"
+        }
+        case_c5TopAnswersAgain() {
+          local -x C5_TOP_101=agent-134M C5_TOP_202=process-102M OTEL_ENVELOPE_NOW=${toString c5Now}
+          local dir
+          dir=$(mktemp -d)
+          echo "top_missed:org.nixos.otelcol-process 5" > "$dir/state"
+          run darwin "$dir" darwin-healthy up 0 && ! grep -q top_missed "$dir/state"
         }
         # A job with no pid is LaunchdJobNotRunning's, and the agent's absence
         # C1's, so C5 does not judge it, whatever its size would be.
@@ -1069,6 +1091,8 @@
         "c5MemUnparsable"
         "c5ProcessGone"
         "c5TopHangs"
+        "c5TopHangsSixth"
+        "c5TopAnswersAgain"
         "c5NotLoaded"
         "c5AgentSessionAt639"
         "c5AgentSessionAt641"

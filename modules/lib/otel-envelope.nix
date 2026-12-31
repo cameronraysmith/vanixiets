@@ -47,8 +47,11 @@
 #   kernel's own accounting (jetsam's, Activity Monitor's), where the
 #   resident size also counts the mapped binary's file-backed pages; top is
 #   setuid root, so the envelope's unprivileged user reads it for root's
-#   otelcol-process too. A top that fails or does not answer within 10 s,
-#   or a MEM field that is absent or unreadable, fails the clause. A job
+#   otelcol-process too. A MEM field that is absent or unreadable fails the
+#   clause, and so does the sixth run in a row, 30 minutes at one run in five,
+#   in which top fails or does not answer within 10 s: under load it stays
+#   silent though the collector is well. The state counts these runs as
+#   `top_missed:<label> <runs>`, and an answer ends the count. A job
 #   with no pid is not judged: a stopped job is LaunchdJobNotRunning's, and
 #   the agent's absence C1's. C5's line, ok or FAIL, ends with the run's
 #   time and each footprint read, `; `-separated, after the failures on a
@@ -406,6 +409,9 @@ in
     );
 
   flake.lib.otelEnvelope =
+    let
+      topMissesInARow = 6;
+    in
     pkgs:
     {
       hostName,
@@ -609,7 +615,18 @@ in
                 pid=$(awk -F' = ' -v k="$pidKey" '$1 == k { print $2; exit }' <<< "$out")
                 [ -n "$pid" ] || continue
                 if ! timeout 10 ${darwinMemory.top} -l 1 -pid "$pid" -stats pid,mem > "$tmp/top" 2> /dev/null; then
-                  memory+="$label: top failed or did not answer within 10 s; "
+                  # A loaded Mac keeps top from answering for minutes, and
+                  # nothing is wrong with the collector then.
+                  # mutant: c5SilenceNeverFails
+                  missed=$(prev "top_missed:$label")
+                  if [ "$missed" = absent ]; then missed=0; fi
+                  missed=$((missed + 1))
+                  echo "top_missed:$label $missed" >> "$next"
+                  if [ "$missed" -ge ${toString topMissesInARow} ]; then
+                    memory+="$label: top failed or did not answer within 10 s, $missed runs in a row; "
+                  else
+                    readings+="$label not read, top did not answer ($missed of ${toString topMissesInARow}); "
+                  fi
                   continue
                 fi
                 # mutant: c5ReadsRss
