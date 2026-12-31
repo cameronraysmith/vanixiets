@@ -905,6 +905,11 @@
                   )
                   assert status == 200 and host in json.loads(body)["data"], (status, body)
                   ok(f"label values of host_name over system_memory_usage_bytes include {host}")
+                  status, body = curl("/proxy/globaldatasources/greptimedb-promql/api/v1/metadata")
+                  assert status == 200, (status, body)
+                  kinds = [entry["type"] for entry in json.loads(body)["data"].get("system_memory_usage_bytes", [])]
+                  assert kinds == ["gauge"], (kinds, body)
+                  ok("metadata names system_memory_usage_bytes a gauge")
 
               with subtest("7: a caller's database header is overwritten"):
                   status, body = promql("/api/v1/query_range", "system_memory_usage_bytes", extra=("-H", "x-greptime-db-name: devloop"))
@@ -931,6 +936,7 @@
                       "/api/v1/query/../../../../v1/sql",
                       "/x/api/v1/query",
                       "/api/v1/admin/tsdb/delete_series/api/v1/series",
+                      "/api/v1/metadata",
                   ]:
                       status, body = curl(
                           f"/proxy/globaldatasources/greptimedb-promql{path}",
@@ -939,6 +945,10 @@
                       )
                       assert status == 403 and REFUSED in body, (path, status, body)
                       ok(f"POST {path} answers 403 from Perses' endpoint check, before any request to the store")
+                  for path in ["/api/v1/status/buildinfo", "/api/v1/metadata/x", "/x/api/v1/metadata"]:
+                      status, body = curl(f"/proxy/globaldatasources/greptimedb-promql{path}")
+                      assert status == 403 and REFUSED in body, (path, status, body)
+                      ok(f"GET {path} answers 403 from Perses' endpoint check, before any request to the store")
                   status, body = promql("/api/v1/query", "system_memory_usage_bytes")
                   assert status == 200 and json.loads(body)["data"]["result"], body
                   ok("the fleet series are still stored")

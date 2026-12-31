@@ -136,8 +136,7 @@ Perses exits when Kanidm's OIDC discovery fails at start, so `perses.service` re
 `magnetite` runs a second long-running service, bounded at 256 MiB and killed by the kernel after the evaluator and before the store (`OOMScoreAdjust` 900 > 600 > 500); its failures reach `fleet-alerts` through the notifier, and `SystemdUnitFailed` does not see it, because the collector's unit list does not include it.
 The views are unavailable whenever the store is, and their queries count against the store's own memory ceiling (ADR-007).
 Grafana community dashboards reach the repository only through `percli migrate --online` against a local Perses server, followed by rewriting their datasources to `greptimedb-promql` and `greptimedb-sql`.
-The query editor shows no PromQL metric help.
-GreptimeDB 1.2.1 has no `/metadata` route (`research/greptimedb.md` R12); 1.3.3 has it and returns type and unit, but an empty `help` for every OTLP metric, and the datasource's `allowedEndpoints` does not contain the path.
+The query editor shows the type of a metric, but no help text: GreptimeDB 1.3.3 returns an empty `help` for every OTLP metric at `/metadata`, and 1.2.1 has no such route (`research/greptimedb.md` R12).
 Log and trace views arrive with S7, which adds their plugins to the curated set; trace panels depend on GreptimeDB's stored trace columns matching the plugin's names (`research/perses.md` R8).
 The embedded dashboard remains the operator's tunnelled fallback, and its datasources still take the database from the browser's connection settings.
 `sso-gateway` stays disabled, and `openspec/changes/sso-gateway/` keeps its open tasks.
