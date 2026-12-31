@@ -22,7 +22,7 @@ A first-party `tincr` clan service, written with Qubasa/infra's as reference onl
 - Behaviour-neutral refactors (1.2, 2.1, 2.2 for the ZeroTier key) are verified by toplevel drvPath identity: `nix eval --raw .#nixosConfigurations.<m>.config.system.build.toplevel.drvPath` (and `darwinConfigurations.<m>.system.drvPath`) before and after, equal for every machine whose behaviour must not change.
 - Every regulator is written first and seen failing; each mutant runs only the case it must fail.
 - Evaluation cost per check as `tasks.md` states; machine checks' cost recorded before and after, rises put to the operator.
-- Commit messages and PR titles say what changes in plain words, no decision or task codes; bodies end `Part of CAM-109.`
+- Commit messages and PR titles say what changes, no decision or task codes; bodies end `Part of CAM-109.`
 - Prose files keep one sentence per line.
 
 ## Interface contract

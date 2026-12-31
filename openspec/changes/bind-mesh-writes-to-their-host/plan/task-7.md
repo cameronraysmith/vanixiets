@@ -19,5 +19,5 @@ Expected: `rg -n 'v30' docs/notes/development/observability/charter.md` and `rg 
 
 - [ ] **Step 3: Format and open pull request 3 (tasks.md 7.3)**
 
-`nix fmt`; `nix fmt -- --fail-on-change`; open the pull request in plain words.
+`nix fmt`; `nix fmt -- --fail-on-change`; open the pull request.
 Expected: exit 0; nixbot green (command).

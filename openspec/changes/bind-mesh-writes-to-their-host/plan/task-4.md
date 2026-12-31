@@ -172,5 +172,5 @@ networkd's installation of these entries on the ZeroTier link is not exercised h
 
 - [ ] **Step 6: Format and open pull request 2 (tasks.md 4.6)**
 
-`nix fmt`, keeping its log; `nix fmt -- --fail-on-change`; record each changed check's cost, and `nixos-magnetite`'s before and after; open the pull request in plain words (for example "Accept mesh telemetry only from the host each certificate names"), its description stating the `fleet-ingress` run (commit, host, date and cases passed).
+`nix fmt`, keeping its log; `nix fmt -- --fail-on-change`; record each changed check's cost, and `nixos-magnetite`'s before and after; open the pull request, titled by what it changes (for example "Accept mesh telemetry only from the host each certificate names"), its description stating the `fleet-ingress` run (commit, host, date and cases passed).
 Expected: nixbot green on `otel-collector-config`, `otel-envelope`, `mesh-binding` and `nixos-magnetite`; each changed check below 536,870,912 B, and any rise in `nixos-magnetite`'s cost put to the operator (command).
