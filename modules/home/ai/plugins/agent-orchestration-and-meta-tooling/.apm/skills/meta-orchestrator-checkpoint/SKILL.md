@@ -86,7 +86,7 @@ For a handoff, give the user the line that starts the next master, with the abso
 meta-orchestrator-initiate <payload path>
 ```
 
-Add in plain words what the mission is, where it stands and what comes next.
+Add, for a reader who does not know this work, what the mission is, where it stands and what comes next.
 
 For a closure, tell the user what was merged, with links, what was learned, and what was put off and why.
 Both texts follow `meta-orchestrator-initiate` §"Text for the user".

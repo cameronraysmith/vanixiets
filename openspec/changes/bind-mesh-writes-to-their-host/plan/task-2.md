@@ -117,5 +117,5 @@ Commit the regenerated vars with Step 3's change.
 
 - [ ] **Step 5: Format and open pull request 1 (tasks.md 2.5)**
 
-`nix fmt`, keeping its log; `nix fmt -- --fail-on-change`; record each changed check's cost; open the pull request in plain words (for example "Name each collecting host in its collection certificate and record every host's ZeroTier address").
+`nix fmt`, keeping its log; `nix fmt -- --fail-on-change`; record each changed check's cost; open the pull request, titled by what it changes (for example "Name each collecting host in its collection certificate and record every host's ZeroTier address").
 Expected: nixbot green on `otel-collector-config`, `otel-envelope` and `nixos-magnetite`, and `darwin-stibnite` evaluates; each changed check's cost below 536,870,912 B, and the machine checks' cost before and after by the same method, any rise put to the operator (command).

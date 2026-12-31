@@ -74,7 +74,7 @@ For every account and amount that fit the Rust types, the lifted `withdraw` retu
 It does not show:
 
 - **That the specification is the right one,** or that the theorem says what was meant.
-  Read the statement back in plain words and compare it with the promise; `satisfaction-argument-audit` has the procedure.
+  Restate the theorem in prose from the formal statement alone and compare it with the promise; `satisfaction-argument-audit` has the procedure.
 - **Anything outside the hypotheses.**
   Hypotheses that contradict each other prove everything, without an axiom and without a warning.
   Give one concrete input that satisfies them, and check that callers establish them.
