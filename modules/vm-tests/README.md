@@ -62,6 +62,7 @@ nix build .#vmTests.x86_64-linux.gitea-sign-in                # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.greptimedb-rollback          # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.renovate-token               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.nixbot-restart               # Pyrite, kvm
@@ -238,6 +239,14 @@ That leg first waits for the exporter's failed send while the store is down.
 The test's script ran 20.16 s on Pyrite on 2026-12-03, against 23.14 s on 2026-12-02 at the production retry interval.
 What it establishes: the header of `modules/vm-tests/greptimedb-pipeline.nix`.
 It uses local `File` storage, so it establishes nothing about R2; a container shares the build host's kernel, so it establishes nothing about OOM behaviour.
+
+### `greptimedb-rollback`
+
+`greptimedb-rollback`, a large test on Pyrite (`kvm`), upgrades the telemetry store from the version in `former` to the packaged one and rolls it back, in one QEMU VM with a ZFS dataset and RustFS as the S3 server.
+Its script ran 258 to 295 s.
+What it establishes: the header of `modules/vm-tests/greptimedb-rollback.nix`.
+Run it before a release with another version of GreptimeDB; every version update must also set `former`.
+The upgrade runbook is "Updating the store" in `packages/docs/src/content/docs/development/operations/fleet-observability.md`.
 
 ### `devloop-ingest`, `devloop-ingest-flow` and `devloop-ingest-reconcile`
 

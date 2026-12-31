@@ -24,6 +24,8 @@ let
       "the commit of nixpkgs' release, which structure-release-alignment-gh-stack-tag holds";
     "modules/terranix/gcp.nix" = "the major version of a provider that nixpkgs supplies";
     "modules/vm-tests/devloop-ingest.nix" = sample;
+    "modules/vm-tests/greptimedb-rollback.nix" =
+      "the previous GreptimeDB version, which the test upgrades from and rolls back to";
     "pkgs/by-name/apm-skills-compose/deps.nix" = sample;
     "pkgs/by-name/buzz-git-sign-nostr/package.nix" = "git's empty tree";
     "pkgs/by-name/{ghq-shared,realize-pin,vanixiets-docs,vanixiets-docs-deps,vanixiets-publish,would-build}/package.nix" =

@@ -79,6 +79,8 @@ let
     # runs greptimedb-users' recipe (finalScript)
     "modules/vm-tests/greptimedb-pipeline.nix"
     # runs greptimedb-users' recipe (finalScript)
+    "modules/vm-tests/greptimedb-rollback.nix"
+    # runs greptimedb-users' recipe (finalScript)
     "modules/vm-tests/perses-greptimedb.nix"
     # runs greptimedb-users' recipe (finalScript)
     "modules/vm-tests/record-files.nix"

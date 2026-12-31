@@ -65,6 +65,25 @@ in
 
       httpUrl = "http://${cfg.settings.http.addr}";
 
+      storeCopy = pkgs.writeShellApplication {
+        name = "greptimedb-store-copy";
+        runtimeInputs = [
+          config.boot.zfs.package
+          config.systemd.package
+          pkgs.coreutils
+          pkgs.jq
+          pkgs.rclone
+        ];
+        text = ''
+          ${lib.toShellVars {
+            inherit (cfg) dataset;
+            inherit (cfg.settings.storage) bucket endpoint region;
+            root = lib.removeSuffix "/" cfg.settings.storage.root;
+            credentials = config.systemd.services.greptimedb.serviceConfig.EnvironmentFile;
+          }}
+          ${builtins.readFile ./greptimedb/store-copy.sh}'';
+      };
+
       # Static-user hardening following modules/nixos/omnigent.nix:147-161.
       hardening = {
         UMask = "0077";
@@ -217,6 +236,12 @@ in
           default = { };
           description = "GreptimeDB standalone configuration, rendered to TOML (upstream config/standalone.example.toml).";
         };
+        dataset = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "zroot/root/greptimedb";
+          description = "ZFS dataset mounted at storage.data_home. If set, greptimedb-store-copy is installed, which backs up and restores the dataset together with the storage.root prefix of the S3 bucket, for upgrades and rollbacks.";
+        };
         databases = lib.mkOption {
           type = lib.types.attrsOf lib.types.str;
           default = { };
@@ -279,10 +304,20 @@ in
             message = "services.greptimedb.settings.query: remote_allowed_hosts must be [ \"${endpointHost}\" ] and allow_server_credentials false, so that COPY and external tables reach only the store's endpoint and only with credentials of their own.";
           }
           {
+            assertion =
+              cfg.dataset == null
+              ||
+                (cfg.settings.storage.type or "File") == "S3"
+                && builtins.match "[^/].*[^/]/?" (cfg.settings.storage.root or "") != null;
+            message = "services.greptimedb.dataset requires settings.storage.type = \"S3\" and a non-empty settings.storage.root: greptimedb-store-copy restore deletes every object under that prefix that is not in the backup.";
+          }
+          {
             assertion = memoryHighGiB != null;
             message = "services.greptimedb: greptimedb.service MemoryHigh must be whole gibibytes (\"<n>G\"); greptimedb-envelope derives its anonymous-memory threshold from it";
           }
         ];
+
+        environment.systemPackages = lib.optional (cfg.dataset != null) storeCopy;
 
         users.users.greptimedb = {
           isSystemUser = true;
