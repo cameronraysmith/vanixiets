@@ -467,6 +467,12 @@ in
       # same victim risk applies and was not measured away.
       systemd.services.nixbot.serviceConfig.MemoryHigh = "20G";
 
+      # The evaluator runs in this unit and the builds in nix-daemon.service
+      # beside it, both under system.slice with the default weight of 100.
+      # Few evaluator processes stand against many build threads, and every
+      # build of a round waits for the evaluation, so it goes first.
+      systemd.services.nixbot.serviceConfig.CPUWeight = 400;
+
       # nixbot forwards NIX_* into its evaluator sandbox and has no option for
       # extra evaluation arguments, so the setting is scoped to its unit.
       systemd.services.nixbot.environment.NIX_CONFIG = "allow-import-from-derivation = false";
