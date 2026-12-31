@@ -2,7 +2,10 @@
   "kind": "Dashboard",
   "metadata": {
     "name": "delivery",
-    "project": "fleet"
+    "project": "fleet",
+    "tags": [
+      "delivery"
+    ]
   },
   "spec": {
     "display": {
@@ -11,6 +14,12 @@
     },
     "duration": "7d",
     "variables": [],
+    "links": [
+      {
+        "name": "Host deployments",
+        "url": "/projects/fleet/dashboards/host-deployments"
+      }
+    ],
     "panels": {
       "recent-changes": {
         "kind": "Panel",

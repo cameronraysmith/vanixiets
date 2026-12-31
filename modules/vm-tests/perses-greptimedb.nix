@@ -477,35 +477,35 @@
                   now_ms = int(machine.succeed("date +%s").strip()) * 1000
                   failures = []
                   for view in views.values():
-                      for panel_name, panel in view["spec"]["panels"].items():
-                          for query in panel["spec"]["queries"]:
-                              plugin = query["spec"]["plugin"]
-                              spec = plugin["spec"]
-                              text = spec["query"].replace("$host_name", ".*").replace("$bucket", ".*")
-                              text = text.replace("$environment", "staging")
-                              text = text.replace("$__from", str(now_ms - 30 * 86400 * 1000))
-                              text = text.replace("$__to", str(now_ms + 86400 * 1000))
-                              name = spec["datasource"]["name"]
-                              if plugin["kind"] == "PrometheusTimeSeriesQuery":
-                                  status, body = curl(
-                                      f"/proxy/globaldatasources/{name}/api/v1/query",
-                                      "--data-urlencode", f"query={text}",
-                                  )
-                                  good = (
-                                      status == 200
-                                      and json.loads(body).get("status") == "success"
-                                      and len(json.loads(body)["data"]["result"]) > 0
-                                      and all(float(s["value"][1]) != -1 for s in json.loads(body)["data"]["result"])
-                                  )
-                              else:
-                                  status, body = curl(
-                                      f"/proxy/globaldatasources/{name}/v1/sql",
-                                      "--data-urlencode", f"sql={text}",
-                                  )
-                                  minimum = 2 if "date_bin(" in spec["query"] else 1
-                                  good = status == 200 and len(json.loads(body)["output"][0]["records"]["rows"]) >= minimum
-                              if not good:
-                                  failures.append((view["metadata"]["name"], panel_name, text, status, body[:300]))
+                      asked = [(panel_name, query["spec"]["plugin"]) for panel_name, panel in view["spec"]["panels"].items() for query in panel["spec"]["queries"]]
+                      marks = [(f"mark {index}", mark["plugin"]) for index, mark in enumerate(view["spec"].get("annotations", []))]
+                      for panel_name, plugin in asked + marks:
+                          spec = plugin["spec"]
+                          text = (spec["query"] if "query" in spec else spec["expr"]).replace("$host_name", ".*").replace("$bucket", ".*")
+                          text = text.replace("$environment", "staging")
+                          text = text.replace("$__from", str(now_ms - 30 * 86400 * 1000))
+                          text = text.replace("$__to", str(now_ms + 86400 * 1000))
+                          name = spec["datasource"]["name"]
+                          if plugin["kind"] in ("PrometheusTimeSeriesQuery", "PrometheusPromQLAnnotation"):
+                              status, body = curl(
+                                  f"/proxy/globaldatasources/{name}/api/v1/query",
+                                  "--data-urlencode", f"query={text}",
+                              )
+                              good = (
+                                  status == 200
+                                  and json.loads(body).get("status") == "success"
+                                  and len(json.loads(body)["data"]["result"]) > 0
+                                  and all(float(s["value"][1]) != -1 for s in json.loads(body)["data"]["result"])
+                              )
+                          else:
+                              status, body = curl(
+                                  f"/proxy/globaldatasources/{name}/v1/sql",
+                                  "--data-urlencode", f"sql={text}",
+                              )
+                              minimum = 2 if "date_bin(" in spec["query"] else 1
+                              good = status == 200 and len(json.loads(body)["output"][0]["records"]["rows"]) >= minimum
+                          if not good:
+                              failures.append((view["metadata"]["name"], panel_name, text, status, body[:300]))
                   return failures
 
 
@@ -953,10 +953,12 @@
                   ok("views case rejects a view with one absent series, in a chart and in a tile")
 
               with subtest("15: the home page carries the configured information"):
-                  rendered = json.loads(machine.succeed("cat /run/perses/config.yaml"))["frontend"]["information"]
+                  rendered = json.loads(machine.succeed("cat /run/perses/config.yaml"))["frontend"]
                   status, body = curl("/api/config")
-                  assert status == 200 and rendered and json.loads(body)["frontend"]["information"] == rendered, (status, body)
-                  ok("/api/config serves frontend.information from the rendered configuration")
+                  served = json.loads(body)["frontend"]
+                  assert status == 200 and rendered["information"] and served["information"] == rendered["information"], (status, body)
+                  assert served["important_dashboards"] == rendered["important_dashboards"] and served["explorer"]["enable"], body
+                  ok("/api/config serves the home page's text and views and the page for one's own queries")
 
               with subtest("16: every delivery query returns its expected rows, and each mutant changes them"):
                   end = BASE + 3 * DAY

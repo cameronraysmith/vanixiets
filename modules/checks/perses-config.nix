@@ -432,6 +432,56 @@ let
   viewTexts = lib.mapAttrs (file: _: builtins.readFile (../nixos/perses/resources + "/${file}")) (
     builtins.readDir ../nixos/perses/resources
   );
+  # What is wrong with the ways between the views `views`: a link or a place on
+  # the home page that leads to no view, a fifth view there, which one
+  # sees only by scrolling, and a view without the one tag that says what it is about.
+  wayFailures =
+    { views, home }:
+    let
+      names = map (v: v.metadata.name) views;
+      address = "/projects/fleet/dashboards/";
+      leadsNowhere =
+        url:
+        !(
+          lib.hasPrefix address url
+          && lib.elem (lib.head (lib.splitString "?" (lib.removePrefix address url))) names
+        );
+      kinds = [
+        "access"
+        "apps"
+        "delivery"
+        "operations"
+      ];
+    in
+    lib.concatMap (
+      v:
+      map (l: "${v.metadata.name} links to ${l.url}, which is no view") (
+        lib.filter (l: leadsNowhere l.url) (v.spec.links or [ ])
+      )
+      ++ lib.optional (
+        lib.length (v.metadata.tags or [ ]) != 1 || !(lib.elem (lib.head v.metadata.tags) kinds)
+      ) "${v.metadata.name} has not exactly one tag of ${toString kinds}"
+    ) views
+    ++ map (n: "the home page names ${n}, which is no view") (lib.subtractLists names home)
+    ++ lib.optional (lib.length home > 4) "the home page names more than the four views its box holds";
+  ways = {
+    views = lib.filter (r: r.kind == "Dashboard") (map builtins.fromJSON (lib.attrValues viewTexts));
+    home = config.flake.lib.persesHomeViews;
+  };
+  firstView = f: ways // { views = [ (f (lib.head ways.views)) ] ++ lib.tail ways.views; };
+  wayMutants = {
+    linkToNoView = firstView (
+      v: lib.recursiveUpdate v { spec.links = [ { url = "/projects/fleet/dashboards/fleet-hosts"; } ]; }
+    );
+    noTag = firstView (v: v // { metadata = removeAttrs v.metadata [ "tags" ]; });
+    otherTag = firstView (v: lib.recursiveUpdate v { metadata.tags = [ "metrics" ]; });
+    homeNamesNoView = ways // {
+      home = [ "fleet-hosts" ];
+    };
+    fifthOnHome = ways // {
+      home = ways.home ++ [ "delivery" ];
+    };
+  };
   deliveryText = viewTexts."dashboard-delivery.json";
   # Two repositories share pull request numbers. So each join by number in the
   # delivery view also compares the project. So does the join of a merge to
@@ -521,6 +571,12 @@ in
           assert lib.assertMsg (lib.all (text: text != deliveryText && joinsWithoutProject text > 0) (
             lib.attrValues joinMutants
           )) "perses-config: a delivery view with a join that mixes repositories is accepted";
+          assert lib.assertMsg (
+            wayFailures ways == [ ]
+          ) "perses-config: ${lib.concatStringsSep "; " (wayFailures ways)}";
+          assert lib.assertMsg (lib.all (m: wayFailures m != [ ]) (
+            lib.attrValues wayMutants
+          )) "perses-config: views with a broken way between them are accepted";
           assert lib.assertMsg
             (
               viewTexts."dashboard-totum.json"

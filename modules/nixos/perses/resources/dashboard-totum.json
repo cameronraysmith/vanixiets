@@ -2,7 +2,10 @@
   "kind": "Dashboard",
   "metadata": {
     "name": "totum",
-    "project": "fleet"
+    "project": "fleet",
+    "tags": [
+      "apps"
+    ]
   },
   "spec": {
     "display": {
@@ -34,6 +37,36 @@
                 "http_server_request_duration_seconds_count{__schema__=\"app\",service_name=\"totum\"}"
               ]
             }
+          }
+        }
+      }
+    ],
+    "links": [
+      {
+        "name": "Host deployments",
+        "url": "/projects/fleet/dashboards/host-deployments"
+      },
+      {
+        "name": "Host health",
+        "url": "/projects/fleet/dashboards/host-health?var-host_name=magnetite"
+      }
+    ],
+    "annotations": [
+      {
+        "display": {
+          "name": "New builds",
+          "description": "The first hour of each build.",
+          "color": "#667085"
+        },
+        "plugin": {
+          "kind": "PrometheusPromQLAnnotation",
+          "spec": {
+            "datasource": {
+              "kind": "PrometheusDatasource",
+              "name": "greptimedb-promql"
+            },
+            "expr": "max by (service_version) (http_server_request_duration_seconds_count{__schema__=\"app\",service_name=\"totum\",deployment_environment_name=\"$environment\"}) unless max by (service_version) (http_server_request_duration_seconds_count{__schema__=\"app\",service_name=\"totum\",deployment_environment_name=\"$environment\"} offset 1h)",
+            "title": "new build {{service_version}}"
           }
         }
       }

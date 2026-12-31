@@ -44,7 +44,15 @@ let
     fleet-hosts = "host-health";
     r2-usage = "object-storage";
   };
-  # The vhost's locations that do so.
+  # The views on the home page, whose list is a box that holds four and
+  # scrolls beyond that without showing it.
+  persesHomeViews = [
+    "host-deployments"
+    "ironstar"
+    "totum"
+    "host-health"
+  ];
+  # The vhost's locations for the old names.
   oldAddresses = lib.mapAttrs' (
     old: new:
     lib.nameValuePair "= /projects/fleet/dashboards/${old}" "301 /projects/fleet/dashboards/${new}$is_args$args"
@@ -357,6 +365,7 @@ in
 {
   flake.lib = {
     inherit
+      persesHomeViews
       persesMovedViews
       persesServingFailures
       persesConvergenceHosts
@@ -492,6 +501,17 @@ in
 
               Read-only dashboards provisioned from the vanixiets repository, in the [Fleet](/projects/fleet) project.
             '';
+            frontend.important_dashboards = [
+              {
+                dashboards = map (dashboard: {
+                  project = "fleet";
+                  inherit dashboard;
+                }) flakeLib.persesHomeViews;
+              }
+            ];
+            # A page for PromQL of one's own. It asks through the same
+            # datasources as the views, so it reads nothing they could not.
+            frontend.explorer.enable = true;
             datasource.proxy.allowed_networks = [ "127.0.0.0/8" ];
             database.file = {
               folder = "/var/lib/perses/db";

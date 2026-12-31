@@ -2,7 +2,10 @@
   "kind": "Dashboard",
   "metadata": {
     "name": "host-deployments",
-    "project": "fleet"
+    "project": "fleet",
+    "tags": [
+      "delivery"
+    ]
   },
   "spec": {
     "display": {
@@ -159,6 +162,16 @@
             }
           ]
         }
+      }
+    ],
+    "links": [
+      {
+        "name": "Delivery",
+        "url": "/projects/fleet/dashboards/delivery"
+      },
+      {
+        "name": "Host health",
+        "url": "/projects/fleet/dashboards/host-health"
       }
     ],
     "panels": {

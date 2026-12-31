@@ -2,7 +2,10 @@
   "kind": "Dashboard",
   "metadata": {
     "name": "omnigraph",
-    "project": "fleet"
+    "project": "fleet",
+    "tags": [
+      "apps"
+    ]
   },
   "spec": {
     "display": {
@@ -36,6 +39,16 @@
             }
           }
         }
+      }
+    ],
+    "links": [
+      {
+        "name": "Host health",
+        "url": "/projects/fleet/dashboards/host-health"
+      },
+      {
+        "name": "Object storage",
+        "url": "/projects/fleet/dashboards/object-storage"
       }
     ],
     "panels": {
