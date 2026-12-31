@@ -7,10 +7,10 @@
 # `tables` and `pipelines`; without a stanza the store uses GreptimeDB's
 # local `File` storage under data_home.
 # The memory envelope, listeners, worker pools and usage reporting are fixed
-# here. The listeners, protocols, user provider and usage reporting are
-# assertions below, so every host and test importing the module is held to
-# them; R7.1 (modules/checks/greptimedb-envelope.nix) judges magnetite's
-# memory and kill-order relations.
+# here. The listeners, protocols, user provider, usage reporting and the object
+# storage SQL may reach are assertions below. They apply to every host and test
+# that imports the module. R7.1 (modules/checks/greptimedb-envelope.nix)
+# checks magnetite's memory and kill-order relations.
 { config, ... }:
 let
   flakeLib = config.flake.lib;
@@ -44,6 +44,15 @@ in
       # MemoryHigh as systemd parses it: a G suffix is a power of 1024.
       memoryHigh = config.systemd.services.greptimedb.serviceConfig.MemoryHigh;
       memoryHighGiB = builtins.match "([0-9]+)G" memoryHigh;
+
+      # The only object storage host allowed in SQL statements: the store's own
+      # endpoint. An empty list would allow every host, so without an endpoint
+      # this is a name that never resolves (RFC 2606).
+      endpointHost =
+        let
+          parts = builtins.match "https?://([^/]+)(/.*)?" (cfg.settings.storage.endpoint or "");
+        in
+        if parts == null then "none.invalid" else builtins.head parts;
 
       envelope = flakeLib.greptimedbEnvelope pkgs {
         url = "http://${cfg.settings.http.addr}";
@@ -264,6 +273,12 @@ in
             message = "services.greptimedb.settings.enable_telemetry must be false; GreptimeDB reports usage to its vendor when the key is absent (ADR-001 R1.4).";
           }
           {
+            assertion =
+              (cfg.settings.query.remote_allowed_hosts or [ ]) == [ endpointHost ]
+              && (cfg.settings.query.allow_server_credentials or true) == false;
+            message = "services.greptimedb.settings.query: remote_allowed_hosts must be [ \"${endpointHost}\" ] and allow_server_credentials false, so that COPY and external tables reach only the store's endpoint and only with credentials of their own.";
+          }
+          {
             assertion = memoryHighGiB != null;
             message = "services.greptimedb: greptimedb.service MemoryHigh must be whole gibibytes (\"<n>G\"); greptimedb-envelope derives its anonymous-memory threshold from it";
           }
@@ -314,6 +329,8 @@ in
             # and each partition of a sort or join reserves its own share of
             # memory_pool_size.
             parallelism = 1;
+            remote_allowed_hosts = [ endpointHost ];
+            allow_server_credentials = false;
           };
           storage.data_home = "/var/lib/greptimedb";
           region_engine = [
