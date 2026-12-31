@@ -46,6 +46,9 @@ magnetite sets `net.ipv6.ip_nonlocal_bind = 1`, so the receiver binds its addres
 `vanixiets.otelCollector.apps.<name>` on the ingress host gives a web app a receiver of its own, `otlp/app-<name>`, on a loopback port, over HTTP and without a client certificate.
 The collector writes the entry's `environment` into `deployment.environment.name`, and `vanixiets.build`, if the app sends it, into `service.version`.
 Measurements go through `routing` into the database `app`, one table for each, and spans into the table `span` there.
+Of a span only the fields in `schema.appSpans.keep` pass, without its events and without the message of its status, so a text that an app sends by mistake is not stored; `checks.x86_64-linux.otel-app-spans` sends such texts through a real collector.
+A new field of an app has to be added there first, or it is lost without a sign.
+A text in an allowed field, or in the span's name, still passes.
 `otel-envelope` does not count what these receivers refuse or these exporters cannot send as a loss, so a faulty app calls nobody.
 ironstar's stage sends there (`modules/machines/nixos/magnetite/ironstar-stage.nix`).
 
