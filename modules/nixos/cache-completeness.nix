@@ -39,6 +39,7 @@
 { config, lib, ... }:
 let
   inherit (config.flake) modules;
+  inherit (config.flake.lib) nixbotSecretPaths;
 
   # The probe: SINCE_FILE CACHE_URL. psql connects through the PG*
   # environment.
@@ -142,6 +143,8 @@ let
             # read-only.
             User = "nixbot";
             Group = "nixbot";
+            # It needs none of nixbot's files.
+            InaccessiblePaths = nixbotSecretPaths ++ [ "-/var/lib/nixbot" ];
             StateDirectory = "cache-completeness";
             MemoryMax = "64M";
             TimeoutStartSec = "15min";
