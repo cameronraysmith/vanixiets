@@ -113,6 +113,54 @@ The operator SHALL be able to restore a sign-in server from the newest kept off-
 - **WHEN** the host is rebuilt with an empty disk and the procedure is followed
 - **THEN** the sign-in server has the accounts of the copy, a token it signed before is valid, and the accounts deleted before the copy are still listed as deleted
 
+### Requirement: The services' files are copied off their host every night
+
+On a host where backups are configured, every night SHALL also leave an off-host copy of the service files, all as they stood at one instant. A failure to take it SHALL NOT keep any service data from being copied. When some service files are missing, the others SHALL still be copied and the operator SHALL receive a failure notice. As long as these copies succeed, the recovery point SHALL be about 24 hours.
+
+**Discharged by**: `database-backup-interface` requirements `The services' files have a backup job of their own`, `The services' files are read from one snapshot`, `A missing file fails the run after the upload` and `The services' files are pinned by a fleet obligation`; relies on A162, A163, A166 and A235.
+
+#### Scenario: a night on magnetite with its files
+
+- **WHEN** a night passes on magnetite
+- **THEN** backup storage holds a new off-host copy of the repository server's repositories and large files, the chat server's media and signing key, and the agent server's artifacts
+
+#### Scenario: somebody writes while the copy is taken
+
+- **WHEN** a service changes one of its files after the copy has begun
+- **THEN** the off-host copy holds the file as it was when the copy began
+
+#### Scenario: a service's files are gone
+
+- **WHEN** the agent server's artifacts are missing on the host
+- **THEN** the other service files are in that night's off-host copy, the operator receives a failure notice, and the off-host copy of the service data is not affected
+
+#### Scenario: a service with files is added to a host
+
+- **WHEN** a configuration turns the repository server on for a host that would not copy its service files
+- **THEN** that host is refused before deploy
+
+### Requirement: Only the custodian keys open the off-host copies of the services' keys
+
+The chat server's signing key, and the key with which the repository server encrypts values in its service data, SHALL leave the host only encrypted for the custodian keys and for no other. When they cannot be encrypted, they SHALL NOT be copied, and the operator SHALL receive a failure notice.
+
+**Discharged by**: `database-backup-interface` requirements `The services' keys are encrypted before they are uploaded` and `The services' files are pinned by a fleet obligation`.
+
+#### Scenario: the copy is searched for the keys
+
+- **WHEN** somebody who has the host's key and the backup storage's password searches an off-host copy of the service files
+- **THEN** neither key is readable in it
+
+### Requirement: The services' files can be restored from an off-host copy
+
+The operator SHALL be able to restore the service files from the newest off-host copy, also onto a host whose disk was lost, following a documented procedure that an automated test exercises. The keys take one of the custodian keys; everything else takes only the secrets in the repository.
+
+**Discharged by**: `database-backup-interface` requirement `A restore test loses and restores the services' files`; relies on A162.
+
+#### Scenario: the services started anew before the restore
+
+- **WHEN** the repository server and the chat server have already made new keys and empty directories on a rebuilt host, and the procedure is followed
+- **THEN** the repository server serves the former repositories and large files, and the chat server serves the former media and signs with its former key
+
 ### Requirement: A parked service's data is left out until the service is revived
 
 A parked service's service data SHALL be left out of the backup run while the service is parked, and SHALL be included from the first backup run after the service is revived; the revival SHALL NOT be deployable while its service data is left out.
@@ -190,7 +238,7 @@ A backup run that fails, and each service copy within it that fails, SHALL reach
 
 ### Requirement: An overdue backup reaches the operator
 
-When the service data of a host, its identity data or one of its sign-in servers has had no complete off-host copy for 36 hours, including a host that has never had one since backups were configured on it, an alert SHALL reach the operator naming the host and whether it is the service data, the identity data or one sign-in server that has no new copy, and SHALL resolve after the next successful backup run.
+When the service data of a host, its identity data, one of its sign-in servers or its service files have had no complete off-host copy for 36 hours, including a host that has never had one since backups were configured on it, an alert SHALL reach the operator naming the host and whether it is the service data, the identity data, one sign-in server or the service files that have no new copy, and SHALL resolve after the next successful backup run.
 
 **Discharged by**: `database-backup-interface` requirements `A successful run writes its time to the textfile collector`, `A host that never ran a backup is seeded` and `PostgresqlBackupStale fires when the last success is 36 h old`.
 

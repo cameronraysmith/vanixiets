@@ -41,7 +41,7 @@ Stakeholders:
 
 **Non-Goals:**
 - Point-in-time recovery, WAL archiving, pgBackRest (D1).
-- State outside PostgreSQL: gitea's repositories and LFS objects, synapse's media store and signing key, niks3's NARs (already in R2), and the services' clan vars (already in the repository). A follow-up change can extend restic's paths to these (open question 1).
+- niks3's NARs (already in R2) and the services' clan vars (already in the repository).
 - Backing up cognee while it is parked (D2).
 - A `clan backups` provider (D14).
 - Protecting backups from a compromised magnetite, for example with object lock or append-only storage (open question 3).
@@ -313,6 +313,36 @@ Stakeholders:
 - **Size**: an encrypted file is new to restic every night, so the bucket holds the tables up to 17 times. At a few megabytes that costs nothing. Before they reach a gigabyte they need a road of their own, on which restic sees what did not change.
 - **Restore**: as in D18. The unpacked folder has the database and `tables` side by side, as `ironstar-<name> restore` expects them.
 
+### D20: The services' files have a job and a repository of their own, and are read from one snapshot
+- **Choice**: `modules/nixos/service-files-backup.nix` adds `restic-backups-service-files`, nightly at 05:00 UTC, on every host whose backup is on and that runs Gitea, Synapse or Omnigent. `filesOf` names each service's directories, what in them stays on the host, and its keys:
+
+  | Service | Uploaded as it is | Uploaded encrypted | Left out |
+  |---|---|---|---|
+  | Gitea | `repositories`, `data` with the LFS objects | `custom/conf/secret_key` | `data/jwt`; the other secrets in `custom/conf`; `app.ini` |
+  | Synapse | the media store | the signing key | |
+  | Omnigent | `artifacts` | | logs, cache, crash reports |
+
+  - **Snapshot**: the job takes the ZFS snapshot `<dataset>@service-files`, mounts it in its own mount namespace, uploads from there, unmounts it and destroys it. A run begins by destroying one that is left over, and fails if it cannot.
+  - **Keys**: one tar file, encrypted with age for the recipients of D18, through a pipe, to `/var/lib/service-files-backup/copy.tar.age`.
+  - **Repository**: `sciexp-postgresql-backup/<host>-service-files`, with the bucket key, the password, the retention and the check of PostgreSQL's job.
+  - **Success**: the time of a complete run is one more part, `service-files`, of the series that `PostgresqlBackupStale` reads. The unit is a notified unit.
+  - **A missing directory or key** or a failed encryption lets the rest be uploaded and then fails the run, before the prune.
+- **Rationale**:
+  - Gitea's module generates its secrets on the host. `SECRET_KEY` encrypts values in the database (secrets of one-time codes, passwords of mirrors, headers of webhooks, secrets of Actions), so the database's copy alone does not bring them back. The other secrets only sign tokens, and Gitea and its module make new ones when they are missing.
+  - A repository is many files that refer to each other, and a push writes several. A snapshot shows them all at one instant without stopping the service.
+  - The snapshot is mounted by the job, not through `.zfs/snapshot`. ZFS mounts that directory in the host's namespace and unmounts it minutes later. Every process that copies the namespace meanwhile, such as a sandboxed build, holds a copy of the mount, and the snapshot is then busy when it should be destroyed. A mount in the job's own namespace is seen by nothing else.
+  - The retention keeps the last snapshot of each day for the host, whatever is in it. In PostgreSQL's repository that would be the files' snapshot, and the databases' copies would be pruned. `--group-by host,paths` would separate them, but would also start a new group whenever a database is added (D7).
+  - The files are copied after the databases. A file without its row in the database is harmless, while a row without its file is a page that cannot be opened.
+- **At worst after a restore**: databases and files are about two and a half hours apart. A push in between is in the repository and not in Gitea's activity; a repository made in between is not listed; what was deleted in between is listed and gives an error. A push running at the instant of the snapshot is missing and can leave a lock file, which the runbook removes.
+- **Readers**: repositories, media and artifacts are readable with the repository password, as the databases are, so by magnetite too. The two keys are readable with a root key or the recovery key alone.
+- **Obligation**: `flake.lib.serviceFilesBackupObligations`, with fixtures and mutants in `checks.x86_64-linux.service-files-backup-obligations`.
+- **Restore**: proven by `vmTests.x86_64-linux.service-files-backup-restore`, a QEMU test because a container has no ZFS. The off-host drill does not cover these files.
+- **Alternatives considered**:
+  - More paths in PostgreSQL's job. A failure of one would stop or fail the other, and a file read while it is written would be uploaded half new and half old.
+  - `gitea dump`. It writes one archive of everything each night, which restic cannot deduplicate, with the database a second time and the secrets in the clear.
+  - Stopping the services for the copy. A snapshot takes no downtime.
+  - One entry for each service in `ownCopiesOf` (D18). It encrypts a service's whole copy, so every night's copy of the repositories and media would be stored in full.
+
 ## Risks / Trade-offs
 
 - [Risk] Both root keys and the recovery key are lost, or a replaced root key is discarded too early → the copies made for them alone cannot be opened. Mitigation: three keys in different places; the runbook says how long to keep a replaced one, and at each drill a copy is opened once with each of the three.
@@ -331,7 +361,7 @@ Stakeholders:
   - After that: at worst the last copy of the month before.
   - None is left after four to five months of refusals.
   - Kanidm deletes old online backups only after it has written a new one, so while it writes none, its last ones also stay on magnetite's disk.
-- [Trade-off] Only PostgreSQL, Kanidm, Rauthy and ironstar are covered. gitea's repositories and synapse's media are not (open question 1) → Accepted per scope; the restic job's `paths` is where they would be added.
+- [Risk] A service moves its files, or a new service keeps some, and no copy holds them → A missing directory or key fails the run, and the paths come from the services' options. A new service's files are covered only once somebody adds an entry to `filesOf`.
 - [Trade-off] A local `.prev` dump doubles the dataset's use to ~3 GB → accepted for a fast local restore of yesterday; bounded by the quota.
 
 ## Migration Plan
@@ -352,7 +382,7 @@ Rollback:
 
 ## Open Questions
 
-1. Should a follow-up change extend the same restic job to the services' file state (gitea repositories and LFS, synapse media and signing key)? Without that, losing magnetite still loses every gitea repository not mirrored elsewhere.
+1. Answered by D20: the files that services keep beside their databases (Gitea's repositories and LFS objects, Synapse's media and signing key, Omnigent's artifacts) are backed up by a job of their own, not by PostgreSQL's.
 2. Does the operator prefer terraform to mint the token (`cloudflare_account_token`, which needs a token-minting permission on the terraform credential) over D9's hand-minted token?
 3. Should backups be protected from deletion by magnetite itself (R2 bucket lock on `data/`, or a prune run from a host holding a separate key)? This conflicts with restic's own prune unless prune moves off the host.
 4. Are the new assumption numbers A160 to A166 free at merge time? `delegate-fleet-deploys` ends at A159, and other in-flight changes may claim the same numbers.
@@ -380,5 +410,8 @@ The repository has no BDD runner and no `.feature` file, so no row routes to a G
 | The identity provider's data is copied off its host every night | `database-backup` | behavioral | build gate (obligation, fixture check), container test and smoke | tasks 8.1, 8.2, 8.5 |
 | Identity data can be restored from an off-host copy | `database-backup` | behavioral | container test (planted faults) and smoke (drill) | tasks 8.2, 8.3, 8.6 |
 | The sign-in servers' data is copied off its host every night, and can be restored | `database-backup` | behavioral | build gate (obligation, fixture check), container test (planted faults) and smoke (drill) | tasks 9.1 to 9.5 |
-| Each `database-backup-interface` requirement | `database-backup-interface` | interface | build gate and container test | tasks 1.1-1.6, 2.2, 3.1-3.3, 4.1, 5.1, 5.2, 8.1, 8.2, 9.1, 9.2 |
-| A160-A166, A741, A742 | `world-assumptions` | world | monitoring (violation scenarios) | A160 and A161 by 5.1 and 7.4; A162 by 7.4; A163 by 4.1 and 7.3; A164 by review before any change that turns on WAL archiving; A165 by 2.3; A166 by open question 1; A741 by 8.2 and 8.6; A742 by 8.5 |
+| The services' files are copied off their host every night | `database-backup` | behavioral | build gate (obligation, fixture check), VM test (planted faults) and smoke | tasks 10.1 to 10.4 |
+| Only the custodian keys open the off-host copies of the services' keys | `database-backup` | behavioral | build gate (obligation, fixture check) and VM test | tasks 10.1, 10.2 |
+| The services' files can be restored from an off-host copy | `database-backup` | behavioral | VM test and smoke | tasks 10.2, 10.5 |
+| Each `database-backup-interface` requirement | `database-backup-interface` | interface | build gate and container test | tasks 1.1-1.6, 2.2, 3.1-3.3, 4.1, 5.1, 5.2, 8.1, 8.2, 9.1, 9.2, 10.1, 10.2 |
+| A160-A166, A741, A742 | `world-assumptions` | world | monitoring (violation scenarios) | A160 and A161 by 5.1 and 7.4; A162 by 7.4; A163 by 4.1 and 7.3; A164 by review before any change that turns on WAL archiving; A165 by 2.3; A166 by 10.2; A741 by 8.2 and 8.6; A742 by 8.5 |

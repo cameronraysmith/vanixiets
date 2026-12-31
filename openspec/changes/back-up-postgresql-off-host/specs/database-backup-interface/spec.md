@@ -260,12 +260,86 @@ While its backup is on, magnetite's disko configuration SHALL declare `zroot/roo
 #### Scenario: the fixture check runs
 
 - **WHEN** `checks.x86_64-linux.postgresql-backup-obligations` is built
-- **THEN** five fixtures give no problem: the accepted one, one whose parked database is left out, one awaiting its secrets with the backup off, one without PostgreSQL, and one with two services that write their own copies. Each of the mutants missingDatabase, dumpTimer, compressed, pathMissing, prepareMissing, unitNotNotified, notEnabled, awaitingButEnabled, secretsMissing, ownWritesNone, ownNotUploaded, ownPlainUploaded, ownRecipientMissing, ownRecipientStranger, ownRecipientMachine, ownCheckNotStarted, ownCheckNotNotified and ownWithoutPostgresql gives exactly one
+- **THEN** five fixtures give no problem: the accepted one, one whose parked database is left out, one awaiting its secrets with the backup off, one without PostgreSQL, and one with two services that write their own copies. Each of the mutants missingDatabase, dumpTimer, compressed, pathMissing, prepareMissing, unitNotNotified, notEnabled, awaitingButEnabled, secretsMissing, recipientMissing, ownWritesNone, ownNotUploaded, ownPlainUploaded, ownRecipientMissing, ownRecipientStranger, ownRecipientMachine, ownCheckNotStarted, ownCheckNotNotified and ownWithoutPostgresql gives exactly one
 
 #### Scenario: a database is added without a backup
 
 - **WHEN** magnetite's configuration, with the backup on, gains a database in `ensureDatabases` that the backup set or the host's notified units do not cover
 - **THEN** `checks.x86_64-linux.nixos-magnetite` fails naming `postgresqlBackupObligations` and the database's dump unit
+
+### Requirement: The services' files have a backup job of their own
+
+On a host with the backup on that runs Gitea, Synapse or Omnigent, `restic-backups-service-files.service` SHALL run nightly at 05:00 UTC with up to 15 min of random delay, and catch up a missed night after `restic-backups-postgresql.service`. Its repository SHALL be that of PostgreSQL's job with `-service-files` appended, and its password, bucket key, retention and check SHALL be PostgreSQL's. The unit SHALL be a notified unit.
+
+#### Scenario: the job is evaluated
+
+- **WHEN** magnetite's `services.restic.backups.service-files` is evaluated
+- **THEN** `repository` ends in `/sciexp-postgresql-backup/magnetite-service-files`, `passwordFile` and `environmentFile` equal those of `services.restic.backups.postgresql`, and `OnCalendar` is `*-*-* 05:00:00 UTC`
+
+#### Scenario: a complete run records its time
+
+- **WHEN** backup, prune and check have all succeeded
+- **THEN** the job has written the present time to `/var/lib/postgresql-backup-metrics/service-files`, which is published as `vanixiets_postgresql_backup_last_success_timestamp_seconds{part="service-files"}`
+
+### Requirement: The services' files are read from one snapshot
+
+The job SHALL read every file from the ZFS snapshot `<dataset>@service-files`, which it takes at its start, mounts in its own mount namespace, and destroys after the upload. A run SHALL begin by destroying a snapshot left by a former one and SHALL fail when it cannot.
+
+#### Scenario: a file changes during the run
+
+- **WHEN** the restore test changes an artifact between the snapshot and the upload
+- **THEN** the uploaded artifact has the former content
+
+#### Scenario: a process copies the host's mounts during the run
+
+- **WHEN** a service with a mount namespace of its own starts while the job runs, and outlives it
+- **THEN** the job destroys its snapshot
+
+#### Scenario: a former snapshot is busy
+
+- **WHEN** a snapshot of that name is there and cannot be destroyed
+- **THEN** the job fails and records no time
+
+### Requirement: The services' keys are encrypted before they are uploaded
+
+The job SHALL pipe Gitea's `secret_key` and Synapse's signing key through tar and age into `/var/lib/service-files-backup/copy.tar.age`, for the recipients in `/etc/postgresql-backup/own-copy-recipients`, and SHALL upload that file. It SHALL upload no plain key, and SHALL leave out Gitea's `data/jwt`.
+
+#### Scenario: the copy is searched
+
+- **WHEN** the restore test searches a restored copy for the content of the three keys
+- **THEN** it finds none of them, and the encrypted file opens with each of the three throwaway custodian keys and not with a machine's
+
+#### Scenario: encrypting the keys fails
+
+- **WHEN** age ends with an error
+- **THEN** the snapshot holds the directories and no file of keys, and the job fails
+
+### Requirement: A missing file fails the run after the upload
+
+When a directory or key is missing or a link in the snapshot, or a key is empty, the job SHALL name it in its journal, upload the rest, fail, and record no time.
+
+#### Scenario: a directory is missing
+
+- **WHEN** the job runs while Omnigent's artifacts are missing
+- **THEN** the new snapshot holds the files of Gitea and Synapse, and `restic-backups-service-files` is failed
+
+### Requirement: The services' files are pinned by a fleet obligation
+
+`flake.lib.serviceFilesBackupObligations.failures` SHALL be registered as `fleetObligations.serviceFilesBackupObligations` for every NixOS host. For a host that runs Gitea, Synapse or Omnigent it SHALL return a message for each of: no backup job, unless the host is in `flake.lib.postgresqlBackup.awaitingSecrets`; a job that is no notified unit; PostgreSQL's repository as the job's; files that do not all lie on one ZFS dataset; a key inside an uploaded directory.
+
+#### Scenario: the services' fixture check runs
+
+- **WHEN** `checks.x86_64-linux.service-files-backup-obligations` is built
+- **THEN** the accepted host, one without these services and one awaiting its secrets give no problem, and each of the mutants noJob, notNotified, sharedRepository, twoDatasets, notZfs and keyUploadedPlain gives exactly one
+
+### Requirement: A restore test loses and restores the services' files
+
+`vmTests.x86_64-linux.service-files-backup-restore` SHALL run Gitea and Synapse on a ZFS dataset with invented data, start the job, remove every backed-up file, start the services anew, and follow the runbook's restore with a throwaway root key.
+
+#### Scenario: the test passes
+
+- **WHEN** the test has restored the files
+- **THEN** owner, mode and content of every file equal those before the loss, a clone brings the LFS object back, Synapse serves the media file, and it names the former signing key
 
 ### Requirement: The backup stays off until the host's vars are in the repository
 

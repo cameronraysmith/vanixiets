@@ -162,3 +162,11 @@ On stibnite on 2026-12-24, the script's Kanidm step alone, cut from `drill.sh` a
 - a person and a group's members removed from the second backup: people and groups fail, clients pass.
 
 The step that fetches Kanidm's copy from the bucket has not run; the first drill after a night's run is its first run (8.6).
+
+## 10.1 The services' files, before a deploy
+
+- `checks.x86_64-linux.service-files-backup-obligations` and `postgresql-backup-obligations` build. `fleet-alert-promtool` and `fleet-alert-main-rules-clause`, the two parts of `checks.x86_64-linux.fleet-alert` that read the changed rule, build; the rest of that check was not built.
+- `nixos-magnetite`, `nixos-cinnabar` and `vm-test-evaluates-service-files-backup-restore` evaluate.
+- The program was run on a Mac with stand-ins for `zfs`, `mount` and `umount` and with real restic, tar and age. A complete run uploaded four files and the encrypted one and none of three invented keys. With a missing directory, a link in a key's place and unusable recipients it uploaded the rest, named the fault and ended with 1. A snapshot left over was replaced.
+
+It does not show ZFS, the mount, the unit or a service: that is 10.2, which has not run.

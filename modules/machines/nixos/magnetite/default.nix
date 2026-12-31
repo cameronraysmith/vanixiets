@@ -69,6 +69,7 @@ in
         effects-orbifold-secrets
         shared-reference-tree
         postgresql-backup
+        service-files-backup
         r2-usage
         rauthy-main
         ironstar-main

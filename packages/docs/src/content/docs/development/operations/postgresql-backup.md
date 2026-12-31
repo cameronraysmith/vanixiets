@@ -1,9 +1,10 @@
 ---
 title: PostgreSQL backups
-description: "How magnetite's PostgreSQL databases, the accounts of Kanidm and Rauthy and what people wrote in ironstar reach R2 every night, what PostgresqlBackupStale means and what to do about it, how to restore one database, all of them, Kanidm, Rauthy or ironstar, the off-host drill, and the checklist for turning the backup on."
+description: "How magnetite's PostgreSQL databases, the accounts of Kanidm and Rauthy, what people wrote in ironstar and the files of Gitea, Synapse and Omnigent reach R2 every night, what PostgresqlBackupStale means and what to do about it, how to restore one database, all of them, Kanidm, Rauthy or ironstar, the off-host drill, and the checklist for turning the backup on."
 ---
 
 This runbook covers the nightly off-host backup of a host's PostgreSQL databases, its Kanidm server, its Rauthy servers and its ironstar servers, `flake.modules.nixos.postgresql-backup` in `modules/nixos/postgresql-backup.nix` (openspec change `back-up-postgresql-off-host`).
+It also covers the backup of what Gitea, Synapse (the Matrix server) and Omnigent keep in files beside their databases, `flake.modules.nixos.service-files-backup` in `modules/nixos/service-files-backup.nix`. That is a job of its own, described in "The services' files".
 Today magnetite is the only host running PostgreSQL, and the only one running Kanidm or Rauthy, whose one server there is `rauthy-main`.
 
 ## What is and is not backed up
@@ -19,22 +20,30 @@ Backed up, every night:
 Each of these services' copies goes into one file, `/var/lib/<service>-backup/copy.tar.age`, encrypted with age. Beside it stands a one-line file in plain text, `version`, with the service's version and the copy's name. `<service>` is `kanidm`, `rauthy-main`, `ironstar-<name>` or the unit of a totum.
 Of ironstar, everything said below about Rauthy's copy holds, except that its folder `tables` stands in the place of the list of deletions, and that nothing in it is encrypted a second time.
 
+A second job uploads, every night as well, what services keep in files beside their databases:
+- Gitea's repositories, `/var/lib/gitea/repositories`, and `/var/lib/gitea/data` with the LFS objects, attachments and avatars;
+- Synapse's media, `/var/lib/matrix-synapse/media_store`, and its signing key, `homeserver.signing.key` beside it;
+- Omnigent's artifacts, `/var/lib/omnigent/artifacts`;
+- the key `/var/lib/gitea/custom/conf/secret_key`, with which Gitea encrypts values in its database, such as the secrets of one-time codes and the passwords of mirrors. Without it those values are lost although the database is restored.
+
 Not backed up:
-- gitea's repositories and LFS objects;
-- synapse's media store and signing key;
+- what Gitea makes anew by itself: `app.ini`, which comes from the configuration, the other secrets beside `secret_key`, and `/var/lib/gitea/data/jwt`, the key that signs tokens for apps whose people sign in through Gitea. After a restore they sign in there again;
+- Omnigent's logs, cache and crash reports;
 - niks3's NARs, which are already in R2;
 - the services' clan vars, which are already in the repository, Rauthy's encryption key among them;
 - a parked service's database while it stays parked.
 
-Losing magnetite therefore still loses every gitea repository that is not mirrored elsewhere.
 The recovery point is up to 24 h for PostgreSQL: there is no WAL archiving.
 For Kanidm and Rauthy it is up to 25 h: their copies are written at 02:00 UTC and are the newest until the next night's run ends.
+For the services' files it is about 24 h: they are copied at 05:00 UTC.
 
 ### Who can read the copies
 
 restic encrypts everything on magnetite before it leaves.
 Reading the bucket's files takes the repository password and access to the bucket.
-The password's readers are the custodian keys, which are the two root keys and the recovery key, and magnetite itself. They can read PostgreSQL's dumps.
+The password's readers are the custodian keys, which are the two root keys and the recovery key, and magnetite itself. They can read PostgreSQL's dumps, Gitea's repositories, Synapse's media and Omnigent's artifacts.
+
+Synapse's signing key and Gitea's `secret_key` are encrypted once more before restic takes them, for the same three keys as the copies of Kanidm and Rauthy below. Whoever has the first can speak in the Matrix server's name.
 
 Kanidm's and Rauthy's copies are encrypted once more before restic takes them, with age, for the two root keys and the recovery key alone.
 Whoever is root on magnetite can read both services' own databases and the copies on its disk, but not the ones in the bucket.
@@ -98,6 +107,25 @@ Rauthy writes its copy itself at 02:00 UTC, names it only once it is complete, a
 
 `/var/backup/postgresql-nightly` is its own dataset, `zroot/root/postgresql-dumps`, with auto-snapshot off and a 16G quota.
 
+### The services' files
+
+`restic-backups-service-files.service` starts at 05:00 UTC, with up to 15 min of random delay, and at the next boot, after PostgreSQL's job, if a night was missed.
+It uses the same bucket, bucket key and repository password as PostgreSQL's job, and a repository of its own, `<host>-service-files` beside `<host>`.
+In one repository, each day's last snapshot alone would be kept, and that would be this job's, without the databases.
+
+1. The job takes the ZFS snapshot `zroot/root/nixos@service-files` and mounts it where only the job sees it. All files are therefore of one instant, while the services go on writing.
+2. It puts the two keys into one encrypted file, `/var/lib/service-files-backup/copy.tar.age`, through a pipe.
+3. `restic backup` uploads the directories and that file, under the paths they have on the host. The snapshot is then destroyed. If that fails, the journal says so, and the next run destroys it before it begins; if that fails too, the next run fails.
+4. `forget --prune` and `check` run with the same settings as for PostgreSQL, and the job records its time as the part `service-files`.
+
+When a directory or a key is missing or is a link, when a key is empty, or when encrypting fails, the job uploads the rest and then fails. Its journal names what is missing. It touches nothing of PostgreSQL's job, which has run by then.
+
+**What does not fit together after a restore, at worst.** The databases are dumped about two and a half hours before the files are copied. What somebody did in between is in the files and not in the database, or the other way round:
+- a push is in the repository, while Gitea's activity page does not show it;
+- a repository made in between is on the disk, and Gitea does not list it;
+- an attachment, picture or repository deleted in between is still listed, and opening it gives an error;
+- a push that was running at the instant of the snapshot is missing, and it can leave a file `*.lock` in the repository that refuses the next push to that branch. "Restoring the services' files" removes it.
+
 ### Why the timestamp is copied every 60 s
 
 `postgresql-backup-metric.service` runs at boot and then every 60 s from its timer:
@@ -114,27 +142,31 @@ The alert fires when `time() - vanixiets_postgresql_backup_last_success_timestam
 
 The alert names the part in its line `part=`, and the other parts of the host without such an alert have a newer copy:
 - `part=kanidm` or `part=rauthy-main` alone: PostgreSQL's copies are in the bucket, and only that service has no new complete one;
-- `part=postgresql`, with or without others: for 36 h no run has reached its end, so none is current.
+- `part=service-files`: the job `restic-backups-service-files` has not succeeded; PostgreSQL's job is another one;
+- `part=postgresql`, with or without others: for 36 h no run of PostgreSQL's job has reached its end, so none of its parts is current.
 
 On the host, as root:
 
 ```bash
-systemctl list-timers restic-backups-postgresql
-systemctl status restic-backups-postgresql 'postgresqlBackup-*' postgresql-dump-globals '*-backup-check'
-journalctl -u restic-backups-postgresql -u '*-backup-check' --since -2d
-for part in postgresql kanidm rauthy-main; do echo "$part: $(date -d @"$(cat /var/lib/postgresql-backup-metrics/$part)")"; done
+systemctl list-timers restic-backups-postgresql restic-backups-service-files
+systemctl status restic-backups-postgresql restic-backups-service-files 'postgresqlBackup-*' postgresql-dump-globals '*-backup-check'
+journalctl -u restic-backups-postgresql -u restic-backups-service-files -u '*-backup-check' --since -2d
+for part in postgresql kanidm rauthy-main service-files; do echo "$part: $(date -d @"$(cat /var/lib/postgresql-backup-metrics/$part)")"; done
 ```
 
-Then fix the cause and start a run by hand:
+Then fix the cause and start a run by hand, of the job that failed:
 
 ```bash
 systemctl start restic-backups-postgresql
+systemctl start restic-backups-service-files
 ```
 
 Common causes:
 - a dump failed: read its unit's journal;
 - Kanidm's backup was refused: `kanidm-backup-check`'s journal gives the reason, and `journalctl -u kanidm --since -2d | grep -i backup` shows what Kanidm did. A run started by hand succeeds only once Kanidm has written a new backup, at the next 02:00 UTC;
 - Rauthy's copy was refused: `rauthy-main-backup-check`'s journal gives the reason. If its list is old or missing, `systemctl start rauthy-main-deletions` writes it. If the copy is, `journalctl -u rauthy-main --since -2d | grep -i backup` shows what Rauthy did, and an administrator can have a new one made on the page `/auth/v1/admin/config/backups`;
+- a file of a service is missing: `restic-backups-service-files`' journal names it. If the service was removed or keeps it elsewhere now, correct `filesOf` in `modules/nixos/service-files-backup.nix`;
+- the former ZFS snapshot cannot be destroyed (`dataset is busy`): something on the host still uses `zroot/root/nixos@service-files`. `zfs holds zroot/root/nixos@service-files` and `grep -l service-files /proc/[0-9]*/mounts` show what;
 - R2 refused the key: the token was revoked or rescoped;
 - the repository is locked by a restic that is still running, or by one whose lock is less than 30 minutes old, which the job's own `unlock` leaves: `restic-postgresql --no-lock list locks` and `restic-postgresql --no-lock cat lock <id>` show its host, pid and time; once it has stopped, `restic-postgresql unlock`;
 - the dataset is full: `zfs list zroot/root/postgresql-dumps`.
@@ -150,6 +182,8 @@ On the host, as root, the job's wrapper carries the repository, key and password
 ```bash
 restic-postgresql snapshots
 restic-postgresql ls latest
+restic-service-files snapshots      # the services' files, a repository of their own
+restic-service-files ls latest
 ```
 
 The newest snapshot need not hold a copy of Kanidm or Rauthy.
@@ -210,7 +244,7 @@ Drop `<db>_restore` when done.
 
 After a reinstall, the services' modules create their databases empty at PostgreSQL's first start, so each must be dropped before its dump recreates it.
 
-1. Deploy the host. Then stop the backup, `systemctl stop restic-backups-postgresql.timer`, until everything is restored: a run would upload the new, empty services as tonight's copy, and `latest` would then find those. Stop every service using PostgreSQL. Leave `postgresql.service` running.
+1. Deploy the host. Then stop both backups, `systemctl stop restic-backups-postgresql.timer restic-backups-service-files.timer`, until everything is restored: a run would upload the new, empty services as tonight's copy, and `latest` would then find those. Stop every service using PostgreSQL. Leave `postgresql.service` running.
 2. Fetch all files: `restic-postgresql restore latest --target /tmp/r`.
 3. Load the roles first. `globals.sql` recreates `postgres` and the service roles, which already exist, so expect one `already exists` error per such role; its `ALTER ROLE` lines still set the passwords:
 
@@ -221,7 +255,76 @@ After a reinstall, the services' modules create their databases empty at Postgre
 4. For each database: `sudo -u postgres dropdb '<db>'`, then load its dump as in "Restoring one database in place".
 5. Reindex where `PostgresqlCollationDrift` names a database, start the services, and remove `/tmp/r`.
 
-Restore Kanidm and Rauthy as in the next two sections, then start the timer again with `systemctl start restic-backups-postgresql.timer`.
+Restore the files of Gitea, Synapse and Omnigent as in the next section, before you start these three services in step 5.
+Restore Kanidm and Rauthy as in the sections after it, then start the timers again with `systemctl start restic-backups-postgresql.timer restic-backups-service-files.timer`.
+
+## Restoring the services' files
+
+The files of Gitea, Synapse and Omnigent, on a rebuilt host or after files were lost.
+Restore the databases first if they are lost too.
+What the services wrote since the copy is moved aside, not deleted.
+`vmTests.x86_64-linux.service-files-backup-restore` follows these steps with invented accounts. Nobody has followed them yet with a copy from the bucket.
+
+You need root on the host, and only for the two keys a root key (a YubiKey with its PIN) at your Mac.
+For a single service, leave the others out of steps 1, 4 and 5.
+
+1. On the host, as root, stop the services:
+
+   ```bash
+   systemctl stop gitea matrix-synapse omnigent
+   ```
+
+2. Choose the snapshot and fetch it. `latest` is the newest. Take an ID from `restic-service-files snapshots` instead for an older night, or when a rebuilt host has already uploaded its own empty directories:
+
+   ```bash
+   snapshot=latest
+   mkdir -m 700 /root/f /root/f-before
+   restic-service-files restore $snapshot --target /root/f
+   ls /root/f/var/lib /root/f/var/lib/service-files-backup
+   ```
+
+   The first directory has `gitea`, `matrix-synapse`, `omnigent` and `service-files-backup`, and the last one holds `copy.tar.age`. If one is missing, that night's run failed; take an older snapshot.
+3. Fetch the two keys, unless the files `/var/lib/matrix-synapse/homeserver.signing.key` and `/var/lib/gitea/custom/conf/secret_key` survived. A rebuilt host has made new ones at its first start, which are of no use. On the Mac with the root key plugged in, in this repository's dev shell and in bash, with the same snapshot; type the PIN when asked and touch the key when it blinks:
+
+   ```bash
+   snapshot=latest
+   ssh cameron@magnetite.sciexp.internal sudo restic-service-files dump \
+       $snapshot /var/lib/service-files-backup/copy.tar.age \
+     | with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE"' \
+     | ssh cameron@magnetite.sciexp.internal sudo tar -x -C /root/f
+   ```
+
+   Go on only if no command printed an error.
+4. On the host, put everything in place. What was not fetched stays as it is. The first part of each path is also the name of the account that owns it:
+
+   ```bash
+   for path in gitea/repositories gitea/data gitea/custom/conf/secret_key \
+       matrix-synapse/media_store matrix-synapse/homeserver.signing.key omnigent/artifacts; do
+     [ -e /root/f/var/lib/$path ] || { echo "$path was not fetched"; continue; }
+     service=${path%%/*}
+     mkdir -p /root/f-before/${path%/*}
+     if [ -e /var/lib/$path ]; then mv /var/lib/$path /root/f-before/$path; fi
+     mv /root/f/var/lib/$path /var/lib/$path
+     chown -R $service:$service /var/lib/$path
+   done
+   find /var/lib/gitea/repositories -name '*.lock' -print -delete
+   ```
+
+   The last line removes what a push left that was running when the copy was made. It usually prints nothing.
+5. Start the services:
+
+   ```bash
+   systemctl start gitea matrix-synapse omnigent
+   ```
+
+6. Check them. Clone a repository, with an LFS file if it has one, and open an old picture in a Matrix room. Synapse must name the restored signing key, so these two commands print the same name after `ed25519:` and `ed25519 `:
+
+   ```bash
+   curl -s http://127.0.0.1:8008/_matrix/key/v2/server | grep -o 'ed25519:[A-Za-z0-9_]*' | sort -u
+   cut -d ' ' -f 1,2 /var/lib/matrix-synapse/homeserver.signing.key
+   ```
+
+7. Remove the fetched files, which hold the keys and private data: `rm -rf /root/f`. Remove `/root/f-before` once nothing in it is missed.
 
 ## Decrypting a service's copy from the bucket
 
@@ -458,10 +561,12 @@ restic snapshots
 restic restore latest --target /tmp/r                                          # the newest, for PostgreSQL
 restic restore latest --path /var/lib/kanidm-backup/version --target /tmp/k    # the newest holding Kanidm
 restic restore latest --path /var/lib/rauthy-main-backup/version --target /tmp/y    # the newest holding Rauthy
+restic --repo "$RESTIC_REPOSITORY-service-files" restore latest --target /tmp/f    # the files of Gitea, Synapse and Omnigent
 unset RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 ```
 
 Then load the files as in "Restoring everything onto a rebuilt host", and remove `/tmp/r`, which holds private data and credentials in plain text.
+`/tmp/f/var/lib` holds the services' files in plain text too, except the two keys, which are in `service-files-backup/copy.tar.age` there. Bring them to `/root/f` on the new host, decrypt that file as below into the same directory, and go on with step 4 of "Restoring the services' files".
 The files of Kanidm and Rauthy in `/tmp/k` and `/tmp/y` are still encrypted. Decrypt each straight onto the host that will run the service, after `mkdir -m 700 /root/k /root/r` there, and go on as in "Restoring Kanidm" and "Restoring Rauthy":
 
 ```bash
@@ -469,6 +574,8 @@ with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE" /tmp/k/var/lib/kanid
   | ssh <host> sudo tar -x -C /root/k
 with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE" /tmp/y/var/lib/rauthy-main-backup/copy.tar.age' \
   | ssh <host> sudo tar -x -C /root/r
+with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE" /tmp/f/var/lib/service-files-backup/copy.tar.age' \
+  | ssh <host> sudo tar -x -C /root/f
 ```
 
 To run Rauthy on another host than magnetite, that host also needs the encryption key, which takes a fifth touch: `with-root-key --alone sops decrypt $vars/rauthy-main-encryption-1/key/secret`. Bring it there as that host's clan var, never as a file in a checkout. The host has to serve the same name, or no passkey works.
@@ -555,7 +662,7 @@ A pass holds for the script at the commit its log names on the line `script:`, a
 
 ### What it does not prove
 
-- That the services run again. What "What is and is not backed up" lists as not backed up is still missing.
+- That the services run again, or that the files of Gitea, Synapse and Omnigent come back. The drill does not open their repository.
 - That a rebuilt host takes the data. The scratch server runs on macOS, whose text collation differs from the host's.
 - That any other night in the repository loads. `restic check` covers all of them, the load only one.
 - That Kanidm's copy equals magnetite's database, or that anyone can sign in with it. The drill compares the copy with what Kanidm makes of it, starts no server and prints counts only.
@@ -591,14 +698,14 @@ The databases beside these copies hold secrets of their own services, which this
    ```
 
    Deploy magnetite. Until then the nightly run fails.
-2. Start a new repository. This has not been tried. A new password for the old one would not help: every password of a restic repository opens the same key, which encrypts the data and stays the same. In one commit, give the job's `repository` in `modules/nixos/postgresql-backup.nix` another last part, `magnetite-2` for example, give `scripts/postgresql-restore-drill/drill.sh` the same one, and make a new password:
+2. Start a new repository. This has not been tried. A new password for the old one would not help: every password of a restic repository opens the same key, which encrypts the data and stays the same. In one commit, give the job's `repository` in `modules/nixos/postgresql-backup.nix` another last part, `magnetite-2` for example, from which the repository of the services' files takes its name too, give `scripts/postgresql-restore-drill/drill.sh` the same one, and make a new password:
 
    ```bash
    clan vars generate magnetite --generator postgresql-backup-restic --regenerate
    ```
 
    This is the one case in which that generator runs again. The old repository can then be read only with the password from this repository's Git history.
-3. Deploy, run `systemctl start restic-backups-postgresql`, and check `restic-postgresql snapshots`. Delete the old prefix in the bucket once the new repository holds seven nights.
+3. Deploy, run `systemctl start restic-backups-postgresql restic-backups-service-files`, and check `restic-postgresql snapshots` and `restic-service-files snapshots`. Delete the two old prefixes in the bucket once the new repositories hold seven nights.
 
 ### Rauthy, after a plain copy leaked
 
@@ -682,6 +789,7 @@ The enable change makes four edits together; leaving out any one fails the host'
    - `postgresql-dump-globals`;
    - `postgresqlBackup-<db>` for each backed-up database;
    - on magnetite, `zfs-assert-root-postgresql-dumps-noautosnap` and `zfs-set-root-postgresql-dumps-quota`;
+   - on a host with Gitea, Synapse or Omnigent, `restic-backups-service-files`;
    - on a host with a Kanidm server, `kanidm-backup-check`, and for each Rauthy server `rauthy-<name>-backup-check`.
 4. The generated vars under `vars/per-machine/<host>/postgresql-backup-r2/` and `vars/per-machine/<host>/postgresql-backup-restic/`.
 
@@ -714,6 +822,13 @@ ssh pyrite.sciexp.internal nix-build-locked nix build --builders "''" --no-link 
 ssh pyrite.sciexp.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.rauthy-backup-restore'
 ```
 
+After a change to `modules/nixos/service-files-backup.nix`, run `service-files-backup-restore`, a QEMU test that needs `kvm` and so Pyrite:
+
+```bash
+ssh pyrite.sciexp.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.service-files-backup-restore'
+```
+
+A further service that keeps files beside its database is one entry in `filesOf` in that module, with its directories and, apart from them, its keys.
 A further service that writes its own copy is one entry in `ownCopiesOf` in that module, its check in the host's `notifiedUnits`, and a restore test.
 
 `vmTests.x86_64-linux.postgresql-backup-restore` drops two databases and a role and restores them from the job's own snapshot.

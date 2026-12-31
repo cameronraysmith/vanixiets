@@ -73,6 +73,7 @@
         "rauthySecrets"
         "resolverReloadObligations"
         "secret-rotation-entries"
+        "serviceFilesBackupObligations"
         "sopsBootInstallObligations"
         "testAccounts"
         "topologyPorts"
