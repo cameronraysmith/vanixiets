@@ -31,6 +31,18 @@ in
           import sys
           from http.server import BaseHTTPRequestHandler, HTTPServer
 
+          if sys.argv[1] in ["copy", "put-back"]:
+              assert os.getuid() != 0, "new code runs as root"
+              with open("/proc/net/dev") as devices:
+                  assert len(devices.readlines()) == 3, "it has a network"
+              data = pathlib.Path(sys.argv[2]).read_bytes()
+              if sys.argv[1] == "put-back":
+                  if int(data.split()[0]) > ${toString form}:
+                      sys.exit("the database was made by a later version")
+                  if b"unreadable" in data:
+                      sys.exit("an entry cannot be read")
+              pathlib.Path(sys.argv[3]).write_bytes(data)
+              sys.exit()
           assert sys.argv[1:] == ["serve"], sys.argv
           assert "TOTUM_STAGE" not in os.environ
           assert pathlib.Path(os.environ["TOTUM_SIGN_IN_SECRET_FILE"]).read_text()
@@ -132,6 +144,7 @@ in
               environment.systemPackages = [
                 pkgs.curl
                 pkgs.chosen-build
+                pkgs.sqlite
               ];
               # Every switch writes GRUB's menu, and nothing installs GRUB.
               boot.loader.grub.device = lib.mkOverride 5 "nodev";
@@ -145,6 +158,7 @@ in
             { nodes, ... }:
             let
               old = nodes.machine.system.build.toplevel;
+              reads = nodes.machine.systemd.services.totum-main.environment.CHOSEN_BUILD_READS;
             in
             ''
               OLD = "${old}"
@@ -218,11 +232,44 @@ in
                   switch(OLD)
                   shows("1 one one one")
 
+              with subtest("a database without a record is no reason to refuse a build, and one with is"):
+                  ask = "rm -f /root/w/copy.db; ${reads} ${two} /root/w"
+                  into = "sqlite3 /root/w/totum.db \"INSERT INTO events VALUES"
+                  machine.succeed(
+                      "chmod 711 /root; install -d -o totum-main /root/w",
+                      "sqlite3 /root/w/totum.db 'CREATE TABLE events (aggregate_type TEXT)'",
+                      "chown totum-main /root/w/totum.db",
+                      ask,
+                      f"{into} ('Account'), ('Key'), ('Rights'), ('Session')\"",
+                      ask,
+                      f"{into} ('Record')\"",
+                  )
+                  machine.fail(ask)
+
+              with subtest("a build that cannot read the data does not come, and it is told"):
+                  machine.succeed("systemctl stop totum-main", f"echo -n ' unreadable' >>{DATA}/totum.db")
+                  switch(NEW)
+                  shows("1 one one one unreadable one")
+                  accept(NEW)
+                  machine.wait_until_succeeds("journalctl -u totum-main -o cat | grep 'cannot read the data'", timeout=60)
+                  shows("1 one one one unreadable one one")
+                  machine.fail("ls -d /var/lib/totum-main-copies/* /var/lib/totum-main-copies.reads-*")
+                  machine.wait_until_succeeds("systemctl is-failed totum-main-release", timeout=60)
+                  machine.succeed(
+                      "systemctl stop totum-main",
+                      f"sed -i 's/ unreadable.*//' {DATA}/totum.db",
+                  )
+                  accept(OLD)
+                  switch(OLD)
+                  shows("1 one one one one")
+                  # While it runs, the next release's start of it does nothing.
+                  machine.succeed("systemctl start totum-main-release")
+
               with subtest("an accepted one brings the build, after a copy of the data"):
                   switch(NEW)
                   accept(NEW)
-                  shows("2 one one one one two")
-                  machine.succeed("grep -x '1 one one one one' /var/lib/totum-main-copies/*/totum.db")
+                  shows("2 one one one one one two")
+                  machine.succeed("grep -x '1 one one one one one' /var/lib/totum-main-copies/*/totum.db")
                   machine.succeed("test $(stat -c %a:%U /var/lib/totum-main-copies) = 700:root")
                   machine.wait_until_succeeds("grep 'the build ${
                     lib.substring 0 12 (nameOf two)
@@ -231,15 +278,15 @@ in
               with subtest("the way back, as the module's header says it"):
                   switch(OLD)
                   accept(OLD)
-                  machine.wait_until_succeeds("readlink ${totumBuilds}/production | grep -x ${one}", timeout=60)
-                  machine.wait_until_succeeds("journalctl -u totum-main -o cat | grep 'made by a later version'", timeout=30)
+                  machine.succeed("readlink ${totumBuilds}/production | grep -x ${two}")
+                  shows("2 one one one one one two.*")
                   machine.succeed(
                       "systemctl stop totum-main",
                       f"rm -f {DATA}/totum.db {DATA}/totum.db-*",
                       f"cp -a /var/lib/totum-main-copies/*-before-${lib.substring 0 12 (nameOf two)}/. {DATA}/",
                       "systemctl start totum-main",
                   )
-                  shows("1 one one one one one")
+                  shows("1 one one one one one one")
                   machine.wait_until_succeeds("systemctl start totum-main-release", timeout=120)
 
               with subtest("a build that is not there leaves the old one running, and it is told"):

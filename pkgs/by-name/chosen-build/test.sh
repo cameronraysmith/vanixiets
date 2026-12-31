@@ -107,6 +107,35 @@ ln -sfn "$PWD/store/two-app" stage
 choose "$(name two-app)"
 runs two-app "it does not go back to a build that it had before"
 
+# A build that cannot read the data does not come, and leaves nothing behind.
+cat >reads <<'E2'
+#!/bin/sh
+echo "$1 $(cat "$2/app.db" "$2/app.db-wal" | tr '\n' ' ')" >>asked-to-read
+echo changed >"$2/app.db"
+[ ! -e refuses ]
+E2
+chmod +x reads
+export CHOSEN_BUILD_READS=$PWD/reads
+ln -sfn "$PWD/store/one-app" stage
+touch refuses
+before=$(copied)
+choose "$(name one-app)" || failed "the old build does not start when the new one cannot read the data"
+runs two-app "a build comes that cannot read the data"
+[ "$(cat asked-to-read)" = "$CHOSEN_BUILD_STORE/one-app old log " ] || failed "the new build was not asked with the data"
+grep -q "cannot read the data" out || failed "it does not say that the build cannot read the data"
+[ "$(copied)" = "$before" ] || failed "a copy is kept although nothing changes"
+[ "$(cat "$database")" = old ] || failed "the question changed the data"
+rm refuses
+choose "$(name one-app)"
+runs one-app "a build does not come that can read the data"
+[ -z "$(find . -maxdepth 1 -name 'copies.reads-*')" ] || failed "the copy for the question is left"
+rm asked-to-read
+choose "$(name one-app)"
+[ ! -e asked-to-read ] || failed "it asks although the build stays"
+unset CHOSEN_BUILD_READS
+ln -sfn "$PWD/store/two-app" stage
+choose "$(name two-app)"
+
 mkdir -p system/etc/systemd/system
 echo "$PWD/system" >start-up
 echo "choose $(name two-app)" >system/etc/systemd/system/app.service

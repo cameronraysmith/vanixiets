@@ -6,16 +6,20 @@
 # pkgs/by-name/chosen-build looks for among the builds that the stage has run.
 # checks.x86_64-linux.totum-build-unnamed fails where a store path is written.
 #
+# Another totum comes only if it can read a copy of the data. Else the one before
+# goes on, and totum-main-release says so.
+#
 # A newer totum brings the database to its own form at its start, and an older
 # one refuses that form. So the way back takes the data too. First comes a
-# release with the build before; its totum then does not start, and says so.
-# Then, as root, with the folder that was written before the newer build:
+# release with the build before; the newer totum goes on, since that build cannot
+# read its data. Then, as root, with the folder that was written before the newer
+# build:
 #   systemctl stop totum-main
 #   rm -f /var/lib/totum-main/totum.db /var/lib/totum-main/totum.db-*
 #   cp -a /var/lib/totum-main-copies/<time>-before-<newer build>/. /var/lib/totum-main/
 #   systemctl start totum-main totum-main-release
 # What people wrote since is lost. In the other order the newer totum would
-# still run once and change the data again.
+# start on the old data and change it again.
 { config, lib, ... }:
 let
   inherit (config.flake.lib)
@@ -78,6 +82,29 @@ in
         inherit pkgs port collector;
         build = stages.totumBuild pkgs;
       };
+      # `put-back` reads every entry, and every build of totum has it, also one that
+      # comes back. It refuses a database without a record, which has nothing to read:
+      # there are only entries about who may come in, or none. Of any other kind
+      # `put-back` judges. What it says could quote what people wrote. The code is
+      # new, so it runs as the service's user and without a network.
+      reads = pkgs.writeShellScript "${name}-reads" ''
+        cd "$2" || exit 1
+        PATH=${
+          lib.makeBinPath [
+            pkgs.coreutils
+            pkgs.sqlite
+            pkgs.util-linux
+          ]
+        }
+        as_user() {
+          timeout 30 unshare --net setpriv --reuid=${name} --regid=${name} --clear-groups \
+            --no-new-privs --inh-caps=-all --bounding-set=-all "$@" 2>/dev/null
+        }
+        as_user "$1/bin/totum" copy totum.db copy.db >/dev/null || exit 1
+        entries=$(as_user sqlite3 -readonly 'file:copy.db?immutable=1' \
+          "SELECT count(*) FROM events WHERE aggregate_type NOT IN ('Account', 'Key', 'Rights', 'Session')")
+        [ "$entries" = 0 ] || as_user "$1/bin/totum" put-back copy.db read.db >/dev/null
+      '';
       # A release that is taken back must not have changed the data.
       acceptance = {
         CHOSEN_BUILD_START_UP = "${config.vanixiets.startUpSystem.directory}/path";
@@ -162,11 +189,16 @@ in
           TOTUM_SIGN_IN_ADMIN = config.vanixiets.rauthy.main.administratorId;
         }
         // acceptance
-        // reporting.environment;
+        // reporting.environment
+        // {
+          CHOSEN_BUILD_READS = reads;
+        };
         serviceConfig = stages.hardening // {
           # Without any build it skips the start; a failed one would take the
           # whole system back.
           ExecCondition = "+${choose}";
+          # More than `reads` may take. Were it ended, no build would start.
+          TimeoutStartSec = "3min";
           ExecStartPre = "+${lib.getExe pkgs.nftables} -f ${rules}";
           ExecStart = "${reporting.start} ${link}/bin/totum serve";
           ExecStartPost = reporting.ask;
