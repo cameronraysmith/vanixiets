@@ -514,7 +514,7 @@
                       timeout=dt.timedelta(minutes=5),
                   )
                   states = promql(unit_query)
-                  assert any(state["value"][1] == "1" for state in states), states
+                  assert any(float(state["value"][1]) == 1 for state in states), states
                   names = [row[0] for row in sql("fleet", "SELECT DISTINCT systemd_unit_name FROM systemd_unit_state")]
                   assert ALIAS_UNIT in names, names
                   assert not any(OWNER in name for name in names), names

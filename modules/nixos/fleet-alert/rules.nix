@@ -12,7 +12,7 @@
 # on magnetite on 2026-10-18
 # (logs/s3/series-labels.md): each carries its threshold, because an instant
 # query returns every input series otherwise, and SystemdUnitFailed writes
-# its literal dot as `[.]`, because GreptimeDB 1.2.1 rejects `\.` in
+# its literal dot as `[.]`, because GreptimeDB rejects `\.` in
 # double-quoted and backtick strings, so no expression may contain a
 # backslash. SystemdUnitFailed leaves out, on each collecting NixOS host,
 # the notifiedUnits of that host's own row in `hosts`,
@@ -77,12 +77,7 @@
 # cannot parse;
 # vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
 # runtimeRules, convergenceRule and releaseRecord cases and
-# vmTests.x86_64-linux.alert-rule-sql run them on GreptimeDB 1.2.1.
-# That version returns a group in several rows, each holding part of it, when
-# a query with GROUP BY or DISTINCT also has an ORDER BY on the leading
-# primary-key columns of its table and reads no key column it does not group
-# by, so a rule leaves that ORDER BY out or groups by
-# CAST(<column> AS STRING); alert-rule-sql fails a rule whose plan can do it.
+# vmTests.x86_64-linux.alert-rule-sql run them on the packaged GreptimeDB.
 # IronstarSilent, IronstarFailing, IronstarStagingSilent and the three of the same
 # kind for totum read app's http_server_request_duration_seconds_count, which
 # exists from the first report of an app. They say so with `tableMayBeAbsent`: the evaluator then takes
@@ -1432,9 +1427,8 @@ in
         # A check's cost judged on nixbot's recorded runs (sizeRuns). One row
         # per declared check with a run over 3,600 s, or with three runs and
         # a median over its class limit; `condition` names which. It reads
-        # once a day and scans only flushed rows: the store charges each
-        # scanned memtable row with its batch's whole key dictionary, and
-        # applies the field filters only to flushed rows. The IN list keeps
+        # once a day and scans only flushed rows, because the store applies
+        # the field filters only to those. The IN list keeps
         # the scan to declared checks. Info: it pages no one.
         {
           alert = "CheckOutgrewItsClass";

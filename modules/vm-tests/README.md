@@ -62,6 +62,7 @@ nix build .#vmTests.x86_64-linux.gitea-sign-in                # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.greptimedb-rollback          # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.renovate-token               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.nixbot-restart               # Pyrite, kvm
@@ -239,6 +240,14 @@ The test's script ran 20.16 s on Pyrite on 2026-12-03, against 23.14 s on 2026-1
 What it establishes: the header of `modules/vm-tests/greptimedb-pipeline.nix`.
 It uses local `File` storage, so it establishes nothing about R2; a container shares the build host's kernel, so it establishes nothing about OOM behaviour.
 
+### `greptimedb-rollback`
+
+`greptimedb-rollback`, a large test on Pyrite (`kvm`), upgrades the telemetry store from the version in `former` to the packaged one and rolls it back, in one QEMU VM with a ZFS dataset and RustFS as the S3 server.
+Its script ran 258 to 295 s.
+What it establishes: the header of `modules/vm-tests/greptimedb-rollback.nix`.
+Run it before a release with another version of GreptimeDB; every version update must also set `former`.
+The upgrade runbook is "Updating the store" in `packages/docs/src/content/docs/development/operations/fleet-observability.md`.
+
 ### `devloop-ingest`, `devloop-ingest-flow` and `devloop-ingest-reconcile`
 
 All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
@@ -340,7 +349,7 @@ Together the two tests establish that:
 The container's loopback stands in for Magnetite's mesh address, and the test generates its own certificates.
 It therefore establishes nothing about the real address, the firewall opening on the mesh interfaces, the deployed certificates or the refusal over the mesh, which are observed at deployment.
 The set-up creates the tables of the collectors' own counters before the first case, as a running fleet's store has them.
-So neither test shows the store refusing a first metric write that meets another one with other labels, which GreptimeDB 1.2.1 does.
+So neither test shows the store refusing a first metric write that meets another one with other labels, which GreptimeDB does up to 1.3.3.
 
 `fleet-ingress-login-fingerprint-uncaptured`, a medium test not yet measured as a class, runs `loginRecord` alone with Electrum's `journald/sshd-login` operators missing the fingerprint capture.
 It passes only when `loginRecord` fails on Electrum's rows.
@@ -464,7 +473,7 @@ Run it before merging a change to `machines/nixos/magnetite/totum-stage.nix`, `n
 `alert-rule-sql`, a medium test, not yet measured, on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
 Run it before merging a change to any SQL alert rule, to `SecretValueEndsSoon` or `SecretValueEnded`, which it runs as PromQL over constants, or to the GreptimeDB package or its version.
-It takes every SQL rule from the rule table by its `language`, and fails one whose plan lets this store version return a group in several rows, each with part of its count.
+It executes every SQL rule of the rule table, selected by its `language`.
 It checks the answers of `CheckOutgrewItsClass`, `CheckHoldsUpTheRound`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `HandDeployUnfinished`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent`, `MergeQueueDeaf`, `IronstarSilent`, `IronstarFailing`, `IronstarStagingSilent` and through them totum's three; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
 Its script takes 9 to 14 s on Pyrite.
 

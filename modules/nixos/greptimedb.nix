@@ -7,16 +7,16 @@
 # `tables` and `pipelines`; without a stanza the store uses GreptimeDB's
 # local `File` storage under data_home.
 # The memory envelope, listeners, worker pools and usage reporting are fixed
-# here. The listeners, protocols, user provider and usage reporting are
-# assertions below, so every host and test importing the module is held to
-# them; R7.1 (modules/checks/greptimedb-envelope.nix) judges magnetite's
-# memory and kill-order relations.
+# here. The listeners, protocols, user provider, usage reporting and the object
+# storage SQL may reach are assertions below. They apply to every host and test
+# that imports the module. R7.1 (modules/checks/greptimedb-envelope.nix)
+# checks magnetite's memory and kill-order relations.
 { config, ... }:
 let
   flakeLib = config.flake.lib;
 in
 {
-  # GreptimeDB 1.2.1's default, set so fleet-alert's CheckOutgrewItsClass
+  # Set, not left to the store's default, so that fleet-alert's CheckOutgrewItsClass
   # can assert that yesterday's rows are flushed when its window opens.
   flake.lib.greptimedbAutoFlushInterval = "30m";
   flake.modules.nixos.greptimedb =
@@ -45,6 +45,15 @@ in
       memoryHigh = config.systemd.services.greptimedb.serviceConfig.MemoryHigh;
       memoryHighGiB = builtins.match "([0-9]+)G" memoryHigh;
 
+      # The only object storage host allowed in SQL statements: the store's own
+      # endpoint. An empty list would allow every host, so without an endpoint
+      # this is a name that never resolves (RFC 2606).
+      endpointHost =
+        let
+          parts = builtins.match "https?://([^/]+)(/.*)?" (cfg.settings.storage.endpoint or "");
+        in
+        if parts == null then "none.invalid" else builtins.head parts;
+
       envelope = flakeLib.greptimedbEnvelope pkgs {
         url = "http://${cfg.settings.http.addr}";
         databases = lib.attrNames cfg.databases;
@@ -55,6 +64,25 @@ in
       };
 
       httpUrl = "http://${cfg.settings.http.addr}";
+
+      storeCopy = pkgs.writeShellApplication {
+        name = "greptimedb-store-copy";
+        runtimeInputs = [
+          config.boot.zfs.package
+          config.systemd.package
+          pkgs.coreutils
+          pkgs.jq
+          pkgs.rclone
+        ];
+        text = ''
+          ${lib.toShellVars {
+            inherit (cfg) dataset;
+            inherit (cfg.settings.storage) bucket endpoint region;
+            root = lib.removeSuffix "/" cfg.settings.storage.root;
+            credentials = config.systemd.services.greptimedb.serviceConfig.EnvironmentFile;
+          }}
+          ${builtins.readFile ./greptimedb/store-copy.sh}'';
+      };
 
       # Static-user hardening following modules/nixos/omnigent.nix:147-161.
       hardening = {
@@ -208,6 +236,12 @@ in
           default = { };
           description = "GreptimeDB standalone configuration, rendered to TOML (upstream config/standalone.example.toml).";
         };
+        dataset = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "zroot/root/greptimedb";
+          description = "ZFS dataset mounted at storage.data_home. If set, greptimedb-store-copy is installed, which backs up and restores the dataset together with the storage.root prefix of the S3 bucket, for upgrades and rollbacks.";
+        };
         databases = lib.mkOption {
           type = lib.types.attrsOf lib.types.str;
           default = { };
@@ -249,7 +283,7 @@ in
           }
           {
             assertion = isLoopback cfg.settings.grpc.bind_addr;
-            message = "services.greptimedb.settings.grpc.bind_addr must be in 127.0.0.0/8: GreptimeDB 1.2.1 has no switch to disable gRPC (design D4).";
+            message = "services.greptimedb.settings.grpc.bind_addr must be in 127.0.0.0/8: GreptimeDB has no switch to disable gRPC (design D4).";
           }
           {
             assertion = enabledProtocols == [ ];
@@ -264,10 +298,26 @@ in
             message = "services.greptimedb.settings.enable_telemetry must be false; GreptimeDB reports usage to its vendor when the key is absent (ADR-001 R1.4).";
           }
           {
+            assertion =
+              (cfg.settings.query.remote_allowed_hosts or [ ]) == [ endpointHost ]
+              && (cfg.settings.query.allow_server_credentials or true) == false;
+            message = "services.greptimedb.settings.query: remote_allowed_hosts must be [ \"${endpointHost}\" ] and allow_server_credentials false, so that COPY and external tables reach only the store's endpoint and only with credentials of their own.";
+          }
+          {
+            assertion =
+              cfg.dataset == null
+              ||
+                (cfg.settings.storage.type or "File") == "S3"
+                && builtins.match "[^/].*[^/]/?" (cfg.settings.storage.root or "") != null;
+            message = "services.greptimedb.dataset requires settings.storage.type = \"S3\" and a non-empty settings.storage.root: greptimedb-store-copy restore deletes every object under that prefix that is not in the backup.";
+          }
+          {
             assertion = memoryHighGiB != null;
             message = "services.greptimedb: greptimedb.service MemoryHigh must be whole gibibytes (\"<n>G\"); greptimedb-envelope derives its anonymous-memory threshold from it";
           }
         ];
+
+        environment.systemPackages = lib.optional (cfg.dataset != null) storeCopy;
 
         users.users.greptimedb = {
           isSystemUser = true;
@@ -280,7 +330,13 @@ in
           user_provider = "static_user_provider:file:/run/credentials/greptimedb.service/users";
           max_in_flight_write_bytes = "128MB";
           write_bytes_exhausted_policy = "wait";
-          max_concurrent_queries = 8;
+          # 0 means unlimited. The limit applies to region reads, and a query
+          # fails if a read waits longer than
+          # concurrent_query_limiter_timeout, so dashboard load could make alert
+          # rule queries fail. Queries that exhaust query.memory_pool_size fail
+          # immediately; StoreQueryFailing fires when alert rule queries fail
+          # for 3 min.
+          max_concurrent_queries = 0;
           runtime = {
             global_rt_size = 4;
             compact_rt_size = 2;
@@ -288,6 +344,9 @@ in
           http = {
             addr = "127.0.0.1:4000";
             enable_api_server = false;
+            # Terminates hanging queries (see query.parallelism). Must exceed
+            # the longest timeout of the automated clients, 90 s.
+            timeout = "120s";
           };
           grpc.bind_addr = "127.0.0.1:4001";
           mysql.enable = false;
@@ -297,7 +356,17 @@ in
           # The PromQL query API is registered only with prom_store (v1.2.1 src/frontend/src/server.rs:130-158).
           prom_store.enable = true;
           jaeger.enable = false;
-          query.memory_pool_size = "512MB";
+          query = {
+            memory_pool_size = "512MB";
+            # In 1.3.3 some queries with nested joins, such as PromQL's
+            # `a unless (b and c)`, hang with two or more partitions
+            # (apache/datafusion#28034). The default is one partition per CPU,
+            # and each partition of a sort or join reserves its own share of
+            # memory_pool_size.
+            parallelism = 1;
+            remote_allowed_hosts = [ endpointHost ];
+            allow_server_credentials = false;
+          };
           storage.data_home = "/var/lib/greptimedb";
           region_engine = [
             {

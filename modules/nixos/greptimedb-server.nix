@@ -127,6 +127,7 @@ in
       services.greptimedb = {
         # One source with the collector's routing (review F4).
         inherit (collectorSchema) databases;
+        inherit (quota) dataset;
         settings.storage = {
           type = "S3";
           bucket = "sciexp";
