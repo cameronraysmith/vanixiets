@@ -31,6 +31,11 @@ in
           default = 6767;
           description = "Loopback HTTP port served behind nginx.";
         };
+        artifactDirectory = lib.mkOption {
+          type = lib.types.str;
+          default = "${stateDirectory}/artifacts";
+          description = "Where the server keeps artifacts. The unit may write only below its state directory.";
+        };
         environmentFiles = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
@@ -133,7 +138,7 @@ in
               "--database-uri"
               "postgresql+psycopg:///omnigent?host=/run/postgresql"
               "--artifact-location"
-              "${stateDirectory}/artifacts"
+              cfg.artifactDirectory
             ];
             User = "omnigent";
             Group = "omnigent";

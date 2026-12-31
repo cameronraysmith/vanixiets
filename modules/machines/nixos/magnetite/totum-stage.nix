@@ -94,6 +94,7 @@ in
             TOTUM_DATABASE = "${stateDirectory}/totum.db";
             TOTUM_LISTEN = "127.0.0.1:${toString port}";
             TOTUM_ADDRESS = address;
+            TOTUM_SCORES_ADDRESS = "https://files.${domain}";
             TOTUM_SIGN_IN_SERVER = "https://${config.vanixiets.rauthy.main.domain}/auth/v1/";
             TOTUM_SIGN_IN_CLIENT = name;
             TOTUM_SIGN_IN_SECRET_FILE = "%d/client";
@@ -134,11 +135,24 @@ in
         timers."${name}-follow" = follow.timer;
       };
 
-      services.nginx.virtualHosts.${domain} = stages.virtualHost {
-        app = "totum";
-        inherit port;
-        everySeconds = 15;
-      };
+      services.nginx.virtualHosts =
+        let
+          server = stages.virtualHost {
+            app = "totum";
+            inherit port;
+            everySeconds = 15;
+          };
+        in
+        {
+          ${domain} = lib.mkMerge [
+            server
+            stages.totumPages
+          ];
+          "files.${domain}" = lib.mkMerge [
+            server
+            stages.totumFiles
+          ];
+        };
 
       # Rauthy tells it through cinnabar's Caddy that somebody signed out, and
       # trusts that Caddy by the root that ./ironstar-stage-address.nix gives it.

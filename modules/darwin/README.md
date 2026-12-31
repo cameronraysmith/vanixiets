@@ -3,7 +3,7 @@
 This folder has the modules that only Macs take.
 People work on these Macs, so read this before you try a module on one.
 
-## People's Macs
+## Changes that need the owner's approval
 
 No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) without the repository owner's explicit go for that step.
 A task whose verification is such a step cites that go.

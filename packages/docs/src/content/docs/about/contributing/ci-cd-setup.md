@@ -54,7 +54,7 @@ Where that context is required, it is therefore satisfied without running anythi
 The required contexts in the public repository are `nixbot/nix-eval` and `nixbot/nix-build`.
 `nixbot/effects` is not among them, because nixbot reports it only for a flake that has effects; `sciexp/orbifold` has some and requires it.
 Two active default-branch rulesets gate it: ours requires those two; the App's requires `gitea-mq`, which it posts only after enqueue.
-`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/checks/README.md` §Gated checks that need no runtime host).
+`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/checks/README.md` §Checks run on every pull request).
 
 A commit whose effect definitions do not evaluate gets a failed `nixbot/effects`; the error is on the build's page in nixbot.
 
@@ -132,7 +132,7 @@ Pull requests whose head branch lives in this repository are always trusted, bot
 **Never press Approve on one: the approval holds for all later commits of the pull request, not only for the one you read.**
 Read the commit, and bring it into `sciexp/orbifold`, the repository that vanixiets is written from, where the checks run on what was read.
 
-## Landing
+## Merging a pull request
 
 A person changes vanixiets in `sciexp/orbifold`, below `platform/vanixiets`, and proposes the change there with `just commits propose`.
 The public repository is written from there.
@@ -392,7 +392,7 @@ To run it now, `systemctl start renovate.service` on magnetite; `journalctl -u r
 `systemctl stop renovate.service renovate.timer` ends it and keeps it off until the next deployment or start of the machine.
 Renovate pull requests go through nixbot like any other.
 
-### Which updates merge by themselves
+### Which updates merge automatically
 
 **For now none does.** The last rule in `.github/renovate.json` holds every pull request of Renovate for a person, and the weekly run in `sciexp/orbifold` that raises the flake inputs asks for no merge either.
 The person enqueues the green ones, with `gh-queue-open-prs` for example.
@@ -489,10 +489,10 @@ The other pin pull requests open at any hour, once a release that has a date is 
 A run opens at most 4. Two limits hold that: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and `prHourlyLimit: 4` in `.github/renovate.json`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
 Nothing limits how many are open at once (`prConcurrentLimit: 0`).
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
-Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge by themselves](#which-updates-merge-by-themselves) says which then merge.
+Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge automatically](#which-updates-merge-automatically) says which then merge.
 The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by hourly runs (design D7 of the `automate-package-version-bumps` change).
 
-greptimedb-bin, which runs as `services.greptimedb.package` on magnetite, gets no branch until its update is approved on Renovate's Dependency Dashboard; the review it needs before approval and before enqueueing is in [Bumping a package](/development/operations/bump-procedure/#2-realize-a-version).
+greptimedb-bin, which runs as `services.greptimedb.package` on magnetite, gets no branch until its update is approved on Renovate's Dependency Dashboard; the review it needs before approval and before enqueueing is in [Bumping a package](/development/operations/bump-procedure/#2-prepare-the-version-update).
 Any pinned package can also be realized by hand at any time with `just nix update-package <package> <version>`.
 
 What the repository guarantees here is limited to what it controls:

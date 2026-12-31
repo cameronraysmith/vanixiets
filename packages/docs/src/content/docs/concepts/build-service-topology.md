@@ -15,7 +15,7 @@ It follows the repository's ordinary deferred-module pattern.
 The upstream NixOS module is imported at the host in `modules/machines/nixos/magnetite/default.nix`, and the site configuration lives in its own aspect, `modules/nixos/nixbot.nix`, named in that host's aspect list.
 The service is not fetched or updated independently of activation, so what runs on the host is a function of the machine's NixOS generation and `clan machines update magnetite` is what changes it.
 
-## A dedicated forge application
+## GitHub App
 
 nixbot has its own GitHub App.
 It needs Checks write access, Pull requests read and write access, and the `check_run` and `check_suite` events.
@@ -25,7 +25,7 @@ Each names `nixbot.service` in its restart list, because the unit snapshots its 
 The application was registered through GitHub's App manifest flow, which generated a webhook secret of its own, while the `nixbot-github-webhook-secret` generator independently generates a different one.
 The generator is authoritative, so the application's webhook secret has to carry its value, or every delivery fails signature validation.
 
-## What scopes the repositories nixbot builds
+## Which repositories nixbot builds
 
 The forge application's installation selection bounds which repositories nixbot can see at all.
 It is set by hand on the forge and is not something the machine can assert or review.
@@ -61,7 +61,7 @@ nixbot evaluates `x86_64-linux` and `aarch64-darwin` with three workers at 3 GiB
 Every nix-eval-jobs on the host, nixbot's included, queues on the host evaluation lock (`modules/nixos/nix-eval-lock.nix`), so a remote `just check-fast` evaluation never overlaps it.
 `aarch64-darwin` attributes are built, and required, on the darwin builders (see [Darwin build access](/concepts/darwin-build-access/)).
 
-## What this topology does not guarantee
+## Limitations
 
 It does not guarantee that no unintended repository is ever built.
 The outermost boundary is the forge application's installation selection, which a person sets on the forge and which the machine cannot observe, so the machine's contribution is the boundaries it can assert and no more.

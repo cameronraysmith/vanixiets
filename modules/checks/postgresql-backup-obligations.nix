@@ -17,7 +17,9 @@
 #   - a host still listed as awaiting its secrets with the backup on
 #     (awaitingButEnabled);
 #   - a host with the backup on whose vars are not in the repository
-#     (secretsMissing).
+#     (secretsMissing);
+#   - a list of recipients that lacks a custodian key, also where no service
+#     writes its own copy (recipientMissing).
 #
 # A host awaiting its secrets with the backup off, and a host without
 # PostgreSQL, give no problem.
@@ -66,7 +68,7 @@
           compression = "none";
         };
         ownCopies = [ ];
-        recipients = [ ];
+        recipients = accepted.custodianKeys;
         custodianKeys = [
           "root"
           "recovery"
@@ -90,7 +92,6 @@
       };
       startCheck = name: "systemctl start --wait ${name}-backup-check.service";
       withOwnCopies = accepted // {
-        recipients = accepted.custodianKeys;
         ownCopies = [
           (own "rauthy-other")
           (own "rauthy-main")
@@ -163,6 +164,9 @@
         });
         secretsMissing = with' (_: {
           secretsGenerated = false;
+        });
+        recipientMissing = with' (_: {
+          recipients = [ "root" ];
         });
         withOwnCopies = withOwnCopies // {
           problems = 0;

@@ -4,7 +4,7 @@ The home-manager configuration `antigravity@x86_64-linux` gives an Antigravity r
 It runs as the unprivileged `antigravity` with home `/home/antigravity`, declares no secrets, and imports the shared `sandbox` aggregate (`modules/home/sandbox/`) that `claude-sandbox` also uses, with the agent sandbox list less the Claude Code hooks, followed by the interactive list (`core`, `development`, `shell`, `terminal`) and `herdr`.
 The design and the environment's measured facts are in the OpenSpec changes `bootstrap-antigravity-sandbox` and `compose-interactive-sandbox-home`.
 
-## How an environment gets the profile
+## Setup
 
 Antigravity runs a repository's `.agents/environment.json` `install` command from the repository's root before the agent starts.
 This repository's is `bash scripts/sandbox-bootstrap.sh || true` (`make sandbox-bootstrap` runs the same script), which:
@@ -80,7 +80,7 @@ The notice says whether no profile is active or an older one still is, gives the
   A tab that fails to open while agent commands keep working points at the home's tmux.
   The fix is then a commit to `main` that keeps the profile's tmux off the platform's PATH for this profile, rather than a tmux pin for every home.
 
-## What a terminal gets
+## Terminal configuration
 
 The profile sets `vanixiets.sandbox.startupFile = "platform-append"`: the platform owns `~/.bashrc`, so home-manager writes its bash configuration to `~/.config/sandbox-shell/bashrc` with the entry file `~/.config/sandbox-shell/entry.sh` beside it, and owns no `~/.bashrc`, `~/.profile` or `~/.bash_profile`.
 Each activation appends one line to `~/.bashrc` when it is not there already, creating the file only if it is absent:
@@ -127,7 +127,7 @@ Nothing removes the appended line.
 In a home without the entry file its `-r` test makes it do nothing; delete the line from `~/.bashrc` by hand to remove it.
 The environment is discarded with its conversation, and the next conversation's setup appends it again.
 
-## What a conversation sees
+## Logs and agent context
 
 `~/.local/state/sandbox-bootstrap/` holds:
 

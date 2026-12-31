@@ -46,6 +46,9 @@ magnetite sets `net.ipv6.ip_nonlocal_bind = 1`, so the receiver binds its addres
 `vanixiets.otelCollector.apps.<name>` on the ingress host gives a web app a receiver of its own, `otlp/app-<name>`, on a loopback port, over HTTP and without a client certificate.
 The collector writes the entry's `environment` into `deployment.environment.name`, and `vanixiets.build`, if the app sends it, into `service.version`.
 Measurements go through `routing` into the database `app`, one table for each, and spans into the table `span` there.
+Of a span only the fields in `schema.appSpans.keep` pass, without its events and without the message of its status, so a text that an app sends by mistake is not stored; `checks.x86_64-linux.otel-app-spans` sends such texts through a real collector.
+A new field of an app has to be added there first, or it is lost without a sign.
+A text in an allowed field, or in the span's name, still passes.
 `otel-envelope` does not count what these receivers refuse or these exporters cannot send as a loss, so a faulty app calls nobody.
 ironstar's stage sends there (`modules/machines/nixos/magnetite/ironstar-stage.nix`).
 
@@ -53,6 +56,7 @@ ironstar's stage sends there (`modules/machines/nixos/magnetite/ironstar-stage.n
 
 Every agent runs `host_metrics/memory`, `host_metrics/process`, the `systemd` receiver over `schema.systemdUnits`, and a `prometheus` receiver that scrapes loopback targets every 60 s.
 The `node` job scrapes the loopback node_exporter at `127.0.0.1:9100` and keeps `schema.nodeExporterKeep`.
+Whether a machine is busy is told by `system_cpu_load_average_1m`, held against the number of processors in `system_cpu_logical_count`, by `system_cpu_time_seconds_total` for each state over all processors together, and best by `node_pressure_*`: the seconds in which something waited for the processor, memory or a disk.
 The `gitea`, `niks3`, `nixbot` and `greptimedb` jobs exist only where their service is enabled, because a target that never answers would be a permanently down target.
 The `comin` job, likewise only where `services.comin.enable` holds, scrapes comin's exporter at `127.0.0.1:4243`, where fleet convergence binds it, and keeps `schema.cominKeep`, every `comin_*` series; the darwin agent renders the same job from `flake.lib.otelCollectorDarwin`'s `comin` argument, which the darwin fragment sets from `services.comin.enable`, and adds it to the envelope's targets.
 On a host running `nix-grpc-daemon` with `services.nix-grpc-daemon.metricsListen` set (the nix-builders builder role sets `127.0.0.1:9464` on every builder), the agent's `nix-grpc-daemon` job scrapes it and keeps `schema.nixGrpcDaemonKeep`: calls in flight by kind, `BuildDerivation` phase durations and NAR bytes.
@@ -277,7 +281,7 @@ Its failed sends do not fail C4 of `otel-agent-session-envelope` (`sendFailedExe
 
 `LangfuseSendFailing` (`modules/nixos/fleet-alert/rules.nix`, `darwin-agent-session-telemetry` design D9) reads those counters from `fleet`, through each Langfuse host's `otelcol-agent-session` scrape (magnetite, pyrite and stibnite): per host, when the last day's `otelcol_exporter_send_failed_spans_total{exporter="otlp_http/langfuse"}` increase exceeds its `otelcol_exporter_sent_spans_total` increase for an hour, it fires at severity `info`, ntfy priority `low`, without paging. A Langfuse quota block answers 403, which the exporter drops at once and the envelope does not count, so this rule is the only notice of it; the store keeps the spans either way. `fleet-alert`'s legs `langfuseBlocked` and `langfuseHealthy` judge it.
 
-## The schema is the single source
+## Schema
 
 `flake.lib.otelCollectorSchema`, defined in `schema.nix`, holds every allow-list and bound the service reads.
 Nothing imports `schema.nix` by path; import-tree loads it as a flake-parts module.
@@ -297,6 +301,7 @@ Nothing imports `schema.nix` by path; import-tree loads it as a flake-parts modu
   It also keeps `vanixiets_zpool_data_errors`, `vanixiets_zpool_device_errors`, `vanixiets_zpool_scrub_end_timestamp_seconds` and `vanixiets_zpool_scrub_errors`, which the same probe writes from `zpool status -jp --json-int`: a pool can list a data error while its state stays `ONLINE` and its device counters stay zero, so `node_zfs_zpool_state` does not show it.
   It keeps `nix_daemon_busy_worker_age_seconds`, the age of the oldest nix-daemon worker with a child process (a builder or build hook), 0 when none, which `modules/nixos/nix-daemon-probe.nix` writes every 60 s from the daemon's `MainPID` and `ps -A -o pid=,ppid=,etime=` on every host running the daemon; an idle connection, such as nixd's or nix-grpc-daemon's pool, has no child, so it does not count (`flake.lib.nixDaemonWorkers`).
   It keeps `vanixiets_restart_changes_system`, which `modules/nixos/start-up-probe.nix` writes every 60 s on every NixOS host. It is 1 when the host runs another system than its system profile names, with no active hold and no running rollback watcher.
+  It keeps `vanixiets_converge_waiting_since_timestamp_seconds`, on NixOS and on the Macs (`schema.darwinNodeExporterKeep`): since when the host's gate refuses the pending release, with the refusal's `code` and the release's `commit`. `fleet-converge-gate` writes it at each judgement, and removes its file when nothing waits.
 - `memoryBudgetUnits`: the systemctl patterns of the units whose `MemoryCurrent` and `MemoryPeak` the memory-budget probe reports; the `systemd` receiver's own unit memory, on by default since contrib 0.160.0, is off.
 - `process.minBytes`: per platform (`linux`, 64 MiB; `darwin`, 384 MiB), the floor below which one process's `process.memory.usage` point is dropped; an executable whose processes are each below the floor is not stored, however large their total.
   The darwin floor is higher because macOS RSS counts each process's share of the dyld shared cache and frameworks.
@@ -354,7 +359,7 @@ cinnabar's measured rate is far below it: on 2026-10-29 its metrics queue held 5
 Retries never stop (`max_elapsed_time = "0s"`), because a persistent queue drops an item whose retries run out.
 `devloop_ci_attribute` holds about a day of store outage on the busiest day, about 64,800 attribute rows at roughly 0.5 KiB each; a fuller queue loses rows from the store's copy only, which `devloop-reconcile` reports and a receiver replay restores (runbook, "Replaying a gap").
 
-## Ordering after the schema job
+## Startup and OOM-kill order
 
 On a host that runs the store, the ingress orders the collector `After=` and `Wants=` `greptimedb-schema.service`.
 The store answers HTTP 400 for a database that does not exist, and the exporter drops a 400 as permanent; magnetite's first deployment lost 279 points that way.
@@ -502,13 +507,14 @@ A failed `FAILED` post writes no stamp, so the next failing run posts again; no 
 On stibnite `otel-envelope` judges `C1` to `C4` against the targets `node` and `otelcol` and the exporters `otlp_http/ingress` and `otlp_http/ingress-logs` that `flake.lib.otelCollectorDarwin` renders, with `STATE_DIRECTORY=/var/lib/otel-envelope`.
 launchd bounds no memory, so the darwin envelope adds `C5 memory`, from the `darwinMemory` argument of `flake.lib.otelEnvelope`: for each job that `launchctl print` shows with a `pid`, it reads the physical footprint from the MEM field of `/usr/bin/top -l 1 -pid <pid> -stats pid,mem`, and fails above 256 MiB for `org.nixos.otelcol` and 128 MiB for `org.nixos.otelcol-process`, the NixOS `MemoryMax` analogues.
 The footprint is the kernel's own accounting, which jetsam uses; the resident size that `ps -o rss=` reports also counts the mapped 357 MiB collector binary's file-backed pages, and read 178 MiB for `otelcol-process` when its footprint was 101 MB (#3740).
-`top` is setuid root, so `_otelcol` reads root's `otelcol-process`; a `top` that fails or does not answer within 10 s, or an absent or unreadable MEM field, fails the clause.
+`top` is setuid root, so `_otelcol` reads root's `otelcol-process`; an absent or unreadable MEM field fails the clause, and so does the sixth run in a row, 30 minutes, in which `top` fails or does not answer within 10 s.
+Under heavy load `top` stays silent for minutes though the collector is well, so the line then says `not read` with the number of such runs.
 Its line, `ok` or `FAIL`, ends with the run's UTC time and each footprint it read, `; `-separated and after the failures of a `FAIL`: `at=<time>` then `<label> footprint_bytes=<bytes> limit_bytes=<bytes>`, the two numbers its verdict compared; a job not read has no entry, and launchd's log of the job has no timestamps of its own.
 `checks.x86_64-linux.otel-envelope`'s darwin cases match the whole line, and its mutant `c5FootprintUnlogged`, which drops the reading, fails `c5AgentSessionAt639`.
 The limits were confirmed on 2026-11-06 from footprints of 134M for `otelcol` and 106M for `otelcol-process` and 105 consecutive passing runs.
 Without `darwinMemory` the script's text is unchanged, so no NixOS envelope changes.
 
-## Hazards
+## Common pitfalls
 
 - `otel-ca` certificates have no revocation: a host's lost `otel-cert` key can write to `otlp/mesh` until `otel-ca` and every `otel-cert` are regenerated and deployed (runbook, "Rotating otel-ca").
 - `file_log/deploy-record` keeps its offset in a `receiver_filelog_deploy-record` file named after its receiver id, so renaming the receiver re-sends every host's whole `/var/log/deploy-record.jsonl` once.
@@ -528,7 +534,7 @@ Without `darwinMemory` the script's text is unchanged, so no NixOS envelope chan
 - The `sqlquery` logs signal is at Development stability and `journald` at Alpha in 0.166.0, so a collector bump runs `vmTests.x86_64-linux.devloop-ingest` before merge.
 - `basicauth` and `sqlquery` are deprecated names of `basic_auth` and `sql_query` at 0.166.0. The collector names a component's storage file after the type as configured, so renaming a `sqlquery` receiver starts its position again.
 
-## Coverage
+## Tests
 
 Module assertions run whenever a host imports the modules:
 

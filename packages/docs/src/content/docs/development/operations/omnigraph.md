@@ -6,7 +6,7 @@ description: "How magnetite's omnigraph-server stores, watches, recovers and bac
 This runbook covers the graph store magnetite serves, `omnigraph-server.service` from `flake.modules.nixos.omnigraph` in `modules/nixos/omnigraph.nix`, where its graph data lives, and how it is watched, recovered and backed up.
 magnetite serves one example graph per cookbook of the pinned `omnigraph-cookbooks`, `cookbook-agent-ops` to `cookbook-vc-os`, on port 8090, which cinnabar's TLS fronts reach over the mesh.
 
-## Where the graphs are served from
+## Storage location
 
 The graph data of one cluster lives under one root, named `cookbooks-f20` on magnetite.
 The internal option `vanixiets.omnigraphRootStore`, declared in magnetite's module `modules/machines/nixos/magnetite/default.nix`, says where that root lives, and takes its value from `flake.lib.omnigraphClusterRoots.stores.magnetite` in `modules/lib/omnigraph-cluster-roots.nix`; `flake.lib.omnigraphClusterRoots.uriIn` turns the option and the root name into `services.omnigraph.storageUri`:
@@ -65,7 +65,7 @@ So a further cookbook needs a new root, not only its name in the `cookbooks` lis
 Evaluating magnetite fails while a seeded graph is missing from `createdBy.graphs`.
 The new root holds the seeds alone: what people wrote to the graphs stays in the earlier root, which nothing reads or deletes.
 
-## The static user and who may write the root
+## Service user and write access
 
 Every omnigraph unit, `omnigraph-cluster-bootstrap`, `omnigraph-cluster-apply`, each `omnigraph-seed-<graph>`, `omnigraph-server` and `omnigraph-optimize`, runs as the system user and group `omnigraph`, not as a systemd `DynamicUser`, with `StateDirectory = "omnigraph"`, on R2 and on a local root alike.
 The state directory is therefore the plain directory `/var/lib/omnigraph`, and on a local root the dataset is that directory, owned by `omnigraph`.
@@ -342,7 +342,7 @@ sudo rmdir /var/lib/omnigraph
 A generation that packages omnigraph 0.17 or earlier cannot serve `cookbooks-f20`, and does not try: it serves the root its own configuration names.
 Where neither that root nor its marker is left, its bootstrap creates the root anew, and a generation with seed units loads the seeds into it.
 
-## What watches the server
+## Monitoring
 
 Four things report on `omnigraph-server`:
 - its own failure notice: `omnigraph-server` is among magnetite's notified units, so a failed start posts `FAILED omnigraph-server.service on magnetite` to `fleet-alerts`;
@@ -369,7 +369,7 @@ Each per-graph request that fails logs one line to the probe's journal, `omnigra
 sudo journalctl -u omnigraph-probe -n 20 --no-pager
 ```
 
-## The series
+## Metrics
 
 | Series | Meaning | Written |
 |---|---|---|
@@ -412,7 +412,7 @@ Regenerating the token restarts `omnigraph-server`, which reads it only at start
 clan vars generate magnetite --generator omnigraph-monitor-token --regenerate
 ```
 
-## People's own actors
+## Access for people
 
 A person reaches the server as themself, with a bearer token of their own rather than `admin`'s.
 The clan service `omnigraph-access` (`modules/clan/services/omnigraph-access/`, instance `modules/clan/inventory/services/omnigraph-access.nix`) holds one person per instance:
@@ -431,7 +431,7 @@ Regenerating a person's token takes a deploy of every client and of magnetite, a
 clan vars generate magnetite --generator crs58-omnigraph-token --regenerate
 ```
 
-## Answering OmnigraphNotServing
+## When OmnigraphNotServing fires
 
 The alert fires when `vanixiets_omnigraph_ready == 0 or vanixiets_omnigraph_graphs{state="blocked"} > 0` has held for 5 minutes.
 The first arm's instance carries the host; the second's also carries `state="blocked"`.
@@ -464,7 +464,7 @@ Then, by what you find:
 
 The alert resolves 5 minutes after the probe last found the server not ready or a graph blocked.
 
-## Answering OmnigraphBackupStale
+## When OmnigraphBackupStale fires
 
 The alert fires when `time() - vanixiets_omnigraph_backup_last_success_timestamp_seconds > 129600`, no successful backup for 36 hours, has held for 10 minutes, so a single missed night fires it about 12 hours after the run that did not happen.
 A run that fails posts `FAILED restic-backups-omnigraph.service on <host>` at once; this alert reports runs that do not happen or never succeed.

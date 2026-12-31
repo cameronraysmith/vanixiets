@@ -10,7 +10,7 @@ Where the home has Zed, "Open in external editor" starts it by its path in the s
 On a Linux viewer the aspect installs the `stencil-tern` package and its desktop entry, so a new Tern arrives with the host's deploy.
 On the Macs Tern is `/Applications/Tern.app`, which updates itself and which this aspect does not install.
 
-## Hazards
+## Common pitfalls
 
 ### A Tern update on a Mac restarts every pane
 

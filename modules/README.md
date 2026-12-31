@@ -23,7 +23,7 @@ These READMEs have the rest, each in the folder it is about; the paths in them a
 | [lib](lib/README.md) | the host registry and accounts on hosts; "Evaluators", with large evaluations and lock bumps |
 | [system](system/README.md) | secrets, the shared command-line tools |
 | [nixos](nixos/README.md) | rented servers; "The build lock" |
-| [darwin](darwin/README.md) | "People's Macs": what needs the owner's word there |
+| [darwin](darwin/README.md) | which changes to a person's Mac need the owner's approval |
 | [checks](checks/README.md) | what a check must carry, the gated checks, fleet obligations, size classes |
 | [vm-tests](vm-tests/README.md) | "Where a runtime test runs", and what each test establishes |
 | [vm-tests/darwin](vm-tests/darwin/README.md) | clone tests of macOS |
@@ -31,7 +31,7 @@ These READMEs have the rest, each in the folder it is about; the paths in them a
 | [clan/services/nix-builders](clan/services/nix-builders/README.md) | remote builders |
 | [home](home/README.md) | homes, and below it the agent programs and skills |
 
-## The unit: a named module, grouped by concern
+## Named modules
 
 A named module, `flake.modules.<class>.<name>`, is the unit hosts and homes compose.
 Hosts are composed from named aspects over typed entity registries and relation records, terms borrowed from [denful/den](https://github.com/denful/den), which this repository does not use.
@@ -43,7 +43,7 @@ A part of a concern is named `<name>-<part>` and lives in the concern's file or 
 Every named module carries the key `vanixiets/<class>/<name>`, set by the `flake.modules` declaration in `flake-modules.nix`, so a configuration that reaches it on several import paths applies it once.
 A value exported under several names through `flake.lib.exportAs` (`lib/export-as.nix`) carries one key for all of them, `vanixiets/<key>`, so a configuration that imports it under several names applies it once.
 
-## Kinds of thing and where each lives
+## What belongs where
 
 | Kind | Where | Rule |
 |---|---|---|
@@ -60,7 +60,7 @@ A value exported under several names through `flake.lib.exportAs` (`lib/export-a
 | Clusters | `clusters/<name>/` | a list of parts, the machines, and the tests; the directory's name is the cluster's |
 | Parts of a cluster | `kubernetes/` | a named module of the class `kubernetes`, with the NixOS half its nodes need in the same file |
 
-## The directory principle
+## Directory structure
 
 A module lives under the class directory of the classes it defines: `nixos/`, `darwin/`, `home/`, or `system/` when it defines more than one.
 The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), host composition (`machines/<class>/<host>/`), clusters (`clusters/`, `kubernetes/`), the package set (`nixpkgs/`) and flake outputs (`apps/`, `checks/`, `containers/`, `devshells/`, `effects/`, `terranix/`, `vm-tests/`).
@@ -86,13 +86,13 @@ The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), 
 
 Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix`, `systems.nix`, `debug.nix`, `kubernetes.nix`, `nixidy.nix`, and `k3d-cluster-config.nix` (the ctlptl configuration of the local k3d cluster, whose node image follows nixpkgs' `k3s`).
 
-## Where an addition goes
+## Where to add something new
 
 | Addition | Where | Example to follow |
 |---|---|---|
 | Cluster | `clusters/<name>/default.nix` naming its parts, `nodes.nix` with its machines; a host joins by importing `cluster-<name>-server` or `-agent` and setting `vanixiets.cluster.git.url` | `clusters/from-git/` |
 | Part of a cluster | `flake.modules.kubernetes.<part>` in `kubernetes/<part>.nix`; what its nodes need is `flake.modules.nixos.cluster-<part>` in the same file | `kubernetes/cilium/default.nix` |
-| Host | its record in `lib/hosts.nix`, its composition in `machines/<class>/<host>/default.nix`, and the generated steps of the host-onboarding guide (`packages/docs/src/content/docs/guides/host-onboarding.md`, "Adding a host to the fleet description") | `machines/nixos/magnetite/default.nix` and the `magnetite` record |
+| Host | its record in `lib/hosts.nix`, its composition in `machines/<class>/<host>/default.nix`, and the generated steps of the host-onboarding guide (`packages/docs/src/content/docs/guides/host-onboarding.md`, "Adding a host to the configuration") | `machines/nixos/magnetite/default.nix` and the `magnetite` record |
 | Person | `home/users/<account>/` (`meta.nix`, `default.nix`), an attachment `flake.fleet.hosts.<host>.users.<account>` in `lib/host-users.nix` per host, and a clan user instance in `clan/inventory/services/users/` when the account exists on NixOS hosts | `home/users/janettesmith/` and its attachment `rosegold.users.janettesmith`; for an account on NixOS hosts, `clan/inventory/services/users/cameron.nix` |
 | Test account on a Mac | a record `flake.fleet.hosts.<host>.testAccounts.<account>.uid` in `lib/test-accounts.nix`, a `flake.users` profile under `home/users/<account>/` whose `systems` holds the host's system, and an age key generated in the account, recorded in `flake.secretRotation.readerKeys` as `<account>-home-<host>`, with its anchor and rule in `.sops.yaml` | `runner` on stibnite: its record, `home/users/runner/`, the `runner-home-stibnite` anchor |
 | Setting every machine of a class takes | a named part, its name added to the class's `base` list: `flake.lib.nixosBaseParts` in `nixos/base.nix`, `flake.lib.darwinBaseParts` in `darwin/base.nix` | `system/nix-download-timeout.nix` defines the part `base-nix-download-timeout` for both classes, listed in both lists; a part of one class only lives in that class's directory |
@@ -100,8 +100,8 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Set of aggregates several users take | a named list value in `home/users/lib.nix` beside `flake.lib.defaultAggregates`, which each user's `meta.nix` takes whole and appends only its own aggregates to; no profile restates a list's members | `flake.lib.agentSandboxAggregates`, which `home/users/claude-sandbox/meta.nix` takes followed by `claude-code-hooks`; `crs58` takes `flake.lib.defaultAggregates` followed by `ai` and `herdr`; `development-radicle` is in no list, and a home that runs a Radicle node appends it |
 | Feature for some hosts | a named module in the class directory, imported by each host that takes it | `nixos/greptimedb-server.nix` and `nixos/r2-usage.nix`, imported in `machines/nixos/magnetite/default.nix`; no module is a PostgreSQL host role: a service that needs PostgreSQL turns it on (`nixos/omnigent.nix`), and `nixos/postgresql-backup.nix` only backs up a PostgreSQL already running |
 | Mac application several hosts take | a named module in `darwin/` (or `system/` with a NixOS half), imported by each host or by `darwin-workstation`, using the nix-darwin service when one exists and a cask otherwise; a host file lists only values that differ by host | `darwin/zeditor.nix`, imported by `darwin/darwin-workstation.nix` |
-| Service described apart from the host that runs it | `services/<name>/`: a typed module that knows no host, and its rendering for NixOS ("A service described apart from its host" below) | `services/rauthy/`, `services/ironstar/` |
-| Web service nginx serves with a certificate | an entry `flake.fleet.webServices.<public name>` in `lib/web-services.nix`, which names its host and its `reach`, `mesh` or `everyone` (`checks/README.md`, "Who may reach a web service"). Its virtual host goes in the service's own module, its name in `lib/topology-facts.nix`, and its unproxied public record in `terranix/cloudflare.nix` | `nixos/perses.nix` and `obs.scientistexperience.net` |
+| Service described apart from the host that runs it | `services/<name>/`: a typed module that knows no host, and its rendering for NixOS ("Host-independent services" below) | `services/rauthy/`, `services/ironstar/` |
+| Web service nginx serves with a certificate | an entry `flake.fleet.webServices.<public name>` in `lib/web-services.nix`, which names its host, its `reach`, `mesh` or `everyone`, and in `visit` the page that shows whether it works (`checks/README.md`, "Who may reach a web service"). Its virtual host goes in the service's own module, its name in `lib/topology-facts.nix`, and its unproxied public record in `terranix/cloudflare.nix` | `nixos/perses.nix` and `obs.scientistexperience.net` |
 | App whose people sign in at Rauthy | its client `vanixiets.rauthy.main.clients.<id>`, and `<id>` among the `confidentialClients` in `machines/nixos/magnetite/rauthy.nix`; the client's secret, generated and committed before the release, because Rauthy does not start without the file; its address, as in the row above or, inside the mesh only, as a server on the port of `nixos/books.nix` and a site of cinnabar's Caddy; its nightly copy, as an entry of `ownCopiesOf` in `nixos/postgresql-backup.nix` and `<name>-backup-check` in the host's `notifiedUnits` | `machines/nixos/magnetite/ironstar-stage-address.nix` |
 | Server service with roles on several hosts | a clan service under `clan/services/<name>/` importing plain named modules, and its instance in `clan/inventory/services/<name>.nix` | `clan/services/otel-collector/`, `clan/inventory/services/otel-collector.nix` |
 | Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`). That role is the only builder path. It provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule and every dispatcher's `nix.buildMachines` entry. It also provides a NixOS builder's `nix-sandbox-reaper` and the daemon's metrics scrape (`clan/services/nix-builders/README.md`) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
@@ -115,7 +115,7 @@ A new app, check or host configuration uses packages from `pkgs/by-name/` and de
 Several packages there replace a version that a flake input supplies, and do so on purpose.
 The `structure-aspect-parts` check fails a class-wide part missing from its class's `base` list, and the `compositionRoutes` fleet obligation fails a named module that reaches a host by none of the routes `modules/lib/composition.nix` names.
 
-### A service described apart from its host
+### Host-independent services
 
 `services/rauthy/` is cut in two:
 - `instance.nix`, `flake.modules.service.rauthy`: typed options that know no host, unit, user or proxy.
@@ -134,7 +134,7 @@ Its nightly copies (`nixos/totum-copy.nix`) stay on the host, and are there to t
 `machines/nixos/magnetite/totum-main.nix` is the real one of the same app, whose code is not public: no input brings it, and the release names its build by the SHA-256 of its store path (`pkgs/by-name/chosen-build`).
 What the stage shares with ironstar's stage is in `lib/stages.nix`: confinement, connection rules, the timer that follows the build, the start that tells the collector which build it is, and the virtual host.
 
-## Where order is written
+## Ordering
 
 Most definitions merge without an order that matters; where order matters it is written in one place:
 - `nixos/base.nix`: `flake.lib.nixosBaseParts`, whose order is the import order of the NixOS base parts, so list options merge their parts' definitions in that order.
@@ -144,7 +144,7 @@ Most definitions merge without an order that matters; where order matters it is 
   A name missing from the list, or listed and defined by no file, fails evaluation.
 - `home/development/gh-dash.nix`: `prsOrder`, the order the pull-request bindings render in (`C`, `m`, `M`).
 
-## How a named module reaches a configuration
+## How named modules are imported
 
 The drawing shows the six ways, called routes, by which a named module comes into a configuration.
 

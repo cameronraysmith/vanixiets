@@ -32,7 +32,7 @@ Adding new secrets takes 5-10 minutes once you understand the workflow.
 
 ## Secrets architecture
 
-### Two trees, three keys that read both
+### Secret stores and keys
 
 **Clan vars** holds machine and generated secrets on every host, NixOS and darwin alike: SSH host keys, keys of the private network, service credentials and certificates.
 Clan generates them (`clan vars generate`) and encrypts them to each machine's own age key, its *machine key*.

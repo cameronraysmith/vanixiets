@@ -25,7 +25,12 @@ def main_commit(message):
 
 
 def run_bounded(argv, deadline, grace):
-    """Why argv failed or did not end by the deadline, or None. Its whole
+    """Why argv failed or did not end by the deadline, or None."""
+    return read_bounded(argv, deadline, grace)[0]
+
+
+def read_bounded(argv, deadline, grace, environment=None):
+    """What run_bounded says of argv, and what argv printed. Its whole
     process group is told to stop then, and killed `grace` seconds later:
     switch-to-configuration runs the boot loader's installer as a child, which
     would otherwise go on. Neither it nor its output is waited for once it was
@@ -33,9 +38,9 @@ def run_bounded(argv, deadline, grace):
     hold a lock."""
     with tempfile.TemporaryFile() as output:
         try:
-            child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+            child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True, env=environment)
         except OSError as e:
-            return f"{argv[0]} could not run: {e}"
+            return f"{argv[0]} could not run: {e}", ""
         try:
             status = child.wait(timeout=max(0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
@@ -44,12 +49,12 @@ def run_bounded(argv, deadline, grace):
                 child.wait(timeout=grace)
             except subprocess.TimeoutExpired:
                 os.killpg(child.pid, signal.SIGKILL)
-            return f"`{' '.join(argv)}` did not end in time and was stopped"
-        if status == 0:
-            return None
+            return f"`{' '.join(argv)}` did not end in time and was stopped", ""
         output.seek(0)
-        said = output.read().decode(errors="replace").strip()[-500:]
-        return f"`{' '.join(argv)}` ended with status {status}: {said or 'no output'}"
+        said = output.read().decode(errors="replace")
+        if status == 0:
+            return None, said
+        return f"`{' '.join(argv)}` ended with status {status}: {said.strip()[-500:] or 'no output'}", said
 
 
 def set_start_up(config, closure, darwin=False):

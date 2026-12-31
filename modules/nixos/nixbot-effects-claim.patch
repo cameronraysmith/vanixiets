@@ -1,0 +1,570 @@
+Claim a build's effects when they are recorded, not before.
+
+A succeeded build was marked effects_started before nixbot asked its flake
+for the effects. That evaluation can take a minute. A restart in between,
+of the host or the service, left the mark without any effect: the requeued
+change found the build claimed and only repeated its statuses, so the
+effects of a push to the default branch never ran and nothing said so.
+
+The mark, the effect rows and their queue items are now written in one
+transaction after the discovery. An interrupted discovery leaves none of
+them and is repeated, and a recorded effect still runs only once. A flake
+without effects, and one whose effects do not evaluate, are marked too, so
+that a commit reusing the build does not ask again. A rerun asked for by a
+person still claims first, because its own queue item repeats it.
+
+Before a discovery, the rows that a gated pass left are dropped, and after
+it those of effects that the flake no longer has. Neither looked at the
+mark again. A pass of a second commit with the same tree, overtaken by the
+first one's, could so cancel its running effects and run all of them once
+more. Both now happen in a transaction that holds the build and only while
+no other pass has claimed it.
+
+Two queue items lost the same work and now keep it:
+
+- The rerun that resumes an interrupted build, interrupted again after the
+  build had succeeded, found nothing left to build and ended. It now
+  repeats what follows a build.
+- An interrupted item was given up for any waiting item with its
+  deduplication key, such as the push of a tag on the same commit, or an
+  effect of another build with the same lock. It is now given up only for
+  one with the same payload, as the index on pending items has it.
+
+diff --git a/nixbot/db_gen/work_queue.py b/nixbot/db_gen/work_queue.py
+index 7e9d547..bc06db7 100644
+--- a/nixbot/db_gen/work_queue.py
++++ b/nixbot/db_gen/work_queue.py
+@@ -138,6 +138,7 @@ WITH requeued AS (
+     WHERE w.status = 'running' AND NOT EXISTS (
+         SELECT 1 FROM work_queue p
+         WHERE p.kind = w.kind AND p.dedup_key = w.dedup_key
++          AND p.payload = w.payload
+           AND p.status = 'pending'
+     )
+ )
+@@ -146,6 +147,7 @@ UPDATE work_queue w SET status = 'failed', finished_at = now(),
+ WHERE w.status = 'running' AND EXISTS (
+     SELECT 1 FROM work_queue p
+     WHERE p.kind = w.kind AND p.dedup_key = w.dedup_key
++      AND p.payload = w.payload
+       AND p.status = 'pending'
+ )
+ """
+diff --git a/nixbot/effects_run.py b/nixbot/effects_run.py
+index ae932f2..8de3260 100644
+--- a/nixbot/effects_run.py
++++ b/nixbot/effects_run.py
+@@ -39,6 +39,7 @@ if TYPE_CHECKING:
+     from pathlib import Path
+ 
+     from .db import BuildRecord
++    from .db_gen.builds import ConnectionLike
+     from .events import ChangeEvent, RepoInfo
+     from .gitrepo import FetchCredentials, RepoManager
+     from .orchestrator import Orchestrator
+@@ -57,7 +58,12 @@ async def maybe_run_effects(  # noqa: PLR0913
+     force_run: bool = False,
+ ) -> None:
+     """The only producer of pending build-owned effect rows, each with
+-    its queue item. `only` narrows a rerun to the named effects."""
++    its queue item. `only` narrows a rerun to the named effects.
++
++    A build claims its effects in the transaction that records them, so
++    a crash during discovery leaves both to the requeued item. A rerun
++    (`force_run`) claims first: it may keep rows of finished effects,
++    which another commit's pass over an unclaimed build would run again."""
+     fresh = await builds_q.get_build(o.pool, id_=build.id_)
+     if fresh is None:
+         logger.warning("effects skipped: build vanished", extra={"build_id": build.id_})
+@@ -85,7 +91,7 @@ async def maybe_run_effects(  # noqa: PLR0913
+         allowed=allowed,
+     )
+     before = await builds_q.effects_summary(o.pool, build_id=build.id_)
+-    if allowed and not await _claim_effects(o, build, only):
++    if allowed and not await _begin_effects(o, build, only, claim=force_run):
+         # Deploys are not idempotent, so a claimed build never re-runs.
+         logger.info("effects not run: already claimed for this build", extra=ctx)
+         return
+@@ -99,19 +105,20 @@ async def maybe_run_effects(  # noqa: PLR0913
+         )
+         await effect_checks.enqueue_checks(o, event, build, checks or [])
+     if effects is None:
++        if allowed:
++            # The recorded error is the outcome. Only a restart retries.
++            await builds_q.mark_effects_started(o.pool, id_=build.id_)
+         logger.warning("effects not run: discovery failed", extra=ctx)
+         return
+     logger.info(
+         "effects discovered" if allowed else "effects discovered but gated",
+         extra={**ctx, "effects": sorted(effects)},
+     )
+-    # Also drops rows a rerun selected that the flake no longer has.
+-    await q.drop_removed_effects(o.pool, build_id=build.id_, names=list(effects))
+-    if only is not None:
+-        effects = {n: m for n, m in effects.items() if n in only}
+-    await _record_effects(
+-        o, event, build, effects, allowed=allowed, force_run=force_run
+-    )
++    if not await _record_effects(
++        o, event, build, effects, only, allowed=allowed, force_run=force_run
++    ):
++        logger.info("effects not run: claimed during discovery", extra=ctx)
++        return
+     if (
+         before is not None
+         and before.failed
+@@ -122,17 +129,29 @@ async def maybe_run_effects(  # noqa: PLR0913
+         await o.reporter.effects_finished(event, build, failed=0, succeeded=0)
+ 
+ 
+-async def _claim_effects(
+-    o: Orchestrator, build: BuildRecord, only: list[str] | None
++async def _unclaimed(conn: ConnectionLike, build_id: int) -> bool:
++    """Whether no pass has claimed the build's effects. Holds the row, so
++    none does until the transaction ends."""
++    await builds_q.lock_build_row(conn, id_=build_id)
++    build = await builds_q.get_build(conn, id_=build_id)
++    return build is not None and not build.effects_started
++
++
++async def _begin_effects(
++    o: Orchestrator, build: BuildRecord, only: list[str] | None, *, claim: bool
+ ) -> bool:
+-    """Set the started-flag once per build: deploys are not idempotent,
+-    crash recovery must not re-run them."""
+-    if build.effects_started:
+-        return False
+-    if only is None:
+-        # Rows a gated pass left (skipped effects, its checks) go.
+-        await o.drop_effects(build.id_, None)
+-    return await builds_q.mark_effects_started(o.pool, id_=build.id_) is not None
++    """Clear an unclaimed build for its discovery, and `claim` it for a
++    rerun. False when another pass claimed it: its effects may be
++    running, and dropping them would run them again."""
++    async with o.pool.acquire() as conn, conn.transaction():
++        if not await _unclaimed(conn, build.id_):
++            return False
++        if only is None:
++            # Rows a gated pass left (skipped effects, its checks) go.
++            await o.drop_effects(build.id_, None, conn)
++        if claim:
++            await builds_q.mark_effects_started(conn, id_=build.id_)
++    return True
+ 
+ 
+ async def _record_effects(  # noqa: PLR0913
+@@ -140,35 +159,49 @@ async def _record_effects(  # noqa: PLR0913
+     event: ChangeEvent,
+     build: BuildRecord,
+     effects: dict[str, EffectMeta],
++    only: list[str] | None,
+     *,
+     allowed: bool,
+     force_run: bool = False,
+-) -> None:
++) -> bool:
+     """Pending rows plus queue items, or skipped rows on a gated ref so
+-    the page lists what a merge would run."""
+-    if not effects:
+-        return
+-    names = list(effects)
+-    await builds_q.insert_build_effects(
+-        o.pool,
+-        build_id=build.id_,
+-        kind="push",
+-        status="pending" if allowed else "skipped",
+-        names=names,
+-        deps=[json.dumps(list(effects[n].after)) for n in names],
+-        changed=[_changed_json(effects[n]) for n in names],
+-        force_run=force_run,
+-    )
+-    if not allowed:
+-        return
+-    await o.reporter.effects_started(event, build, len(names))
+-    await wq.enqueue_effect_items(
+-        o.pool,
+-        build_id=build.id_,
+-        kind="push",
+-        names=names,
+-        dedup_keys=[_dedup_key(build, n, effects[n]) for n in names],
+-    )
++    the page lists what a merge would run. Deploys are not idempotent:
++    the started-flag is set once per build and in one transaction with
++    the rows and items, so a crash leaves all of them or none. False
++    when another run claimed the build first."""
++    names = [n for n in effects if only is None or n in only]
++    if allowed and names:
++        # Before the items exist, so that no effect finishes ahead of it.
++        await o.reporter.effects_started(event, build, len(names))
++    async with o.pool.acquire() as conn, conn.transaction():
++        # An allowed rerun holds the claim since before its discovery.
++        if not (allowed and force_run) and not await _unclaimed(conn, build.id_):
++            return False
++        # Also drops rows a rerun selected that the flake no longer has.
++        await q.drop_removed_effects(conn, build_id=build.id_, names=list(effects))
++        if allowed:
++            await builds_q.mark_effects_started(conn, id_=build.id_)
++        if not names:
++            return True
++        await builds_q.insert_build_effects(
++            conn,
++            build_id=build.id_,
++            kind="push",
++            status="pending" if allowed else "skipped",
++            names=names,
++            deps=[json.dumps(list(effects[n].after)) for n in names],
++            changed=[_changed_json(effects[n]) for n in names],
++            force_run=force_run,
++        )
++        if allowed:
++            await wq.enqueue_effect_items(
++                conn,
++                build_id=build.id_,
++                kind="push",
++                names=names,
++                dedup_keys=[_dedup_key(build, n, effects[n]) for n in names],
++            )
++    return True
+ 
+ 
+ def _changed_json(meta: EffectMeta) -> str:
+diff --git a/nixbot/orchestrator.py b/nixbot/orchestrator.py
+index 8f3b3be..4220d38 100644
+--- a/nixbot/orchestrator.py
++++ b/nixbot/orchestrator.py
+@@ -70,6 +70,7 @@ if TYPE_CHECKING:
+     from .build_scheduler import BuildOutcome, FailedBuildCache
+     from .config import BuildStoreConfig, Config
+     from .db import BuildRecord
++    from .db_gen.maintenance import ConnectionLike
+     from .gitrepo import FetchCredentials, RepoManager
+     from .models import NixEvalJobSuccess
+     from .nix_eval import (
+@@ -191,13 +192,21 @@ class Orchestrator:
+     def _log_dir(self, build_id: int) -> Path:
+         return build_log_dir(self.config.state_dir, build_id)
+ 
+-    async def drop_effects(self, build_id: int, names: list[str] | None) -> None:
++    async def drop_effects(
++        self,
++        build_id: int,
++        names: list[str] | None,
++        conn: ConnectionLike | None = None,
++    ) -> None:
+         """Cancel the build's effect tasks, then delete their rows, logs
+         and queued items so rediscovery starts clean. `names` narrows
+-        this to some onPush effects."""
++        this to some onPush effects. `conn` is that of a transaction
++        holding the build's row."""
+         await rerun_exec.cancel_running_effects(self, build_id, names)
+         await self.reset_effect_logs(build_id, names)
+-        await q.drop_effects_for_rerun(self.pool, build_id=build_id, names=names)
++        await q.drop_effects_for_rerun(
++            conn or self.pool, build_id=build_id, names=names
++        )
+ 
+     async def cancel_effects(
+         self, build_id: int, kind: str, names: list[str] | None
+diff --git a/nixbot/queries/work_queue.sql b/nixbot/queries/work_queue.sql
+index 265db3d..044f741 100644
+--- a/nixbot/queries/work_queue.sql
++++ b/nixbot/queries/work_queue.sql
+@@ -120,6 +120,7 @@ WITH requeued AS (
+     WHERE w.status = 'running' AND NOT EXISTS (
+         SELECT 1 FROM work_queue p
+         WHERE p.kind = w.kind AND p.dedup_key = w.dedup_key
++          AND p.payload = w.payload
+           AND p.status = 'pending'
+     )
+ )
+@@ -128,6 +129,7 @@ UPDATE work_queue w SET status = 'failed', finished_at = now(),
+ WHERE w.status = 'running' AND EXISTS (
+     SELECT 1 FROM work_queue p
+     WHERE p.kind = w.kind AND p.dedup_key = w.dedup_key
++      AND p.payload = w.payload
+       AND p.status = 'pending'
+ );
+ 
+diff --git a/nixbot/restart_dispatch.py b/nixbot/restart_dispatch.py
+index eaddda2..8916f6b 100644
+--- a/nixbot/restart_dispatch.py
++++ b/nixbot/restart_dispatch.py
+@@ -11,6 +11,8 @@ import logging
+ from typing import TYPE_CHECKING
+ 
+ from . import db
++from .after_build import after_build
++from .build_reuse import replay_terminal_status
+ from .db import BuildStatus
+ from .db_gen import builds as builds_q
+ from .db_gen import maintenance as q
+@@ -97,6 +99,8 @@ async def rerun(
+     results = await find_unfinished_builds(s.pool, build_id=build_id)
+     resumable = results[0] if results else None
+     if resumable is None:
++        if build.status == BuildStatus.SUCCEEDED:
++            await _finish_interrupted(s, info, build)
+         return
+     jobs = await _resumable_eval_jobs(s, build, resumable)
+     if jobs is not None:
+@@ -119,6 +123,25 @@ async def rerun(
+         await _report_interrupted(s, resumable)
+ 
+ 
++async def _finish_interrupted(s: CIService, info: RepoInfo, build: BuildRecord) -> None:
++    """The run of this item died after the build had succeeded. Repeat
++    what follows a build: effects already claimed do not run again."""
++    o = s.orchestrator
++    async with (
++        s.fetch_credentials(info) as credentials,
++        o.rerun_worktree(info, build, "rerun", credentials) as (event, worktree_path),
++    ):
++        await replay_terminal_status(o, event, build)
++        await after_build(
++            o,
++            event,
++            build,
++            build.status,
++            worktree_path=worktree_path,
++            credentials=credentials,
++        )
++
++
+ async def _resumable_eval_jobs(
+     s: CIService, build: BuildRecord, resumable: ResumableBuild
+ ) -> list[NixEvalJobSuccess] | None:
+diff --git a/nixbot/tests/test_orchestrator.py b/nixbot/tests/test_orchestrator.py
+index a9fea90..86684c4 100644
+--- a/nixbot/tests/test_orchestrator.py
++++ b/nixbot/tests/test_orchestrator.py
+@@ -2642,6 +2642,155 @@ async def test_rerun_single_effect_takes_pending_dependents(
+     }
+ 
+ 
++async def test_effects_outlive_a_crash_during_discovery(
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """The requeued change finds a succeeded build whose effects were
++    never recorded. It runs them, and only once."""
++    fake = patch_effects(monkeypatch)
++    discovering = asyncio.Event()
++
++    async def hang(_ctx: object) -> dict[str, EffectMeta]:
++        discovering.set()
++        await asyncio.Event().wait()
++        return {}
++
++    monkeypatch.setattr(fake, "list_effects", hang)
++    sha = add_commit(upstream, "discovery-crash")
++    orchestrator, _, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), FakeExecutor(), name="discovery-crash"
++    )
++    event = ChangeEvent(repo=project, branch="main", commit_sha=sha)
++    crashed = asyncio.create_task(orchestrator.handle_change_event(event))
++    await wait_started(discovering, crashed)
++    crashed.cancel()
++    with contextlib.suppress(asyncio.CancelledError):
++        await crashed
++
++    monkeypatch.undo()
++    for _ in range(2):
++        await orchestrator.handle_change_event(event)
++        await drain_effect_items(orchestrator, project, pool)
++    assert fake.ran == ["deploy"]
++
++
++@pytest.mark.parametrize("error", [None, EffectError("no such attribute")])
++async def test_a_discovery_without_effects_is_final(
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++    error: Exception | None,
++) -> None:
++    """A build whose flake had no effects, or none that evaluate, is
++    claimed too: a commit reusing it does not discover again."""
++    fake = patch_effects(monkeypatch)
++    fake.push, fake.push_error = {}, error
++    name = "final-none" if error is None else "final-error"
++    sha = add_commit(upstream, name)
++    orchestrator, _, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), FakeExecutor(), name=name
++    )
++    event = ChangeEvent(repo=project, branch="main", commit_sha=sha)
++    await orchestrator.handle_change_event(event)
++    fake.push, fake.push_error = {"deploy": EffectMeta()}, None
++    await orchestrator.handle_change_event(event)
++    await drain_effect_items(orchestrator, project, pool)
++    assert fake.ran == []
++
++
++async def test_a_build_claimed_during_discovery_records_nothing(
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """The claim decides between a run and a rerun started meanwhile."""
++    fake = patch_effects(monkeypatch)
++    sha = add_commit(upstream, "claimed-meanwhile")
++    orchestrator, _, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), FakeExecutor(), name="claimed-meanwhile"
++    )
++
++    async def claimed_meanwhile(_ctx: object) -> dict[str, EffectMeta]:
++        await pool.execute(
++            "UPDATE builds SET effects_started = TRUE WHERE project_id = $1",
++            project.id,
++        )
++        return fake.push
++
++    monkeypatch.setattr(fake, "list_effects", claimed_meanwhile)
++    build = await orchestrator.handle_change_event(
++        ChangeEvent(repo=project, branch="main", commit_sha=sha)
++    )
++    assert build is not None
++    assert await effect_statuses(pool, build.id_) == {}
++    await drain_effect_items(orchestrator, project, pool)
++    assert fake.ran == []
++
++
++@pytest.mark.parametrize("branch", ["main", "gitea-mq/batch/1"])
++@pytest.mark.parametrize("step", ["default_branch_repo_config", "list_effects"])
++async def test_a_pass_overtaken_by_another_leaves_its_effects(  # noqa: PLR0913
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++    step: str,
++    branch: str,
++) -> None:
++    """Two commits share a tree. While the pass of one gates or discovers
++    its effects, the other's records and starts them. The first must not
++    drop them, also when it finds none on its own branch."""
++    fake = patch_effects(monkeypatch)
++    running, release = asyncio.Event(), asyncio.Event()
++
++    async def deploy(_ctx: object, effect: str, _log: object = None) -> bool:
++        fake.ran.append(effect)
++        running.set()
++        await release.wait()
++        return True
++
++    monkeypatch.setattr(fake, "run_effect", deploy)
++    name = f"overtaken-{step}-{branch.replace('/', '-')}"
++    sha = add_commit(upstream, name)
++    orchestrator, _, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), FakeExecutor(), name=name
++    )
++    gated = ChangeEvent(repo=project, branch="gitea-mq/batch/0", commit_sha=sha)
++    build = await orchestrator.handle_change_event(gated)
++    assert build is not None
++    await drain_effect_items(orchestrator, project, pool)
++
++    owner = fake if step == "list_effects" else orchestrator
++    original = getattr(owner, step)
++    effects: list[asyncio.Task[None]] = []
++
++    async def overtaken(*args: object, **kwargs: object) -> object:
++        setattr(owner, step, original)
++        main = ChangeEvent(repo=project, branch="main", commit_sha=sha)
++        await orchestrator.maybe_run_effects(main, build, upstream)
++        effects.append(
++            asyncio.create_task(drain_effect_items(orchestrator, project, pool))
++        )
++        await wait_started(running, effects[0])
++        found = await original(*args, **kwargs)
++        return {} if step == "list_effects" else found
++
++    setattr(owner, step, overtaken)
++    event = ChangeEvent(repo=project, branch=branch, commit_sha=sha)
++    await orchestrator.maybe_run_effects(event, build, upstream)
++    assert await effect_statuses(pool, build.id_) == {"deploy": "running"}
++    release.set()
++    await effects[0]
++    await drain_effect_items(orchestrator, project, pool)
++    assert await effect_statuses(pool, build.id_) == {"deploy": "succeeded"}
++    assert fake.ran == ["deploy"]
++
++
+ async def test_reuse_replays_effect_statuses_to_new_commit(
+     pool: asyncpg.Pool,
+     make_env: EnvFactory,
+diff --git a/nixbot/tests/test_service.py b/nixbot/tests/test_service.py
+index a2073b9..cc5f55a 100644
+--- a/nixbot/tests/test_service.py
++++ b/nixbot/tests/test_service.py
+@@ -25,6 +25,7 @@ from nixbot.config import (
+ )
+ from nixbot.db_gen import approvals as approvals_q
+ from nixbot.db_gen import builds as builds_q
++from nixbot.effects import EffectMeta
+ from nixbot.events import BuildResult, NullStatusReporter
+ from nixbot.forge import DiscoveredRepo
+ from nixbot.schedule_runner import scheduled_worktree_id
+@@ -34,6 +35,7 @@ from nixbot.webhooks import ChangeRequest, CheckRerequested, PrApproved, PrClose
+ from nixbot.work_queue import MAX_WORK_ATTEMPTS
+ 
+ from .support import (
++    FakeEffects,
+     FakeGitlab,
+     git,
+     insert_build,
+@@ -1215,6 +1217,28 @@ async def test_rerun_of_interrupted_eval_reevaluates(
+     assert reevals == [build_id]
+ 
+ 
++async def test_rerun_interrupted_after_the_build_records_its_effects(
++    service: CIService, git_repo: tuple[Path, str]
++) -> None:
++    """A resumed build can be interrupted again once it has succeeded.
++    Its requeued item has nothing to build, but the effects to find."""
++    repo, sha = git_repo
++    pool = service.pool
++    project_id = await seed_project(pool, str(repo))
++    build_id = await insert_build(pool, project_id, commit_sha=sha, status="succeeded")
++    service.orchestrator.effects = FakeEffects(push={"deploy": EffectMeta()})
++    for _ in range(2):
++        await restart_dispatch.rerun(service, build_id)
++    items = await pool.fetchval(
++        "SELECT count(*) FROM work_queue WHERE kind = 'effect' AND payload->>'kind' = 'push'"
++    )
++    runs = await pool.fetch(
++        "SELECT name, status FROM effect_runs WHERE build_id = $1", build_id
++    )
++    assert [tuple(r) for r in runs] == [("deploy", "pending")]
++    assert items == 1
++
++
+ async def test_rerun_resumes_building_rows_and_keeps_finished(
+     service: CIService, git_repo: tuple[Path, str], monkeypatch: pytest.MonkeyPatch
+ ) -> None:
+diff --git a/nixbot/tests/test_work_queue.py b/nixbot/tests/test_work_queue.py
+index ebe3620..bcfb90c 100644
+--- a/nixbot/tests/test_work_queue.py
++++ b/nixbot/tests/test_work_queue.py
+@@ -81,6 +81,21 @@ async def test_settle_interrupted_requeues(pool: asyncpg.Pool) -> None:
+     assert superseded == 1
+ 
+ 
++async def test_settle_interrupted_keeps_another_intent(pool: asyncpg.Pool) -> None:
++    """`git push origin main v1.0` queues two changes under one key. The
++    waiting tag must not replace the interrupted push of the branch."""
++    queue = WorkQueue(pool)
++    await queue.enqueue("change", "sha-1", {"tag": None})
++    assert await queue.claim_next() is not None
++    await queue.enqueue("change", "sha-1", {"tag": "v1.0"})
++    await queue.settle_interrupted()
++    for tag in (None, "v1.0"):
++        item = await queue.claim_next()
++        assert item is not None
++        assert item.payload == {"tag": tag}
++        await queue.finish(item.id)
++
++
+ async def _enqueue_pr(
+     queue: WorkQueue, number: int, base: str, head: str, sha: str
+ ) -> None:

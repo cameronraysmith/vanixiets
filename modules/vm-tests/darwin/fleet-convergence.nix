@@ -227,11 +227,13 @@
         );
       # The settings in which the test is not stibnite: its source and signer,
       # which are in comin's configuration file and so in the identity of
-      # comin's job, its probes and settle, and its own person.
+      # comin's job, its probes and settle, its own person, and the file in
+      # which node_exporter finds why a release waits: no exporter runs here.
       differs = [
         "cominJob.EnvironmentVariables.FLEET_CONVERGE_COMIN_UNIT"
         "cominJob.ProgramArguments"
         "gate.sessionUsers"
+        "gate.waitingMetric"
         "health.probes.cache"
         "health.probes.forge.address"
         "health.settle"

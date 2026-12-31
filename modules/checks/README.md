@@ -14,7 +14,7 @@ The skill `preferences-nix-checks-architecture` has two files that anyone changi
 `references/check-vacuity.md` shows how to tell whether a check can fail at all.
 `references/evaluation-cost.md` says how to measure an evaluation, and how to compare derivation paths before and after; a change to how checks are evaluated must pass that comparison.
 
-## The ladder
+## Choosing the type of check
 
 1. **A fact about one configuration's values** is a module `assertions` entry, or a fleet obligation judged in the existing machine checks.
    The machine checks (`checks/machines.nix`, `nixos-<host>` and `darwin-<host>`) evaluate every NixOS and darwin host anyway, so the fact is judged against real values at almost no extra cost; a host whose registry record sets `machineCheck = "evaluate"` (`lib/hosts.nix`; scheelite) is evaluated without its toplevel being built.
@@ -28,7 +28,7 @@ Pure logic of our own is tested in-process beside the function, as `home/users/l
 
 Before adding a setting and a check for "every host", read the option's default: a setting nixpkgs or nix-darwin already turns on needs neither.
 
-## What every check here carries
+## Conventions
 
 - **A literal attribute name.** Names come from static data (the registry, the inventory's names), never from an evaluated configuration, so listing `checks` evaluates no host; configurations are read only in a check's value.
 - **A size class** in `testSizes.checks`, beside the check's definition; `checks/test-size-classes.nix` fails on a check without one. An unmeasured check is `class = "medium"; measured = false;`.
@@ -42,10 +42,10 @@ The check first scans three planted tokens, one in a plain file and one for each
 
 ## Commands
 
-A command's logic is a package, never a recipe body, as the placement rule for a command in `modules/README.md` ("Where an addition goes") says; `justfile-entry-points.nix` fails on a recipe that holds logic.
+A command's logic is a package, never a recipe body, as the placement rule for a command in `modules/README.md` ("Where to add something new") says; `justfile-entry-points.nix` fails on a recipe that holds logic.
 Where the package can go wrong in argument mapping, parsing, or the path a secret takes, a check here runs it against fixtures or stubs, with a case that must fail.
 
-## Gated checks that need no runtime host
+## Checks run on every pull request
 
 `checks.x86_64-linux.structure-fleet` and `structure-home-configurations` (`checks/structure/flake-shape.nix`) pin the inventory's machines with their classes, and the names of `homeConfigurations`, to literals, because the asserts in `checks/machines.nix` only make the machine sources agree with each other and miss a machine or user dropped from all of them.
 Adding or retiring a machine or user means updating those literals.
@@ -159,9 +159,9 @@ It establishes, each with a mutant that must fail its own case:
 It establishes nothing about a darwin process starting: launchd loading the jobs, and the collector running on macOS and reaching the ingress over the mesh, are observed at stibnite's activation.
 Relations within stibnite are assertions in `darwin/otel-collector-agent.nix`, which stibnite's evaluation and nixbot's `checks.aarch64-darwin` evaluate.
 
-## Fleet obligations in the machine checks
+## Per-host checks (`fleetObligations`)
 
-Every judge a machine check asserts is one `fleetObligations.<key> = { classes; failures; }` entry (`lib/fleet-obligations.nix`, a flake-parts option, not a flake output), registered as "The ladder" above describes.
+Every judge a machine check asserts is one `fleetObligations.<key> = { classes; failures; }` entry (`lib/fleet-obligations.nix`, a flake-parts option, not a flake output), registered as "Choosing the type of check" above describes.
 `checks/machines.nix` folds every entry whose `classes` (default both) contain a configuration's class into that configuration's check.
 It fails with `Fleet obligations unmet on <host>:` and one `<key>: <message>` line per unmet message, then the host's own failing assertions.
 Every machine check asserts that the literal `registeredObligations` list equals the registry's keys.
@@ -228,8 +228,14 @@ The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligation
 - nginx lacks the frame policy;
 - another virtual host that does not refuse strangers proxies to a mesh service's backend.
 
-While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every minute by its server's public IPv4 and IPv6 addresses and by the mesh, and compares its public record with the server's addresses.
-`MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists (`checks.x86_64-linux.web-reach-rules`).
+Each entry's `visit` names a page and a text on it.
+cinnabar's `web-reach-probe` asks for that page every minute as a visitor would: it takes the address from a public resolver, or from a mesh resolver for a `mesh` service, checks the certificate, and expects status 200 and the text.
+`WebSiteUnreachable` posts when that has failed for 5 min, and `WebCertificateEnding` when the certificate has 14 days left or fewer.
+`visit` has no default, so an entry without one fails cinnabar's machine check; together with the obligation above, nginx serves no name with a certificate that nobody watches.
+
+The probe also asks each `mesh` service by its server's public IPv4 and IPv6 addresses, as a stranger, and compares its public record with the server's addresses.
+`MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists.
+`checks.x86_64-linux.web-reach-rules` replays all four.
 
 ### Resolver reload, mesh hosts, network targets, the nixpkgs cache and omnigraph access
 
@@ -339,7 +345,7 @@ A fetch that Nix announces and nixbot does not mark `cached` still counts as a b
 The measurement behind a class goes in the commit message that sets it, not in a comment beside the entry.
 GreptimeDB's `median` over those rows is exact, so a class computed there equals the one from nixbot's database.
 
-### The gate
+### Enforcement in CI
 
 `checks.x86_64-linux.test-size-classes` and `checks.aarch64-darwin.test-size-classes` (`checks/test-size-classes.nix`) fail the gate on a check with no entry, an entry naming no attribute, an enormous check, or a large check with no `reason`.
 A new check is therefore not mergeable until its class is declared.
@@ -391,7 +397,7 @@ On 2026-12-19, over the 10 checks then declared `measured = false`, `ChecksReady
 
 `fleetAlertRules`'s `withdrawn` keeps a rule rendered and tested but out of the evaluator's and promtool's rules; no rule is withdrawn (`checks/fleet-alert.nix`'s `withdrawnClause`).
 
-### The weekly run
+### Weekly test run
 
 An enormous test never gates a pull request.
 The two enormous tests run weekly on Pyrite, and any other run of them is on demand and announced first:

@@ -11,7 +11,8 @@
 #   takes the snapshot zroot/root/omnigraph@restic (destroying one a failed
 #   run left). The job backs up only the snapshot's directory
 #   /var/lib/omnigraph/.zfs/snapshot/restic, a fixed path so restic finds
-#   each run's parent snapshot. Its cleanup step destroys the ZFS snapshot.
+#   each run's parent snapshot. Its cleanup step destroys the ZFS snapshot,
+#   and fails the run when that stays impossible.
 #   A ZFS snapshot is an instant image of the root and its bootstrap markers;
 #   a file-by-file copy of a live root is not a backup (the omnigraph
 #   runbook), so the module refuses any other path.
@@ -86,6 +87,21 @@ let
         metricUnit
         quotaUnit
       ];
+
+      # Reading the snapshot mounts it below .zfs, and ZFS cannot destroy it
+      # while something still uses that mount. That can last for a moment after
+      # restic has ended. The minute lies within systemd's limit on a stopping
+      # unit (TimeoutStopSec, 90 s by default).
+      destroySnapshot = pkgs.writeShellScript "omnigraph-backup-destroy-snapshot" ''
+        end=$((SECONDS + 60))
+        until said=$(${zfs} destroy ${snapshot} 2>&1); do
+          if [[ $said != *"dataset is busy"* ]] || [ "$SECONDS" -ge "$end" ]; then
+            echo "$said" >&2
+            exit 1
+          fi
+          ${pkgs.coreutils}/bin/sleep 2
+        done
+      '';
 
       publish = pkgs.writeShellScript "omnigraph-backup-publish" ''
         set -eu
@@ -162,13 +178,13 @@ let
                 #!${pkgs.runtimeShell}
                 set -eu
                 if ${zfs} list -H -t snapshot ${snapshot} >/dev/null 2>&1; then
-                  ${zfs} destroy ${snapshot}
+                  ${destroySnapshot}
                 fi
                 ${zfs} snapshot ${snapshot}
               '';
               backupCleanupCommand = ''
                 #!${pkgs.runtimeShell}
-                ${zfs} destroy ${snapshot}
+                exec ${destroySnapshot}
               '';
               # The timer of a notified unit names its zone, as
               # ./observability-notify.nix asserts. 03:30 keeps the job apart

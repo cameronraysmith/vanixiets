@@ -109,6 +109,7 @@
               "release-record"
               "restic-backups-omnigraph"
               "restic-backups-postgresql"
+              "restic-backups-service-files"
               "tag-push-probe"
               "totum-main-release"
             ]

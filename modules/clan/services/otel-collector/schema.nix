@@ -68,6 +68,25 @@
       "node_zfs_arc_misses"
       "node_zfs_arc_memory_throttle_count"
       "node_vmstat_oom_kill"
+      # Whether a slow build had to wait, and for what: the time in which some
+      # process waited for the processor, memory or a disk, and in which all did.
+      "node_pressure_cpu_waiting_seconds_total"
+      "node_pressure_io_waiting_seconds_total"
+      "node_pressure_io_stalled_seconds_total"
+      "node_pressure_memory_waiting_seconds_total"
+      "node_pressure_memory_stalled_seconds_total"
+      "node_procs_running"
+      "node_procs_blocked"
+      # What memory in pieces costs: huge pages that were found or not, the
+      # search for them, and pages that came back from disk or swap.
+      "node_vmstat_thp_fault_alloc"
+      "node_vmstat_thp_fault_fallback"
+      "node_vmstat_compact_stall"
+      "node_vmstat_compact_fail"
+      "node_vmstat_compact_success"
+      "node_vmstat_pgmajfault"
+      "node_vmstat_pswpin"
+      "node_vmstat_pswpout"
       # The textfile collector's own series, on hosts with a registered
       # textfile writer (vanixiets.nodeExporter.textfileWriters), which
       # HostProbeStale reads (F76).
@@ -144,6 +163,10 @@
       # RestartChangesSystem reads: written to the textfile collector by
       # flake.modules.nixos.start-up-probe on every NixOS host.
       config.flake.lib.startUpProbe.seriesName
+      # Why a host waits to take a release, and since when: written to the
+      # textfile collector by fleet-converge-gate on every host that takes
+      # releases.
+      config.flake.lib.fleetConvergence.waitingSeries
       # GitHub's last accepted delivery to the merge queue, which
       # MergeQueueDeaf reads: written to the textfile collector by
       # flake.modules.nixos.queue-delivery-probe on magnetite.
@@ -159,9 +182,7 @@
     # alert on that disk reads: written to the textfile collector by
     # flake.modules.nixos.nix-store-relief on magnetite.
     ++ config.flake.lib.nixStoreRelief.seriesNames
-    ++ lib.optionals (
-      config.flake.lib.meshWebServices != { }
-    ) config.flake.lib.webReachProbe.seriesNames;
+    ++ config.flake.lib.webReachProbe.seriesNames;
 
     # The units magnetite's memory budget reports (CAM-111 design D11), as
     # systemctl patterns: those running there on 2026-11-18 that hold memory
@@ -247,6 +268,51 @@
       "smartctl_device_temperature"
     ];
 
+    # What passes of a web app's spans. The apps mean to send no text that a
+    # person wrote (the crate ironstar-telemetry of sciexp/ironstar), and this
+    # holds where an app fails to: any other field, every event and the message
+    # of a status are dropped, since an error's text can repeat what was sent.
+    # An allowed field, or the span's name, that holds such a text still
+    # passes. A statement that fails drops the spans with it.
+    appSpans = {
+      keep = [
+        "aggregate_type"
+        "app.answer.stream"
+        "app.command"
+        "app.command.kind"
+        "app.events.written"
+        "app.outcome"
+        "app.query"
+        "app.refused.by"
+        "app.requests.open"
+        "app.way"
+        "busy_ns"
+        "command_type"
+        "error.type"
+        "event_count"
+        "http.request.method"
+        "http.response.status_code"
+        "http.route"
+        "idle_ns"
+        "request_id"
+        "rows"
+        "succeeded"
+      ];
+      processors = {
+        "filter/app-span-events" = {
+          error_mode = "propagate";
+          traces.spanevent = [ "true" ];
+        };
+        "transform/app-span-fields" = {
+          error_mode = "propagate";
+          trace_statements = [
+            "keep_keys(span.attributes, ${builtins.toJSON config.flake.lib.otelCollectorSchema.appSpans.keep})"
+            "set(span.status.message, \"\")"
+          ];
+        };
+      };
+    };
+
     # Darwin node_exporter series kept besides smartctlKeep, which the
     # probe's textfile writes under the same names (ADR-004:93, :95-96),
     # the probe's memory series, which the darwin memory scraper lacks, and
@@ -263,6 +329,7 @@
       "vanixiets_swap_used_bytes"
       "nix_daemon_busy_worker_age_seconds"
       "vanixiets_activation_timestamp_seconds"
+      config.flake.lib.fleetConvergence.waitingSeries
     ];
 
     # ADR-004:121's launchd allow-list, by label, as glob patterns; each

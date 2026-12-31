@@ -15,6 +15,7 @@ exit 1.
 
 import json
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -24,6 +25,8 @@ import urllib.request
 from start_up import convergence_line, main_commit, report_start_up_failure, set_start_up
 
 DEFAULT_CONFIG = "/etc/fleet-converge/health.json"
+# One file for each user whose manager runs without a login, as logind keeps it.
+LINGER = os.environ.get("FLEET_CONVERGE_LINGER", "/var/lib/systemd/linger")
 
 
 def run(*argv):
@@ -156,55 +159,76 @@ UNITS_LISTED = re.compile(
     r"|the following new units were started): .*"
 )
 SUSPICIOUS = re.compile(r"warning:|.*(?:failed|error)", re.IGNORECASE)
-# What the switch prints of a user whose manager had closed its bus and was
-# ending while /run/user/<uid> still existed: the activation as that user ends
-# at its first step, before it read or changed a unit.
-USER_ENDING = re.compile(
-    r"^reloading user units for (\S+)\.\.\.\n"
-    r"Error: Failed to open dbus connection\n"
-    r"\n?"
-    r"Caused by:\n"
-    r" *Failed to connect to socket /run/user/(\d+)/bus: Connection refused\n"
-    r"warning: user activation for \1 failed$",
-    re.MULTILINE,
+USER_BEGINS = re.compile(r"reloading user units for (\S+)\.\.\.")
+# Of the failures that the activation as a user prints, those that a login or
+# logout explains: the bus or the user's directory is not there, or the manager
+# is ending and refuses the job. Every other one counts.
+LOGIN_EXPLAINS = re.compile(
+    r"Error: Failed to (?:open dbus connection|subscribe to systemd dbus messages"
+    r"|add signal match for systemd removed jobs|list systemd units"
+    r"|process dbus messages(?: while waiting for jobs)?|remove jobs token)"
+    r"|Error: Failed to (?:create|set permissions on|remove) /run/user/\d+/nixos\S*"
+    r"|\s*Failed to connect to socket \S+/bus: .*"
+    r"|\s*Failed to read/write data, disconnected from D-Bus\?"
+    r"|\s*(?:No such file or directory|Permission denied) \(os error \d+\)"
+    r"|Failed to (?:reload|restart|start|stop) (?:user unit )?\S+: "
+    r"(?:Transaction for \S+ is destructive \(.*\)\."
+    r"|Connection is closed"
+    r"|Connection was disconnected before a reply was received"
+    r"|Message recipient disconnected from message bus without replying"
+    r"|Remote peer disconnected"
+    r"|Did not receive a reply\..*"
+    r"|The name org\.freedesktop\.systemd1 was not provided by any \.service files"
+    r"|The name is not activatable"
+    r"|Could not activate remote peer 'org\.freedesktop\.systemd1': .*)"
 )
+# A user manager that was told to end says this, and one that crashes does not.
+MANAGER_EXITS = "Activating special unit Exit the Session..."
+LOGIN_UNIT = re.compile(r"session-[^.]+\.scope|user@(\d+)\.service")
 SUPPRESSED = "a596d6fe7bfa4994828e72309e95d61e"  # journald's message id for a rate limit
 
 
-def switch_output(closure):
-    """The lines the newest switch to `closure` printed, in their order, from
-    the journal of this run of comin, and when that switch started (monotonic,
-    in us); None when the journal does not show its start. A notice that
-    journald left messages of comin out is among them."""
-    argv = ["journalctl", "--quiet", "--reverse", "--output=json", "--output-fields=MESSAGE,MESSAGE_ID",
-            f"_SYSTEMD_INVOCATION_ID={os.environ.get('INVOCATION_ID', '')}", "+", f"MESSAGE_ID={SUPPRESSED}"]
-    lines = []
+def journal(*matches):
+    """The entries of the journal that match, the newest first, up to one that
+    cannot be read."""
+    argv = ["journalctl", "--quiet", "--reverse", "--output=json",
+            "--output-fields=MESSAGE,MESSAGE_ID,UNIT,JOB_TYPE,JOB_RESULT,JOB_ID", *matches]
     try:
-        journal = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
+        shown = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
     except OSError:
-        return None
-    with journal:
+        return
+    with shown:
         try:
-            for text in journal.stdout:
+            for text in shown.stdout:
                 entry = json.loads(text)
-                message = entry.get("MESSAGE") or ""
-                if isinstance(message, list):  # a message with control characters
-                    message = bytes(message).decode(errors="replace")
-                if entry.get("MESSAGE_ID") == SUPPRESSED:
-                    lines.append(message)
-                    continue
-                logged = re.search(r'msg="((?:[^"\\]|\\.)*)"', message)
-                if logged is None:
-                    continue
-                said = re.sub(r"\\(.)", r"\1", logged[1])
-                if said.startswith(f"nix: running '{closure}/bin/switch-to-configuration "):
-                    return lines[::-1], int(entry["__MONOTONIC_TIMESTAMP"])
-                if said.startswith("logs: "):
-                    lines.append(said.removeprefix("logs: "))
+                yield int(entry["__MONOTONIC_TIMESTAMP"]), entry
         except (KeyError, TypeError, ValueError):
             pass
         finally:
-            journal.kill()
+            shown.kill()
+
+
+def switch_output(closure):
+    """The lines the newest switch to `closure` printed, in their order, each
+    with its time (monotonic, in us), and when that switch started. They come
+    from the journal of this run of comin; None when it does not show the start.
+    A notice that journald left messages of comin out is among them."""
+    lines = []
+    for at, entry in journal(f"_SYSTEMD_INVOCATION_ID={os.environ.get('INVOCATION_ID', '')}", "+", f"MESSAGE_ID={SUPPRESSED}"):
+        message = entry.get("MESSAGE") or ""
+        if isinstance(message, list):  # a message with control characters
+            message = bytes(message).decode(errors="replace")
+        if entry.get("MESSAGE_ID") == SUPPRESSED:
+            lines.append((at, message))
+            continue
+        logged = re.search(r'msg="((?:[^"\\]|\\.)*)"', message)
+        if logged is None:
+            continue
+        said = re.sub(r"\\(.)", r"\1", logged[1])
+        if said.startswith(f"nix: running '{closure}/bin/switch-to-configuration "):
+            return lines[::-1], at
+        if said.startswith("logs: "):
+            lines.append((at, said.removeprefix("logs: ")))
     return None
 
 
@@ -226,28 +250,89 @@ def read_switch(lines):
     return stopping, failed, other
 
 
-def without_ended_users(lines, since):
-    """The lines without those of a user whose manager was ending in the
-    switch and has ended, and the names of these users. The manager is looked
-    up here, after the switch: it is gone, or a later login started one, which
-    read the release's units. A user whose manager runs on since before the
-    switch kept the old units, and those lines stay."""
-    ended = []
+def lingers(user):
+    """Whether the user's manager runs without a login, or may do so. The file
+    is logind's own, and the configuration writes it. logind itself is not asked,
+    since it may not answer while a switch restarts it."""
+    try:
+        return user in os.listdir(LINGER)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
 
-    def drop(m):
-        state = unit_state(f"user@{m[2]}.service")
-        gone = state.get("ActiveState") == "inactive"
-        anew = state.get("ActiveState") == "active" and at_us(state, "ActiveEnterTimestampMonotonic") > since
-        if not (gone or anew):
-            return m[0]
-        ended.append(m[1])
-        return f"reloading user units for {m[1]}..."
 
-    return USER_ENDING.sub(drop, "\n".join(lines)).split("\n"), ended
+def came_or_left(user, begun, failed):
+    """Whether a user was logging in or out during the activation as that user,
+    which ran from `begun` to `failed`, so that the user's manager was not up for
+    the whole of it. The newest job on the manager or on the user's directory
+    before the failure tells. Without a login or logout it is the manager's
+    start, done before the activation began. A manager that crashed, or that
+    ended only later, has that job too. A restart is neither a login nor a
+    logout. systemd logs its first half as a stop and its second as a start, and
+    names it only where the first ends, so a stop without an end counts.
+
+    systemd logs no beginning of a stop that meets the manager while it reloads,
+    as the activation makes it do. The manager's own word dates that one, if the
+    next that systemd logs of it is the end of a stop."""
+    try:
+        uid = pwd.getpwnam(user).pw_uid
+    except KeyError:
+        return False
+    if lingers(user):
+        return False
+    manager = f"user@{uid}.service"
+    jobs, exits = [], []
+    for at, entry in journal(
+        "--boot", "_PID=1", f"UNIT={manager}", f"UNIT=user-runtime-dir@{uid}.service",
+        "+", f"_SYSTEMD_UNIT={manager}", "_COMM=systemd", f"MESSAGE={MANAGER_EXITS}",
+    ):
+        if entry.get("MESSAGE") == MANAGER_EXITS:
+            exits.append(at)
+        elif entry.get("JOB_TYPE") in ("start", "stop", "restart"):
+            jobs.append((at, entry["JOB_TYPE"], entry.get("JOB_RESULT"), entry.get("JOB_ID"), entry.get("UNIT")))
+    ended = {(number, job) for _, job, result, number, _ in jobs if result is not None}
+    following = None
+    for at, job, result, number, unit in jobs:
+        if at > failed:
+            if unit == manager:
+                following = job, result
+            continue
+        if job == "restart" or (number, "restart") in ended:
+            return False
+        if job == "stop":
+            return (number, "stop") in ended
+        was_up = unit == manager and result == "done" and at <= begun
+        if was_up:
+            return following == ("stop", "done") and any(at < said <= failed for said in exits)
+        return result in (None, "done")
+    return False
+
+
+def without_absent_users(lines):
+    """The names of the users who were logging in or out while the activation
+    as them failed, after the texts of all other lines. The check does not wait
+    for these users: their manager was ending, or its bus was not yet up. A
+    notice that messages are missing keeps the lines, since a missing one may
+    have named another failure."""
+    kept, absent = [], []
+    user = None
+    for at, line in lines:
+        if m := USER_BEGINS.fullmatch(line):
+            user, begun, first = m[1], at, len(kept)
+        kept.append(line)
+        if user and line == f"warning: user activation for {user} failed":
+            said = [text for text in kept[first + 1:-1] if not UNITS_LISTED.fullmatch(text)]
+            lost = any(BROKEN.fullmatch(text) for text in said)
+            faulty = any(SUSPICIOUS.match(text) and not LOGIN_EXPLAINS.fullmatch(text) for text in said)
+            if not lost and not faulty and came_or_left(user, begun, at):
+                del kept[first:]
+                absent.append(user)
+    return kept, absent
 
 
 def unit_state(unit):
-    shown = run("systemctl", "show", "-p", "LoadState,ActiveState,Result,ActiveEnterTimestampMonotonic,ExecMainStartTimestampMonotonic", "--", unit)
+    shown = run("systemctl", "show", "-p", "LoadState,ActiveState,Result,ActiveEnterTimestampMonotonic,ActiveExitTimestampMonotonic,ExecMainStartTimestampMonotonic", "--", unit)
     return dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
 
 
@@ -284,13 +369,33 @@ def not_stopped(unit, since):
     return state.get("LoadState") == "not-found" or at_us(state, "ActiveEnterTimestampMonotonic") <= since
 
 
+def killed_at_logout(unit):
+    """Whether a failed unit belongs to a login, was up, and was killed since it
+    did not stop in time. That is a session, or the manager of a user who does
+    not linger. No release defines a session, and such a manager starts at the
+    next login."""
+    m = LOGIN_UNIT.fullmatch(unit)
+    if m is None:
+        return False
+    if m[1] is not None:
+        try:
+            if lingers(pwd.getpwuid(int(m[1])).pw_name):
+                return False
+        except KeyError:
+            return False
+    state = unit_state(unit)
+    was_up = at_us(state, "ActiveExitTimestampMonotonic") > at_us(state, "ExecMainStartTimestampMonotonic")
+    return state.get("Result") == "timeout" and was_up
+
+
 def switch_problem(config, error, closure, before):
     """Why a switch that comin records as failed rejects the release, or None.
-    It is None when units alone failed in it and each works now. The ending
-    session of a user is no failure either (without_ended_users). A unit has
-    until `recover` seconds from here when it is still starting, waits for
-    its automatic restart or is not yet up for `steady` seconds. One that had
-    failed when the watcher was armed does not count."""
+    It is None when units alone failed in it and each works now. A login or
+    logout during it is no failure either (without_absent_users,
+    killed_at_logout). A unit has until `recover` seconds from here when it is
+    still starting, waits for its automatic restart or is not yet up for
+    `steady` seconds. One that had failed when the watcher was armed does not
+    count."""
     refused = deployment_problem("failed", error)
     if config["class"] != "nixos" or closure is None or not re.fullmatch(
         re.escape(f"command {closure}/bin/switch-to-configuration ") + r"\S+ fails with exit status 4", error or ""
@@ -300,18 +405,19 @@ def switch_problem(config, error, closure, before):
     if output is None:
         return f"{refused}; the journal does not show what the switch printed"
     lines, since = output
-    lines, ended = without_ended_users(lines, since)
+    lines, absent = without_absent_users(lines)
     stopping, failed, other = read_switch(lines)
     if other:
         return f"{refused}; the switch said: {'; '.join(dict.fromkeys(other))}"
     named = stopping | failed
-    if all(unit.endswith(".target") for unit in named) and (named or not ended):
+    if all(unit.endswith(".target") for unit in named) and (named or not absent):
         return f"{refused}; the switch names no failed unit" + (f" but {', '.join(sorted(named))}" if named else "")
     left = sorted(unit for unit in stopping if not_stopped(unit, since))
     if left:
         return f"{refused}; their stop failed and they still run as before the switch: {', '.join(left)}"
     known = failed & set(before.get("units") or [])
-    judged = waiting = failed - known
+    killed = {unit for unit in failed - known if killed_at_logout(unit)}
+    judged = waiting = failed - known - killed
     deadline = time.monotonic() + config["recover"]
     while waiting := {unit for unit in waiting if not recovered(unit, since, config["steady"])}:
         if time.monotonic() >= deadline:
@@ -322,8 +428,10 @@ def switch_problem(config, error, closure, before):
         said += f"; their stop failed and they stopped or started anew since: {', '.join(sorted(stopping))}"
     if known:
         said += f"; left out, since they had failed before: {', '.join(sorted(known))}"
-    if ended:
-        said += f"; the session of these users was ending in the switch and has ended: {', '.join(ended)}"
+    if killed:
+        said += f"; left out, since they did not stop in time at a logout: {', '.join(sorted(killed))}"
+    if absent:
+        said += f"; not reloaded, since they were logging in or out: {', '.join(absent)}"
     print(f"fleet-converge-health: {config['host']}: {said}")
     return None
 
@@ -377,7 +485,7 @@ def problems(config, closure, silent, before, unanswered=None, done=True):
         failed = run("systemctl", "--failed", "--no-legend", "--plain")
         units = [line.split()[0] for line in failed.stdout.splitlines() if line.strip()]
         failed_before = set(before.get("units") or [])
-        found += [f"failed unit {unit}" for unit in units if unit not in failed_before]
+        found += [f"failed unit {unit}" for unit in units if unit not in failed_before and not killed_at_logout(unit)]
         if run("systemctl", "is-active", "--quiet", config["collector"]).returncode != 0:
             found.append(f"the collector {config['collector']} is not running")
     else:

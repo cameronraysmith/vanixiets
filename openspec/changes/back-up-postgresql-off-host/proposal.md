@@ -52,6 +52,12 @@ Decisions tagged `D<n>` are developed in `design.md`. The operator settled Q50 t
 - Kanidm keeps no list of deleted accounts, so a restore cannot name those it brings back.
 - A container test and the off-host drill restore it.
 
+**The services' files (P8)**
+- A second nightly job uploads what Gitea, Synapse and Omnigent keep in files beside their databases, read from one ZFS snapshot, into a repository of its own in the same bucket (D20).
+- Synapse's signing key and the key that Gitea's database is encrypted with are encrypted for the root and recovery keys alone.
+- A failure there leaves the databases' backup alone, fails its own unit and stops its own part of the staleness series.
+- A VM test loses and restores the files.
+
 **Not now, recorded (P5)**
 - No WAL archiving or PITR (D1): a failing archive fills `pg_wal`.
 - No `clan backups` provider for restic (D14).
@@ -74,7 +80,7 @@ Decisions tagged `D<n>` are developed in `design.md`. The operator settled Q50 t
   Trust boundary: this machine declares the units, job, rule and resources, and judges the evaluated configuration and a restore inside a test container. It does not guarantee that R2 keeps what restic wrote, that the operator keeps the identity that decrypts the vars, that a dump restores into a future PostgreSQL major, that Kanidm writes its backup within half an hour, or that systemd runs the timer on the real host. The staleness alert is the runtime evidence for the last two of these.
 
 ### Modified Capabilities
-- `world-assumptions` (stratum: `world`): A160 to A166 record per-database dump consistency, what a plain-SQL dump carries and how it restores, restic's encryption and password custody, R2 keeping objects until a credential deletes them, the WAL archive failure mode behind Q50, ZFS snapshots sharing the pool's fate, and that the six services' file state lies outside PostgreSQL; A741 and A742 record what Kanidm restores and how it reports it, and that it writes its backup in time. `Grounded vocabulary for behavioral requirements` gains `service data`, `service login`, `database instance`, `parked service`, `backup run`, `off-host copy`, `backup storage`, `recovery point`, `restore`, `local rollback` and `identity data`, each with one sense.
+- `world-assumptions` (stratum: `world`): A160 to A166 record per-database dump consistency, what a plain-SQL dump carries and how it restores, restic's encryption and password custody, R2 keeping objects until a credential deletes them, the WAL archive failure mode behind Q50, ZFS snapshots sharing the pool's fate, and that the six services' file state lies outside PostgreSQL; A741 and A742 record what Kanidm restores and how it reports it, and that it writes its backup in time. `Grounded vocabulary for behavioral requirements` gains `service data`, `service login`, `database instance`, `parked service`, `backup run`, `off-host copy`, `backup storage`, `recovery point`, `restore`, `local rollback`, `identity data`, `service files`, `repository server`, `chat server`, `agent server` and `custodian key`, each with one sense.
 
 ## Impact
 
@@ -87,6 +93,7 @@ Decisions tagged `D<n>` are developed in `design.md`. The operator settled Q50 t
   - `modules/machines/nixos/magnetite/{default,disko}.nix`;
   - `modules/terranix/cloudflare.nix`;
   - new `modules/vm-tests/postgresql-backup-restore.nix`;
+  - new `modules/nixos/service-files-backup.nix`, `modules/checks/service-files-backup-obligations.nix` and `modules/vm-tests/service-files-backup-restore.nix`;
   - a runbook under `packages/docs/src/content/docs/development/operations/`.
 - Depends on chain `zqpxwylx` (F61 collation drift) for `vanixiets.postgresqlCollation.parkedDatabases` and its changes to `rules.nix` and `fleet-alert.nix`.
 - Hosts: magnetite only, which is today the only host running PostgreSQL. The obligation applies to any NixOS host that later enables it.

@@ -314,6 +314,22 @@ in
                     ];
                   }
                 ];
+                # The time in each state, of all processors together: one series
+                # for each processor and state would be some hundred on a server.
+                "metrics_transform/cpu".transforms = [
+                  {
+                    include = "system.cpu.time";
+                    match_type = "strict";
+                    action = "update";
+                    operations = [
+                      {
+                        action = "aggregate_labels";
+                        label_set = [ "state" ];
+                        aggregation_type = "sum";
+                      }
+                    ];
+                  }
+                ];
                 "filter/process-min" = {
                   error_mode = "ignore";
                   metric_conditions = [
@@ -327,6 +343,11 @@ in
                   collection_interval = "60s";
                   scrapers = {
                     memory.metrics."system.linux.memory.available".enabled = true;
+                    cpu = { };
+                    load.metrics = {
+                      "system.cpu.load_average.5m".enabled = false;
+                      "system.cpu.load_average.15m".enabled = false;
+                    };
                     paging.metrics = {
                       "system.paging.usage".enabled = true;
                       "system.paging.operations".enabled = false;
@@ -487,6 +508,7 @@ in
                   processors = [
                     "memory_limiter"
                     "transform/omnigent-alias"
+                    "metrics_transform/cpu"
                     "resource/agent"
                   ];
                   exporters = agentExport.metrics;
@@ -515,7 +537,9 @@ in
               "--collector.disable-defaults"
               "--collector.zfs"
               "--collector.vmstat"
-              "--collector.vmstat.fields=^oom_kill$"
+              "--collector.vmstat.fields=^(oom_kill|thp_fault_(alloc|fallback)|compact_(stall|fail|success)|pgmajfault|pswp(in|out))$"
+              "--collector.pressure"
+              "--collector.stat"
             ];
           };
 

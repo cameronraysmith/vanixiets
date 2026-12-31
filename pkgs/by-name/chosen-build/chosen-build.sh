@@ -65,6 +65,22 @@ found() {
   return 1
 }
 
+# Whether the build $1 can read the database, which nothing has open. It gets a
+# copy in a folder of the database's owner, since it may change what it reads.
+readable() {
+  local path=$1 database=$2 copies=$3 work file status=0
+  [ -n "${CHOSEN_BUILD_READS-}" ] && [ -e "$database" ] || return 0
+  rm -rf -- "$copies".reads-*
+  work=$(mktemp -d -- "$copies.reads-XXXXXX") || return 1
+  for file in "$database" "$database-wal"; do
+    [ ! -e "$file" ] || cp -a -- "$file" "$work/" || status=1
+  done
+  chown --reference="$database" -- "$work" || status=1
+  [ "$status" != 0 ] || "$CHOSEN_BUILD_READS" "$path" "$work" || status=1
+  rm -rf -- "$work"
+  return "$status"
+}
+
 # Copies the database, which nothing has open, beside those of earlier changes.
 set_aside() {
   local database=$1 copies=$2 wanted=$3 copy file old
@@ -102,6 +118,10 @@ change() {
   fi
   if ! accepted "$wanted"; then
     echo "chosen-build: the build $wanted waits until the host starts from its release" >&2
+    return 1
+  fi
+  if ! readable "$path" "$database" "$copies"; then
+    echo "chosen-build: the build $wanted cannot read the data, so the build does not change" >&2
     return 1
   fi
   if ! set_aside "$database" "$copies" "$wanted"; then

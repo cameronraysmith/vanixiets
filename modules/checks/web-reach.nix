@@ -1,6 +1,7 @@
 # The gate checks of web-service reach: the judge of flake.lib.webReach over
-# fixtures, and the two alert rules over the probe's series, rendered with a
-# fixture service because they are absent while no `mesh` service exists.
+# fixtures, and the alert rules over the probe's series, rendered with a
+# fixture service because two of them are absent while no `mesh` service
+# exists.
 { self, lib, ... }:
 {
   perSystem =
@@ -54,17 +55,21 @@
         alert:
         (lib.findFirst (r: r.alert == alert) null (lib.head (builtins.fromJSON rulesYaml).groups).rules)
         .annotations;
+      site = series: ''vanixiets_web_${series}{host_name="cinnabar",site="app.test"}'';
+      visit = site "visit_success";
+      expiry = site "certificate_expiry_timestamp_seconds";
+      days = n: "${toString (n * 86400)}x30";
       reach =
         way: answer:
         ''vanixiets_web_reach{host_name="cinnabar",site="app.test",way="${way}",answer="${answer}"}'';
       record =
         value: ''vanixiets_web_reach_record{host_name="cinnabar",site="app.test",record="${value}"}'';
       healthy = {
+        ${visit} = "1x30";
+        ${expiry} = days 30;
         ${reach "ipv4" "refused"} = "1x30";
         ${reach "ipv4" "served"} = "0x30";
         ${reach "ipv4" "none"} = "0x30";
-        ${reach "mesh" "served"} = "1x30";
-        ${reach "mesh" "refused"} = "0x30";
         ${record "own"} = "1x30";
         ${record "other"} = "0x30";
       };
@@ -89,6 +94,8 @@
             {
               MeshServiceOpen = "critical";
               MeshServiceUnproven = "warning";
+              WebCertificateEnding = "warning";
+              WebSiteUnreachable = "critical";
             };
       };
       testOf =
@@ -98,11 +105,19 @@
             rule_files = [ "${pkgs.writeText "web-reach-${name}-rules.yaml" yaml}" ];
             evaluation_interval = "1m";
             tests = [
-              (case "a refused stranger and a served member" { } null)
+              (case "a site its visitors get and a refused stranger" { } null)
               (case "a served stranger" { ${reach "ipv4" "served"} = "1x30"; } "MeshServiceOpen")
               (case "a record naming another address" { ${record "other"} = "1x30"; } "MeshServiceOpen")
               (case "no answer" { ${reach "ipv4" "none"} = "1x30"; } "MeshServiceUnproven")
-              (case "a refused member" { ${reach "mesh" "refused"} = "1x30"; } "MeshServiceUnproven")
+              (case "a site its visitors do not get" { ${visit} = "0x30"; } "WebSiteUnreachable")
+              (case "a site away for the four minutes of a restart" { ${visit} = "1x16 0x13"; } null)
+              (case "a site away for six minutes" { ${visit} = "1x13 0x16"; } "WebSiteUnreachable")
+              (case "a site that answers nobody" {
+                ${visit} = "0x30";
+                ${reach "ipv4" "none"} = "1x30";
+              } "WebSiteUnreachable")
+              (case "a certificate with two weeks left" { ${expiry} = days 14; } "WebCertificateEnding")
+              (case "a certificate with fifteen days left" { ${expiry} = days 15; } null)
             ];
           }
         );
@@ -191,15 +206,17 @@
           pkgs.runCommand "web-reach-rules" { nativeBuildInputs = [ pkgs.prometheus.cli ]; }
             ''
               promtool test rules ${testOf "deployed" rulesYaml}
-              for mutant in \
-                ${testOf "served-ignored" (without ''answer=\"served\"'' ''answer=\"absent\"'')} \
-                ${testOf "record-ignored" (without ''record=\"other\"'' ''record=\"absent\"'')}; do
-                if promtool test rules "$mutant" > mutant.log 2>&1; then
-                  echo "web-reach-rules: promtool accepted the mutant $mutant" >&2
+              refuse() { # <mutant's test file> <the alert it loses>
+                if promtool test rules "$1" > mutant.log 2>&1; then
+                  echo "web-reach-rules: promtool accepted the mutant $1" >&2
                   exit 1
                 fi
-                grep -q 'alertname: MeshServiceOpen' mutant.log || { cat mutant.log; exit 1; }
-              done
+                grep -q "alertname: $2" mutant.log || { cat mutant.log; exit 1; }
+              }
+              refuse ${testOf "served-ignored" (without ''answer=\"served\"'' ''answer=\"absent\"'')} MeshServiceOpen
+              refuse ${testOf "record-ignored" (without ''record=\"other\"'' ''record=\"absent\"'')} MeshServiceOpen
+              refuse ${testOf "visit-ignored" (without "(vanixiets_web_visit_success) == 0" "(vanixiets_web_visit_success) == 2")} WebSiteUnreachable
+              refuse ${testOf "certificate-ignored" (without "/ 86400) <= 14\",\"for\":\"10m\"" "/ 86400) <= 0\",\"for\":\"10m\"")} WebCertificateEnding
               touch $out
             '';
       };

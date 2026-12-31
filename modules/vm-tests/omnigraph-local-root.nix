@@ -45,7 +45,8 @@
 #      restored tree back to omnigraph. A `restic prune` killed with SIGKILL
 #      while it holds its exclusive lock leaves that lock in the repository,
 #      as a reset during the job's prune or check does, and the job's next
-#      run still backs up and leaves no lock;
+#      run still backs up and leaves no lock. A snapshot still in use when
+#      the job destroys it is waited for, and one that stays in use fails it;
 #   5. after a reboot the dataset is mounted before the units, which start
 #      and serve the same answers, and the server, bootstrap, apply and seed
 #      units each require the mounts of /var/lib/omnigraph/clusters
@@ -476,6 +477,23 @@
                   after_snapshots = json.loads(machine.succeed("restic-omnigraph snapshots --json"))
                   assert len(after_snapshots) == before_snapshots + 1, after_snapshots
                   machine.succeed(f"[ -z \"$(ls -A {locks})\" ]")
+
+              with subtest("a snapshot in use for a moment does not fail the backup, and one that stays in use does"):
+                  def hold_snapshot(seconds: str) -> None:
+                      """A snapshot that a run left, in use for this long."""
+                      machine.succeed("zfs snapshot ${backup.snapshot}")
+                      machine.succeed(f"systemd-run --unit hold-snapshot --service-type=exec --collect -p WorkingDirectory=${backup.snapshotPath} $(type -P sleep) {seconds}")
+                      print(machine.fail("zfs destroy ${backup.snapshot} 2>&1"))
+
+                  hold_snapshot("10")
+                  machine.succeed("systemctl start restic-backups-omnigraph.service")
+                  machine.fail("zfs list -H -t snapshot ${backup.snapshot}")
+                  hold_snapshot("infinity")
+                  machine.fail("systemctl start restic-backups-omnigraph.service")
+                  machine.succeed("journalctl -u restic-backups-omnigraph.service | grep 'dataset is busy'")
+                  machine.succeed("systemctl stop hold-snapshot.service")
+                  machine.succeed("systemctl start restic-backups-omnigraph.service")
+                  machine.fail("zfs list -H -t snapshot ${backup.snapshot}")
 
               with subtest("after a reboot the dataset is mounted before the units, which serve"):
                   machine.shutdown()

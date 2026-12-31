@@ -193,8 +193,8 @@ in
       # The repositories the merge queue serves. A parameter so alert-rule-sql
       # can judge two.
       queueRepositories ? config.flake.lib.queueDeliveryProbe.repositories,
-      # The mesh-only web services; with none there is no probe, and so no
-      # rule about one. A parameter so checks.x86_64-linux.web-reach-rules
+      # The mesh-only web services; with none there is no rule about
+      # strangers. A parameter so checks.x86_64-linux.web-reach-rules
       # can render the rules with a fixture service.
       meshWebServices ? config.flake.lib.meshWebServices,
     }:
@@ -1065,7 +1065,8 @@ in
         # for each service that writes its own copy, the time of the last run
         # that uploaded a complete copy of it and whose prune and check
         # succeeded, under the label `part`, and postgresql-backup-metric
-        # publishes the times to the textfile collector every minute, seeding
+        # publishes the times, with that of restic-backups-service-files under
+        # `service-files`, to the textfile collector every minute, seeding
         # each with its first run's time, so a part that is never copied ages
         # too. So the alert names the part, and the others are current. 36 h is
         # one missed night plus margin for the 15 min randomized delay and a
@@ -1081,7 +1082,7 @@ in
           expr = "time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600";
           for = "10m";
           severity = "warning";
-          annotations.summary = "The last complete off-host copy of the part named below is over 36 h old; a part of this host without this alert has a newer one. For part postgresql check restic-backups-postgresql's journal and timer, for any other part <part>-backup-check's journal first (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
+          annotations.summary = "The last complete off-host copy of the part named below is over 36 h old; a part of this host without this alert has a newer one. For part postgresql check restic-backups-postgresql's journal and timer, for part service-files restic-backups-service-files', for any other part <part>-backup-check's journal first (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
         }
         # omnigraph-probe (flake.modules.nixos.omnigraph-probe) writes
         # omnigraph-server's readiness every minute: 0 while /readyz answers
@@ -2197,11 +2198,44 @@ in
         ]
       );
 
-      # What web-reach-probe on cinnabar gets from each mesh-only web service
-      # (flake.modules.nixos.web-reach-probe). A way that got no answer is
-      # MeshServiceUnproven's, never a refusal.
+      # What web-reach-probe on cinnabar gets from each web service as a
+      # visitor, and as a stranger from each mesh-only one
+      # (flake.modules.nixos.web-reach-probe). A stranger's way that got no
+      # answer is MeshServiceUnproven's, never a refusal.
       webReachRules = map rule (
-        lib.optionals (meshWebServices != { }) [
+        [
+          # A release keeps a site away for less than two minutes and nginx for
+          # less than four.
+          {
+            alert = "WebSiteUnreachable";
+            subjectPrivate = false;
+            endsByClock = null;
+            expr = "max by (host_name, site) (vanixiets_web_visit_success) == 0";
+            for = "5m";
+            severity = "critical";
+            annotations = {
+              summary = "For 5 min visitors have not got the site below; if it begins with auth or accounts, people cannot sign in to the apps either. cinnabar asks for one of its pages every minute as a visitor would and got no answer, a certificate that does not hold, another status than 200 or another page. On cinnabar, sudo journalctl -u web-reach-probe -n 30 --no-pager says which. With several sites named, look at nginx on magnetite first: systemctl status nginx. With one, look at the service behind it";
+              resolved = "Visitors get the site below again";
+            };
+            presence = [ (presence [ "cinnabar" ] "vanixiets_web_visit_success") ];
+          }
+          # A certificate is renewed when a third of its time is left, 30 days
+          # of 90, so one with 14 days left has missed its renewal.
+          {
+            alert = "WebCertificateEnding";
+            subjectPrivate = false;
+            endsByClock = null;
+            expr = "ceil((max by (host_name, site) (vanixiets_web_certificate_expiry_timestamp_seconds) - time()) / 86400) <= 14";
+            for = "10m";
+            severity = "warning";
+            annotations = {
+              summary = "The certificate of the site below ends within 14 days and has not been renewed; the value is the days left. After that, browsers refuse the site. On magnetite, sudo journalctl -u acme-order-renew-<site> -n 50 --no-pager says why; often the site's public DNS record or port 80 is at fault. sudo systemctl start acme-order-renew-<site> tries again";
+              resolved = "The site below has a new certificate";
+            };
+            presence = [ (presence [ "cinnabar" ] "vanixiets_web_certificate_expiry_timestamp_seconds") ];
+          }
+        ]
+        ++ lib.optionals (meshWebServices != { }) [
           {
             alert = "MeshServiceOpen";
             subjectPrivate = false;
@@ -2219,11 +2253,17 @@ in
             alert = "MeshServiceUnproven";
             subjectPrivate = false;
             endsByClock = null;
-            expr = ''max by (host_name, site) (vanixiets_web_reach{answer="none"}) == 1 or max by (host_name, site) (vanixiets_web_reach{way="mesh",answer="refused"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="none"}) == 1'';
+            # A site that visitors do not get is WebSiteUnreachable's.
+            expr =
+              let
+                visited = "unless on (host_name, site) vanixiets_web_visit_success == 0";
+              in
+              ''max by (host_name, site) (vanixiets_web_reach{answer="none"}) == 1 ${visited} or max by (host_name, site) (vanixiets_web_reach_record{record="none"}) == 1 ${visited}'';
             for = "15m";
             severity = "warning";
-            annotations.summary = "For 15 min nothing shows whom a mesh-only web service answers, or it refuses mesh members: a public or mesh address gave no HTTP answer, the mesh address gave the refusal, or the public record could not be read; an outage of the public resolver the probe asks looks the same; read web-reach.prom and web-reach-probe's journal on the host";
+            annotations.summary = "For 15 min nothing shows whom a mesh-only web service answers: a public address gave no HTTP answer, or the public record could not be read; an outage of the public resolvers the probe asks looks the same; read web-reach.prom and web-reach-probe's journal on the host";
             presence = map (presence [ "cinnabar" ]) [
+              "vanixiets_web_visit_success"
               "vanixiets_web_reach"
               "vanixiets_web_reach_record"
             ];

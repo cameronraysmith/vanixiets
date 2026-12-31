@@ -4,7 +4,7 @@ sidebar:
   order: 9
 ---
 
-## Philosophy
+## Choosing servers
 
 MCP servers are manually selected per Claude session to optimize context window usage.
 Each server's tool metadata consumes context space, so load only what you need.

@@ -100,6 +100,14 @@ in
   # patch fetches the head's files, and posts main's own later answer when that
   # is "no effects".
   #
+  # nixbot marks a build's effects as started, then asks the flake for them,
+  # and only then writes them down. A restart of the host in between would lose
+  # the effects of a merge without a word. The effects-claim patch writes the
+  # mark and the effects in one transaction, so that the build taken up again
+  # asks once more. It applies after the failed-discovery patch, whose lines it
+  # builds on. vmTests.x86_64-linux.nixbot-restart restarts nixbot at that
+  # moment.
+  #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -119,6 +127,7 @@ in
     ./nixbot-secret-conditions.patch
     ./nixbot-effects-need-secrets.patch
     ./nixbot-failed-discovery.patch
+    ./nixbot-effects-claim.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
@@ -467,6 +476,12 @@ in
       # same victim risk applies and was not measured away.
       systemd.services.nixbot.serviceConfig.MemoryHigh = "20G";
 
+      # The evaluator runs in this unit and the builds in nix-daemon.service
+      # beside it, both under system.slice with the default weight of 100.
+      # Few evaluator processes stand against many build threads, and every
+      # build of a round waits for the evaluation, so it goes first.
+      systemd.services.nixbot.serviceConfig.CPUWeight = 400;
+
       # nixbot forwards NIX_* into its evaluator sandbox and has no option for
       # extra evaluation arguments, so the setting is scoped to its unit.
       systemd.services.nixbot.environment.NIX_CONFIG = "allow-import-from-derivation = false";
@@ -492,9 +507,12 @@ in
       # so the patched nix CLI on the service PATH and the nixbot package
       # itself are unchanged. nixbot runs the bare name from the service PATH
       # inside its bwrap sandbox, which is why the lock lives under /etc/nix.
-      # Reverting to the stock evaluator, the safety valve of CAM-111 design
-      # D9, replaces config.vanixiets.nixbot.ietsEvaluator on the one line
-      # below with options.services.nixbot.packages.nix-eval-jobs.default.
+      # Going back to the stock evaluator replaces
+      # config.vanixiets.nixbot.ietsEvaluator on the one line below with
+      # pkgs.nix-eval-jobs, the build that is nix-eval-jobs-stock on this host.
+      # The nixbot module's own default is linked against an older Nix, for
+      # which nix-eval-jobs does not compile. The stock build brings its own
+      # Nix, unpatched, to the service PATH.
       services.nixbot.packages.nix-eval-jobs = lib.mkIf config.services.nixEvalLock.enable (
         config.services.nixEvalLock.wrap config.vanixiets.nixbot.ietsEvaluator
       );

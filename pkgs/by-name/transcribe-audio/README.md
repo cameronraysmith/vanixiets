@@ -66,7 +66,7 @@ The models run one after the other, and one run at a time per user.
 Before loading a model the program waits for 8 GiB of available memory; on a host with no more than that in total it exits at once.
 It is for workstations, not for the fleet's servers, whose free memory is the build service's headroom.
 
-## Limits
+## Limitations
 
 Transcription has been tried only in English and only on Apple silicon.
 Qwen gets pieces of up to 2 minutes, because on longer ones it began to ignore the word list or stopped punctuating; Cohere gets up to 35 seconds, the most llama-server accepts for it.

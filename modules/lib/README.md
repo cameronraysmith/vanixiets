@@ -109,7 +109,7 @@ Never stop a process by name or pattern; end only one that you started yourself,
 A written repair step that stops by name, as in the page on [fleet observability](../../packages/docs/src/content/docs/development/operations/fleet-observability.md), is a person's to run.
 The pattern is anchored to the program name because `pgrep -f` matches a regular expression against whole command lines, and a bare `iets` matches `vanixiets` in the command line of every agent session started in this repository.
 
-### Measurements behind the bounds
+### Time and memory measurements
 
 Measured on 2026-11-23 at trunk `b9889f23` with nixbot's arguments, through each host's lock, as cgroup `memory.peak`:
 
@@ -146,7 +146,7 @@ Numbers from different evaluators are not comparable: the worker sizing table in
 Evaluation-cost measurements are not made on magnetite, which runs CI, the binary cache, telemetry and OmniGraph, but on a host whose bound leaves headroom for them, inside a memory-limited scope.
 `preferences-nix-checks-architecture` `references/evaluation-cost.md` holds the protocol.
 
-### What iets refuses, and where it differs from stock
+### How iets differs from stock Nix
 
 `nix-eval-jobs-stock` is the escape hatch for these, and for nothing else, each refused with exit 1:
 - `--help` ("error: unknown flag '--help'");
@@ -202,7 +202,7 @@ The evaluation with the before commit's table, 13 to 15 s for magnetite on stibn
 
 A lock bump, of `iets`, `nixpkgs` or any other flake input, is validated in proportion to what it changes, so its source diff is read before anyone chooses validation beyond nixbot's checks for it, and before any expensive run.
 A bump that nixbot built green needs no reading before it merges, and the updaters switch auto-merge on for theirs.
-The exceptions, which `gh-queue-open-prs` must not be used to enqueue in bulk, are in `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md` §Which updates merge by themselves.
+The exceptions, which `gh-queue-open-prs` must not be used to enqueue in bulk, are in `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md` §Which updates merge automatically.
 For `iets`, the reading required below before the first deploy or home activation that carries the new iets still applies.
 
 The source diff runs between the old and the new revision `flake.lock` locks for the input, read in the input's copy under `$(ghq root)`: `ghq-sync <url>` acquires a missing copy and `ghq-sync --hydrate <rev>` fetches each revision's contents (the `dependency-source-acquisition` skill).
@@ -250,7 +250,7 @@ Every nixpkgs update looks at all of them again, found with `git grep -nI 'Held 
 A hold whose question is answered goes, and one that stays gets its reason checked against the new version.
 Renovate's holds are not under that search: they stand in `.github/renovate.json`, as `allowedVersions` and `dependencyDashboardApproval`.
 
-### What the checks judge
+### Checks
 
 Every machine check (`checks.<system>.nixos-<host>`, `darwin-<host>`) judges its host's evaluators with `flake.lib.nixEvalJobsObligations`:
 - its bound is the table's;
@@ -270,7 +270,7 @@ The lock module's own assertion rejects any unwrapped evaluator on a profile or 
 
 For the primary user of a host with `flake.lib.hosts.<name>.nixClassic` (`lib/hosts.nix`; stibnite only, as a trial), `home/development/nix-classic.nix` makes `nix` iets' classic mode on the user PATH and in this repository's default dev shell.
 
-#### Detecting it
+#### Checking whether iets is active
 
 `nix-stock` beside it is always the real Nix, and only the `nix` name changes: `nix-build`, `nix-instantiate`, `nix-shell` and the rest stay the real Nix's own.
 It is in effect when `command -v nix-stock` succeeds and `~/.config/nix-classic/enabled` exists; the dev shell carries the wrapper on every host but evaluates with Nix unless that marker exists and the caller is not root.
@@ -306,7 +306,7 @@ That oracle is part of the run §Validating a lock bump requires before a host i
 A difference the oracle finds is a finding to report, as for the `nix-eval-jobs` oracle.
 That evaluation of every host system took about 13 minutes on stibnite on 2026-11-23.
 
-#### The traps
+#### Common pitfalls
 
 `nix eval` and `nix derivation show` in iets compute a derivation's path without writing its `.drv` file to the store, whereas stock Nix writes it unless given `--read-only`.
 So the path `nix eval --raw <attr>.drvPath` prints is not valid for a later store operation such as `nix build '<drv>^*'` (with or without `--eval-store auto --store ssh-ng://…`), `nix-store --realise` or `nix copy --derivation`, all of which fail with `path '<drv>' is not valid` or `failed to obtain derivation`.
@@ -321,7 +321,7 @@ Use `nix-stock` yourself in three cases:
 - When a result disagrees with CI or a path CI built is unexpectedly missing from the binary cache. A different drvPath misses the cache, so an unexpected local rebuild of something CI already built is a possible evaluator divergence: compare `nix eval --raw <attr>.drvPath` with `nix-stock eval --raw <attr>.drvPath` and report both paths rather than working around the rebuild.
 - When you measure evaluation cost for comparison with earlier numbers, all of which were measured with stock Nix.
 
-#### The switches
+#### Configuration
 
 `rm ~/.config/nix-classic/enabled` turns classic off at once for every shell and agent of that user until the next home activation, and `IETS_NIX_FALLBACK=always` turns it off for one environment; removing the host from `nixClassic` turns it off permanently.
 Flipping either switch changes what every other agent on the host runs, so never do it silently: say in your report that you did it and why.

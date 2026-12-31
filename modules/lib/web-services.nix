@@ -40,6 +40,28 @@ in
               rate limits and backup first.
             '';
           };
+          visit = lib.mkOption {
+            type = types.submodule {
+              options = {
+                path = lib.mkOption {
+                  type = types.strMatching "/.*";
+                  description = "The page to ask for, which must answer 200 without a sign-in and change nothing.";
+                };
+                text = lib.mkOption {
+                  type = types.nonEmptyStr;
+                  description = "What the page holds as long as the service works. Take markup or a field of an answer, not words for a person, because rewording them would raise the alert.";
+                };
+              };
+            };
+            description = ''
+              The page a probe asks for every minute, as a visitor would
+              (flake.modules.nixos.web-reach-probe). It has no default, so
+              that no service goes unwatched. WebSiteUnreachable fires when
+              the page stays away, so change `text` in the release that
+              changes the page. Take a page that needs the service's
+              database, where there is one.
+            '';
+          };
           publicRequests = lib.mkOption {
             type = types.listOf (types.strMatching "[A-Z]+ (/[A-Za-z0-9_-]+)+");
             default = [ ];
@@ -60,41 +82,93 @@ in
 
   # A `mesh` entry reaches every member: the hosts files, the Macs' cloaking
   # rule and the resolvers' `local` line name it, and a NixOS host or Mac that
-  # has not been activated since meets the refusal. The web-reach probe and its
-  # two alert rules exist only while there is one.
+  # has not been activated since meets the refusal. The two alert rules about
+  # strangers exist only while there is one.
   config.flake.fleet.webServices =
-    lib.genAttrs
-      [
-        "accounts.scientistexperience.net"
-        "git.scientistexperience.net"
-        "matrix.scientistexperience.net"
-        "niks3.scientistexperience.net"
-        "nixbot.scientistexperience.net"
-        "obs.scientistexperience.net"
-        "omni.scientistexperience.net"
-      ]
-      (_: {
+    lib.mapAttrs
+      (_: visit: {
         host = "magnetite";
         reach = "everyone";
+        inherit visit;
       })
+      {
+        # What Gitea reads before it sends somebody to sign in.
+        "accounts.scientistexperience.net" = {
+          path = "/oauth2/openid/gitea/.well-known/openid-configuration";
+          text = ''"issuer":"https://accounts.scientistexperience.net/oauth2/openid/gitea"'';
+        };
+        "git.scientistexperience.net" = {
+          path = "/api/healthz";
+          text = "Gitea Service";
+        };
+        "matrix.scientistexperience.net" = {
+          path = "/_matrix/client/versions";
+          text = ''"versions":['';
+        };
+        "niks3.scientistexperience.net" = {
+          path = "/health";
+          text = "OK";
+        };
+        "nixbot.scientistexperience.net" = {
+          path = "/";
+          text = "nixbot: continuous integration for Nix projects";
+        };
+        "obs.scientistexperience.net" = {
+          path = "/api/v1/health";
+          text = ''"database":true'';
+        };
+        "omni.scientistexperience.net" = {
+          path = "/health";
+          text = ''"status":"ok"'';
+        };
+      }
     // {
+      # Rauthy answers the discovery document from its cache, but this page
+      # only after asking its database.
       "auth.scientistexperience.net" = {
         host = "magnetite";
         reach = "mesh";
+        visit = {
+          path = "/auth/v1/health";
+          text = ''"db_healthy":true,"cache_healthy":true'';
+        };
       };
+      # The form of the sign-in page of both apps. It shows that the program
+      # answers, not which of the two, nor that its database does.
       "ironstar.scientistexperience.net" = {
         host = "magnetite";
         reach = "mesh";
+        visit = {
+          path = "/sign-in";
+          text = ''action="/sign-in"'';
+        };
+      };
+      # The files beside totum's questions, with a page of nginx's own.
+      "files.totum.scientistexperience.net" = {
+        host = "magnetite";
+        reach = "mesh";
+        visit = {
+          path = "/";
+          text = "totum-files:";
+        };
       };
       "totum.scientistexperience.net" = {
         host = "magnetite";
         reach = "mesh";
+        visit = {
+          path = "/sign-in";
+          text = ''action="/sign-in"'';
+        };
       };
       # GitHub delivers its events here from changing public addresses;
       # gitea-mq checks each one's signature.
       "mq.scientistexperience.net" = {
         host = "magnetite";
         reach = "mesh";
+        visit = {
+          path = "/";
+          text = "<title>gitea-mq";
+        };
         publicRequests = [ "POST /webhook/github" ];
       };
     };

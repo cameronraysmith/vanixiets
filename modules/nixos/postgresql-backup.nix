@@ -24,7 +24,8 @@
 #   wanting by <service>-backup-check fails the run after everything else is
 #   uploaded, pruned and checked. A restore selects its snapshot by the
 #   version file's path, so that path stays fixed.
-# - Each part, `postgresql` and every such service, has the time of its last
+# - Each part, `postgresql`, every such service and the files that
+#   ./service-files-backup.nix uploads, has the time of its last
 #   complete copy in metricsDirectory. The job and, every minute,
 #   postgresql-backup-metric publish them all to the textfile directory; a
 #   part without a time gets the present one, so one never copied ages too.
@@ -164,7 +165,8 @@ let
       title = unit;
       inherit (totum) directory;
       file = "totum_[0-9]+[.]db";
-      also = [ ];
+      # The files beside questions, whose names are in the database.
+      also = [ "scores" ];
       after = "${unit}-copy.service";
       tools = pkgs: [
         pkgs.chosen-build
@@ -285,13 +287,13 @@ let
         ) ownCopies
       )
       ++
-        lib.optional (ownCopies != [ ] && lib.subtractLists recipients custodianKeys != [ ])
+        lib.optional (lib.subtractLists recipients custodianKeys != [ ])
           "/etc/${recipientsFile} lacks a root key or the recovery key, so its holder could not restore a copy"
       ++ lib.optional (
-        ownCopies != [ ] && lib.subtractLists custodianKeys recipients != [ ]
+        lib.subtractLists custodianKeys recipients != [ ]
       ) "/etc/${recipientsFile} names a key that is neither a root key nor the recovery key"
       ++
-        lib.optional (ownCopies != [ ] && lib.intersectLists machineKeys recipients != [ ])
+        lib.optional (lib.intersectLists machineKeys recipients != [ ])
           "/etc/${recipientsFile} names a machine's key, so whoever is root there could open every copy in the bucket"
       ++ map (unit: "${unit}.service is not started by the backup job's backupPrepareCommand") (
         lib.filter (unit: !lib.hasInfix "${unit}.service" prepare) units
@@ -349,7 +351,7 @@ let
       units = map (db: "${dumpUnit db}.service") backupSet ++ [ "${globalsUnit}.service" ];
       gens = config.vanixiets.secrets;
       ownCopies = lib.filter (copy: !(copy ? disabled)) (ownCopiesOf config);
-      parts = [ "postgresql" ] ++ map (copy: copy.name) ownCopies;
+      parts = [ "postgresql" ] ++ map (copy: copy.name) ownCopies ++ cfg.otherParts;
 
       # Writes the times of the given parts, then publishes all parts', each
       # by write-then-rename, so node_exporter never reads a partial file.
@@ -403,10 +405,24 @@ let
       # without the NixOS base too.
       imports = [ modules.nixos.secrets ];
 
-      options.vanixiets.postgresqlBackup.enable = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Back up this host's PostgreSQL databases to R2 nightly. Set it in the commit that adds the host's generated postgresql-backup-r2 and postgresql-backup-restic vars.";
+      options.vanixiets.postgresqlBackup = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Back up this host's PostgreSQL databases to R2 nightly. Set it in the commit that adds the host's generated postgresql-backup-r2 and postgresql-backup-restic vars.";
+        };
+        otherParts = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          internal = true;
+          description = "Parts that a job of their own uploads. Their success times are published with this job's, and that job records them with `stamp`.";
+        };
+        stamp = lib.mkOption {
+          type = lib.types.package;
+          internal = true;
+          readOnly = true;
+          description = "Program that records the present time as the last success of the parts named in its arguments.";
+        };
       };
 
       config = lib.mkIf (cfg.enable && config.services.postgresql.enable) (
@@ -421,6 +437,10 @@ let
                 message = "postgresql-backup: node_exporter must run its textfile collector on ${directory} and nodeExporterKeep must keep ${seriesName}, or PostgresqlBackupStale never sees a backup.";
               }
             ];
+
+            vanixiets.postgresqlBackup = { inherit stamp; };
+
+            environment.etc.${recipientsFile}.text = lib.concatLines custodianKeys;
 
             services.postgresqlBackup = {
               enable = true;
@@ -600,7 +620,6 @@ let
             };
           }
           (lib.mkIf (ownCopies != [ ]) {
-            environment.etc.${recipientsFile}.text = lib.concatLines custodianKeys;
             systemd.services = lib.listToAttrs (
               map (
                 copy:

@@ -90,7 +90,7 @@ let
         publicIPv6 = lib.mkOption {
           type = types.nullOr types.str;
           default = null;
-          description = "The host's own public IPv6 address, or null where nothing needs it. The web-reach probe asks each `mesh` web service over it.";
+          description = "The host's own public IPv6 address, or null where nothing needs it. The web-reach probe asks each `mesh` web service over it, as a stranger.";
         };
         meshCrypto = lib.mkOption {
           type = types.enum [

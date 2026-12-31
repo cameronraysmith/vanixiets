@@ -83,6 +83,18 @@ Flake inputs: none.
 
 Clan vars generators: `kanidm-oauth2-perses` and `perses-encryption-key`, per machine on `magnetite`; consumed, not created: `greptimedb-users` `perses-password`.
 
+## Finding a view
+
+Each view has one tag for its subject, `apps`, `delivery`, `access` or `operations`, the same four kinds by which orbifold's map colors the services, and links in its header to the views one asks next.
+The home page lists the four views most often opened, `flake.lib.persesHomeViews`; its box holds four and scrolls beyond that without showing it.
+`perses-config` refuses a link or a home view that leads nowhere.
+
+The pages `ironstar` and `totum` mark the first hour of each new build in their charts, a `PrometheusPromQLAnnotation` over the labels of the request counter.
+
+Explore is on, for a PromQL query of one's own.
+It asks through the datasource proxy with the same read-only account as the views, and the proxy already admitted any read query of a person who is signed in, so it opens no new way to the store.
+Of the curated plugins only Prometheus has a page there, so SQL is not among them.
+
 ## Operating envelope and regulator
 
 The envelopes and regulators below are ADR-002's, and ADR-008 assigns the dashboard layer's own configuration regulator to ADR-002 (ADR-008 Operating envelope and regulator).

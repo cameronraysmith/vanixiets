@@ -37,6 +37,7 @@
         vm-test-evaluates-devloop-ingest-flow.class = "small";
         vm-test-evaluates-devloop-ingest-reconcile.class = "small";
         vm-test-evaluates-fleet-convergence.class = "small";
+        vm-test-evaluates-fleet-convergence-logins.class = "small";
         vm-test-evaluates-fleet-convergence-returns.class = "small";
         vm-test-evaluates-fleet-deployer.class = "small";
         vm-test-evaluates-fleet-alert-switch = {
@@ -71,6 +72,10 @@
           class = "small";
           measured = false;
         };
+        vm-test-evaluates-nixbot-restart = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-ntfy-restart = {
           class = "medium";
           measured = false;
@@ -93,6 +98,7 @@
           measured = false;
         };
         vm-test-evaluates-renovate-token.class = "small";
+        vm-test-evaluates-service-files-backup-restore.class = "small";
         vm-test-evaluates-shared-reference-tree.class = "small";
         vm-test-evaluates-shared-reference-tree-broken-control.class = "small";
         vm-test-evaluates-shared-reference-tree-group-writable.class = "small";

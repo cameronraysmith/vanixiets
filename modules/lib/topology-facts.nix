@@ -91,7 +91,10 @@
         # modules/nixos/renovate.nix, a timer-started job.
         (meshOnly "renovate")
         # The real totum; nginx refuses it to everybody outside the mesh.
-        (https "totum" [ "totum.scientistexperience.net" ])
+        (https "totum" [
+          "totum.scientistexperience.net"
+          "files.totum.scientistexperience.net"
+        ])
         # modules/machines/nixos/magnetite/totum-stage.nix, reached through
         # cinnabar's caddy.
         (meshOnly "totum-stage")

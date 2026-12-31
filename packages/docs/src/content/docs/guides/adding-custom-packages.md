@@ -15,7 +15,7 @@ The directory name becomes the package name, and the file is automatically disco
 
 For example, creating `pkgs/by-name/hello-world/package.nix` makes the package available as `pkgs.hello-world`.
 
-## How this works
+## How custom packages work
 
 To use custom packages effectively, you need to understand how they integrate with nixpkgs.
 

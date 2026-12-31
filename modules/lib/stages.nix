@@ -108,6 +108,19 @@ in
     # gives its build, and never a store path.
     totumBuild = pkgs: "build=$(${lib.getExe pkgs.chosen-build} name \"$program\")";
 
+    # Two nginx servers for one totum. The pages take the largest file that an
+    # agent may send with a question. The other name has those files, such as
+    # slides, which run in the browser and so must not have the pages' name.
+    # Whoever has an address there can read the file, so no log gets one.
+    totumPages.locations."/".extraConfig = "client_max_body_size 64m;";
+    totumFiles = {
+      extraConfig = ''
+        access_log off;
+        error_log stderr crit;
+      '';
+      locations."/".extraConfig = "limit_except GET { deny all; }";
+    };
+
     # The service that starts `unit` on what `program` leads to, and its timer.
     # Without a build there it ends quietly; before each start on another build it
     # writes the path into the journal.

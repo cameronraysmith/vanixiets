@@ -37,14 +37,14 @@ make uninstall-nix CONFIRM=1 && make bootstrap && make verify
 
 The first runs with no make present, the second installs Nix and direnv, and the third, in a new shell, shows uninstall and install compose to the identity.
 
-## The release of nix-installer
+## nix-installer version
 
 `../bootstrap.sh` names the [NixOS/nix-installer release](https://github.com/NixOS/nix-installer/releases) and the SHA-256 of its binary for each platform, and runs no other file.
 The release tag tracks the Nix it embeds (`flake.nix`: `nix.url = github:NixOS/nix/<tag>`), so the pin is also the Nix that bootstrap lands; the 2.x line is current, because nix-installer removed its 3.x tags.
 
 `uninstall-nix.sh` uses only the copy the install left at `/nix/nix-installer`, because the receipt is version-checked and a binary older than the recorded plan refuses it.
 
-## Upstream behaviour the scripts rely on
+## Upstream behavior the scripts rely on
 
 These references were recorded against nix-installer 2.35.4; the line ranges are as recorded then and drift with upstream, so search for the named symbol.
 

@@ -34,6 +34,6 @@ The server makes its keys at its first start, in `/var/lib/headscale`, with the 
 Losing that directory means registering every host and phone again.
 The mesh does not depend on it.
 
-## Running it
+## Operations
 
 The runbook `packages/docs/src/content/docs/development/operations/tailnet.md` says how to close the tailnet by hand, register a host or a phone, remove a member, and start again after a reinstall.

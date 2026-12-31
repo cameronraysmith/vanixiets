@@ -27,17 +27,22 @@
 # the running system, is rejected with the command that takes it. A deployment
 # comin records as failed because units failed in the switch passes only when
 # the switch's output, read from the journal, names those units alone and each
-# works again within `recover`. It passes too when the switch met the ending
-# session of a user who has logged out since. The output's texts are held
-# against the source of switch-to-configuration. The mutants startUpFirst,
+# works again within `recover`. It passes too when what failed is the
+# activation as a user who was logging in or out, or a login that had to be
+# killed at its end. The texts of the first are what switch-to-configuration
+# prints here, run without a user manager; the others are held against its
+# source. The mutants startUpFirst,
 # lineBeforeStartUp, refusalIgnored, lineAfterFailure, unbounded,
 # inhibitorsUnread, everyUnchanged, fromAnySystem, withoutCredential,
 # defaultAgent, unitsNeverRecover, statusAlone, brokenUnread, unknownIgnored,
 # listsJudged, statusJudged, statusHidesAll, suppressedUnread, olderSwitch,
 # neverRan, oldRunCounts, targetsHaveVersions, targetsSuffice, loopCounts,
-# stopsWaited, goneCounts, noWait, anyExit, failedBeforeCounts, endedUnread,
-# anySession and anyUserError each fail
-# their case. So does the program itself in a unit whose PATH lacks nix-env
+# stopsWaited, goneCounts, noWait, anyExit, failedBeforeCounts, absentUnread,
+# lostUnread, presentAbsent, lingerUnread, logindAsked, doubtIsNo,
+# userUnitsUnread, cyclicExplained, lineBefore, laterLogout, crashIsLogout,
+# restartIsLogin, restartIsLogout, endUnread, exitUnread, exitSuffices,
+# laterExit, anyFollowing, lostBusUnread, lostDirectoryUnread,
+# killedUnread, anyLoginFailure and neverUp each fail their case. So does the program itself in a unit whose PATH lacks nix-env
 # (unitWithoutNixEnv).
 # checks.x86_64-linux.fleet-converge-signers runs the restart of comin for what
 # it started with.
@@ -154,16 +159,13 @@ in
           mutant "statusHidesAll" "fleet_converge_health" "BROKEN.fullmatch(line) or not listed and"
             "not listed and";
         suppressedUnread =
-          mutant "suppressedUnread" "fleet_converge_health" ", \"+\", f\"MESSAGE_ID={SUPPRESSED}\"]"
-            "]";
-        olderSwitch =
-          mutant "olderSwitch" "fleet_converge_health"
-            "                    return lines[::-1], int(entry[\"__MONOTONIC_TIMESTAMP\"])\n"
-            (
-              "                    if lines.count(\"@\") == 1:\n"
-              + "                        return [line for line in lines[::-1] if line != \"@\"], int(entry[\"__MONOTONIC_TIMESTAMP\"])\n"
-              + "                    lines.append(\"@\")\n"
-            );
+          mutant "suppressedUnread" "fleet_converge_health" ", \"+\", f\"MESSAGE_ID={SUPPRESSED}\")"
+            ")";
+        olderSwitch = mutant "olderSwitch" "fleet_converge_health" "            return lines[::-1], at\n" (
+          "            if any(line == \"@\" for _, line in lines):\n"
+          + "                return [line for line in lines[::-1] if line[1] != \"@\"], at\n"
+          + "            lines.append((at, \"@\"))\n"
+        );
         neverRan = mutant "neverRan" "fleet_converge_health" " and ran\n" "\n";
         oldRunCounts = mutant "oldRunCounts" "fleet_converge_health" "(active > since and " "(";
         loopCounts =
@@ -174,8 +176,8 @@ in
             "";
         targetsSuffice =
           mutant "targetsSuffice" "fleet_converge_health"
-            "if all(unit.endswith(\".target\") for unit in named) and (named or not ended):"
-            "if not (named or ended):";
+            "if all(unit.endswith(\".target\") for unit in named) and (named or not absent):"
+            "if not (named or absent):";
         stopsWaited = mutant "stopsWaited" "fleet_converge_health" "    if left:\n" "    if False:\n";
         goneCounts =
           mutant "goneCounts" "fleet_converge_health"
@@ -188,16 +190,73 @@ in
         failedBeforeCounts =
           mutant "failedBeforeCounts" "fleet_converge_health" "judged = waiting = failed - known"
             "judged = waiting = failed";
-        endedUnread =
-          mutant "endedUnread" "fleet_converge_health"
-            "    lines, ended = without_ended_users(lines, since)\n"
-            "    ended = []\n";
-        anySession =
-          mutant "anySession" "fleet_converge_health" "        if not (gone or anew):\n"
+        absentUnread =
+          mutant "absentUnread" "fleet_converge_health" "if not lost and not faulty and came_or_left"
+            "if False and came_or_left";
+        lostUnread = mutant "lostUnread" "fleet_converge_health" "if not lost and " "if ";
+        presentAbsent =
+          mutant "presentAbsent" "fleet_converge_health" "came_or_left(user, begun, at)"
+            "True";
+        lingerUnread =
+          mutant "lingerUnread" "fleet_converge_health" "    if lingers(user):\n"
+            "    if False:\n";
+        logindAsked =
+          mutant "logindAsked" "fleet_converge_health" "return user in os.listdir(LINGER)"
+            "return run(\"loginctl\", \"show-user\", user, \"-p\", \"Linger\", \"--value\").stdout.strip() == \"yes\"";
+        doubtIsNo =
+          mutant "doubtIsNo" "fleet_converge_health" "    except OSError:\n        return True\n"
+            "    except OSError:\n        return False\n";
+        userUnitsUnread =
+          mutant "userUnitsUnread" "fleet_converge_health" "not lost and not faulty"
+            "not lost";
+        cyclicExplained =
+          mutant "cyclicExplained" "fleet_converge_health" "(?:Transaction for \\S+ is destructive"
+            "(?:(?!Unit |Operation refused).*|Transaction for \\S+ is destructive";
+        lineBefore =
+          mutant "lineBefore" "fleet_converge_health" "user, begun, first = m[1], at, len(kept)"
+            "user, begun, first = m[1], lines[lines.index((at, line)) - 1][0], len(kept)";
+        laterLogout =
+          mutant "laterLogout" "fleet_converge_health" "        if at > failed:\n"
             "        if False:\n";
-        anyUserError =
-          mutant "anyUserError" "fleet_converge_health" "    stopping, failed, other = read_switch(lines)\n"
-            "    stopping, failed, other = read_switch([line for line in lines if not line.startswith((\"Error:\", \"warning: user\"))])\n";
+        crashIsLogout =
+          mutant "crashIsLogout" "fleet_converge_health" "        was_up = unit == manager and"
+            "        was_up = False and unit == manager and";
+        exitUnread =
+          mutant "exitUnread" "fleet_converge_health" "            exits.append(at)\n"
+            "            pass\n";
+        exitSuffices =
+          mutant "exitSuffices" "fleet_converge_health" "following == (\"stop\", \"done\") and any("
+            "any(";
+        anyFollowing =
+          mutant "anyFollowing" "fleet_converge_health" "following == (\"stop\", \"done\")"
+            "following";
+        laterExit =
+          mutant "laterExit" "fleet_converge_health" "any(at < said <= failed for said in exits)"
+            "exits";
+        lostDirectoryUnread =
+          mutant "lostDirectoryUnread" "fleet_converge_health"
+            "    r\"|\\s*(?:No such file or directory|Permission denied) \\(os error \\d+\\)\"\n"
+            "";
+        lostBusUnread =
+          mutant "lostBusUnread" "fleet_converge_health"
+            "    r\"|\\s*Failed to read/write data, disconnected from D-Bus\\?\"\n"
+            "";
+        restartIsLogin =
+          mutant "restartIsLogin" "fleet_converge_health"
+            "if job == \"restart\" or (number, \"restart\") in ended:"
+            "if job == \"restart\":";
+        restartIsLogout =
+          mutant "restartIsLogout" "fleet_converge_health"
+            "        if job == \"restart\" or (number, \"restart\") in ended:\n            return False\n"
+            "        if job == \"restart\":\n            return True\n";
+        endUnread =
+          mutant "endUnread" "fleet_converge_health" "return (number, \"stop\") in ended"
+            "return True";
+        killedUnread = mutant "killedUnread" "fleet_converge_health" "    if m is None:\n" "    if True:\n";
+        anyLoginFailure =
+          mutant "anyLoginFailure" "fleet_converge_health" "state.get(\"Result\") == \"timeout\" and "
+            "";
+        neverUp = mutant "neverUp" "fleet_converge_health" " and was_up" "";
         defaultAgent =
           mutant "defaultAgent" "fleet_converge_health"
             ", headers={\"User-Agent\": \"fleet-converge-health\"}"
@@ -259,12 +318,36 @@ in
             sed -n '/^fn do_system_switch/,$p' "$switch" >"$TMPDIR/switch.rs"
             [ "$(grep -c 'exit_code = 2;' "$TMPDIR/switch.rs") $(grep -c 'exit_code = 4;' "$TMPDIR/switch.rs")" = "1 9" ] \
               || fail switch "switch-to-configuration sets its exit status in other places; read them against BROKEN, UNIT_FAILED and UNITS_FAILED"
-            # A user's activation opens the bus before it reads or changes a
-            # unit, and prints this text when it cannot.
-            sed -n '/^fn do_user_switch/,/^}/p' "$switch" >"$TMPDIR/user-switch.rs"
-            [ "$(grep -nE 'systemd1_proxy|new_session\(\)\.context\("Failed to open dbus connection"\)' "$TMPDIR/user-switch.rs" | head -n 1 | grep -c new_session)" = 1 ] \
-              || fail switch "a user's activation no longer opens the bus first, or says it in other words; read it against USER_ENDING"
-            grep -qF '"reloading user units for {name}..."' "$TMPDIR/switch.rs" || fail switch "the switch names a user in other words; read it against USER_ENDING"
+            grep -qF '"reloading user units for {name}..."' "$TMPDIR/switch.rs" || fail switch "the switch names a user in other words; read it against USER_BEGINS"
+            # Every failure that the activation as a user can name, read against
+            # LOGIN_EXPLAINS: those of a lost bus or directory, of a job, and of a
+            # unit file.
+            sed -n '/^fn get_active_units/,/^}/p;/^fn block_on_jobs/,/^}/p;/^fn do_user_switch/,/^}/p' "$switch" \
+              | grep -oE '"(Failed to|warning:) [^"]*("|$)' | LC_ALL=C sort -u >"$TMPDIR/user-texts"
+            diff - "$TMPDIR/user-texts" <<'EOF' || fail switch "the activation as a user names other failures; read them against LOGIN_EXPLAINS"
+            "Failed to add signal match for systemd removed jobs"
+            "Failed to create {}"
+            "Failed to get full path to current executable"
+            "Failed to list systemd units"
+            "Failed to open dbus connection"
+            "Failed to process dbus messages while waiting for jobs"
+            "Failed to process dbus messages"
+            "Failed to read user manager environment: {err}"
+            "Failed to reload user unit {unit}: {err}"
+            "Failed to remove jobs token"
+            "Failed to remove {}"
+            "Failed to restart nixos-activation.service: {err}"
+            "Failed to restart user unit {unit}: {err}"
+            "Failed to set permissions on {}"
+            "Failed to start user unit {unit}: {err}"
+            "Failed to subscribe to systemd dbus messages"
+            "Failed to {job} user unit {unit}"
+            "warning: the following user units failed: {}\n\
+            EOF
+            # What a user manager says when it is told to end.
+            grep -qx 'Description=Exit the Session' ${pkgs.systemd}/example/systemd/user/exit.target \
+              && grep -rqaF 'Activating special unit %s...' ${pkgs.systemd}/lib/systemd \
+              || fail systemd "a user manager that ends says it in other words; read them against MANAGER_EXITS"
             # The list of failed units is its last text of its own.
             [ "$(sed '/^}/q' "$TMPDIR/switch.rs" | sed -n '/the following units failed/,$p' | grep -cE 'print(ln)?!')" = 0 ] \
               || fail switch "switch-to-configuration prints something after its list of failed units"
@@ -282,6 +365,27 @@ in
             "Failed to {job} {unit}"
             "warning: the following units failed: {}"
             EOF
+
+            # What the activation as a user prints while that user logs in or
+            # out, from the program itself: before the manager listens, once it
+            # has closed its bus, and before it has joined the bus.
+            me=$(id -un) uid=$(id -u)
+            mkdir -p "$TMPDIR/user"/{early,closed,alone}
+            ${lib.getExe pkgs.python3} -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$TMPDIR/user/closed/bus"
+            ${lib.getExe' pkgs.dbus "dbus-daemon"} --config-file=${pkgs.dbus}/share/dbus-1/session.conf \
+              --address="unix:path=$TMPDIR/user/alone/bus" --nopidfile --fork --print-pid >"$TMPDIR/bus.pid"
+            program=$(readlink -f ${lib.getExe' pkgs.switch-to-configuration-ng "switch-to-configuration"})
+            asUser() {
+              ! env -i XDG_RUNTIME_DIR="$TMPDIR/user/$1" __NIXOS_SWITCH_TO_CONFIGURATION_PARENT_EXE="$program" \
+                TOPLEVEL="$TMPDIR" OLD_TOPLEVEL="$TMPDIR" NIXOS_ACTION=test "$program" >"$TMPDIR/user/$1.said" 2>&1 \
+                || fail switch "a user's activation succeeds without a manager ($1)"
+              grep -qF "$2" "$TMPDIR/user/$1.said" || fail switch "a user's activation says of a manager that is not there ($1): $(cat "$TMPDIR/user/$1.said")"
+              cat "$TMPDIR/user/$1.said"
+            }
+            asUser early "Unable to autolaunch a dbus-daemon"
+            asUser closed "Connection refused"
+            asUser alone "Failed to subscribe to systemd dbus messages"
+            kill "$(cat "$TMPDIR/bus.pid")"
 
             mkdir -p "$TMPDIR/bin"
             cat >"$TMPDIR/bin/comin" <<'EOF'
@@ -316,9 +420,12 @@ in
                 ;;
             esac
             EOF
+            # logind restarts and does not answer.
+            printf '#!${pkgs.runtimeShell}\nexit 1\n' >"$TMPDIR/bin/loginctl"
             cat >"$TMPDIR/bin/journalctl" <<'EOF'
             #!${pkgs.runtimeShell}
             case " $* " in
+              *" --reverse "*" --boot _PID=1 UNIT=user@$(id -u).service UNIT=user-runtime-dir@$(id -u).service + _SYSTEMD_UNIT=user@$(id -u).service _COMM=systemd MESSAGE=Activating special unit Exit the Session... ") tac "$FLEET_DEPLOY_WATCH_ROOT/jobs" ;;
               *" --reverse "*" _SYSTEMD_INVOCATION_ID=fixture-run + MESSAGE_ID="*) tac "$FLEET_DEPLOY_WATCH_ROOT/journal" ;;
               *" --reverse "*" _SYSTEMD_INVOCATION_ID=fixture-run "*) tac "$FLEET_DEPLOY_WATCH_ROOT/journal" | grep -v MESSAGE_ID ;;
               *) exit 1 ;;
@@ -400,6 +507,9 @@ in
               export FLEET_CONVERGE_HEALTH_CONFIG=$r/health.json
               mkdir "$r/units"
               : >"$r/journal"
+              : >"$r/jobs"
+              mkdir "$r/linger"
+              export FLEET_CONVERGE_LINGER=$r/linger
               at=1000
               export INVOCATION_ID=fixture-run
               late= comin_status=done comin_error= window=300 stays= before= trailer=
@@ -578,9 +688,9 @@ in
               local line
               for line in "$@"; do logged "logs: $line"; done
             }
-            # unit <name> <ActiveState> <Result> <when it last started> [LoadState]
+            # unit <name> <ActiveState> <Result> <when it last started> [LoadState] [when it last stopped being active]
             unit() {
-              printf 'LoadState=%s\nActiveState=%s\nResult=%s\nActiveEnterTimestampMonotonic=%s\nExecMainStartTimestampMonotonic=%s\n' "''${5:-loaded}" "$2" "$3" "$4" "$4" >"$r/units/$1.new"
+              printf 'LoadState=%s\nActiveState=%s\nResult=%s\nActiveEnterTimestampMonotonic=%s\nExecMainStartTimestampMonotonic=%s\nActiveExitTimestampMonotonic=%s\n' "''${5:-loaded}" "$2" "$3" "$4" "$4" "''${6:-0}" >"$r/units/$1.new"
               mv "$r/units/$1.new" "$r/units/$1"
             }
             # unitsFailed <case>: comin records the switch's status 4.
@@ -689,56 +799,292 @@ in
             activationScriptFailed() { switchSays "Failed to run activate script" "the switch said: Failed to run activate script"; }
             reloadFailed() { switchSays "Failed to reload web.service" "the switch said: Failed to reload web.service"; }
             userActivationFailed() { switchSays "warning: user activation for op failed" "the switch said: warning: user activation for op failed"; }
-            # The switch met the user manager of op as it ended: its bus was
-            # closed and its directory still there.
-            ending=("reloading user units for op..." "Error: Failed to open dbus connection" "" "Caused by:"
-              "    Failed to connect to socket /run/user/998/bus: Connection refused" "warning: user activation for op failed")
-            sessionEnded() {
-              unitsFailed "the session of a user was ending"
-              switched "''${ending[@]}" "restarting sysinit-reactivation.target"
-              unit user@998.service inactive success 0
+            # asMe <case> <line>...: a switch whose activation as $me failed,
+            # with what the program said in user/<case>.said and the lines. It ran
+            # from $begun to $over.
+            asMe() {
+              local said
+              mapfile -t said <"$TMPDIR/user/$1.said"
+              said=("reloading user units for $me..." "''${said[@]}" "''${@:2}" "warning: user activation for $me failed")
+              switched "''${said[@]}" "''${after[@]}"
+              begun=$((since + 2000)) over=$((since + 1000 * (''${#said[@]} + 1)))
+            }
+            after=()
+            # job <unit> <type> <when> [result]: systemd logged the job $number of
+            # the user's manager (user@) or directory (user-runtime-dir@).
+            job() {
+              jq -nc --arg unit "$1$uid.service" --arg type "$2" --arg at "$3" --arg result "''${4:-}" --arg id "$number" \
+                '{__MONOTONIC_TIMESTAMP: $at, UNIT: $unit, JOB_TYPE: $type, JOB_ID: $id} + if $result == "" then {} else {JOB_RESULT: $result} end' >>"$r/jobs"
+            }
+            wasUp() {
+              number=1 && job user-runtime-dir@ start 1 done
+              number=2 && job user@ start 2 && job user@ start 3 "done"
+            }
+            crashed() { jq -nc --arg unit "user@$uid.service" --arg at "$1" '{__MONOTONIC_TIMESTAMP: $at, UNIT: $unit, MESSAGE: "Main process exited"}' >>"$r/jobs"; }
+            leaves() {
+              number=3 && job user@ stop "$1" && crashed $(($1 + 1)) && job user@ stop $(($1 + 2)) "done"
+              number=4 && job user-runtime-dir@ stop $(($1 + 3)) && job user-runtime-dir@ stop $(($1 + 4)) "done"
+            }
+            comes() {
+              number=5 && job user-runtime-dir@ start "$1" && job user-runtime-dir@ start $(($1 + 1)) "done"
+              number=6 && job user@ start $(($1 + 2))
+            }
+            # restarts <when> <gap>: what systemd logs of one restart.
+            restarts() {
+              number=7 && job user@ stop "$1" && job user@ restart $(($1 + $2)) "done"
+              job user@ start $(($1 + 2 * $2)) && job user@ start $(($1 + 3 * $2)) "done"
+            }
+            notReloaded() {
               judge
               passes
-              grep -q 'work again: none; the session of these users was ending in the switch and has ended: op$' "$r/health.log" || fail "$case" "wrong users: $(cat "$r/health.log")"
+              grep -q "work again: none; not reloaded, since they were logging in or out: $me\$" "$r/health.log" || fail "$case" "wrong users: $(cat "$r/health.log")"
+              [ "$took" -le 3 ] || fail "$case" "the health check took $took s"
             }
-            # The user logged in again after the switch began.
-            sessionAnew() {
-              unitsFailed "the user logged in again"
-              switched "''${ending[@]}"
-              unit user@998.service active success $((since + 1000))
+            # The directory is there and the manager not yet up.
+            loginBefore() {
+              unitsFailed "a login just before the switch"
+              asMe early
+              comes $((begun - 500))
+              job user@ start $((over + 500)) "done"
+              notReloaded
+            }
+            loginMeanwhile() {
+              unitsFailed "a login while the switch activates as that user"
+              asMe alone
+              comes $((begun - 500))
+              job user@ start $((over - 500)) "done"
+              notReloaded
+            }
+            # systemd ends the manager 10 s after the last logout.
+            logoutBefore() {
+              unitsFailed "a logout just before the switch"
+              asMe closed
+              wasUp && leaves $((begun - 500))
+              notReloaded
+            }
+            # systemd refuses jobs beside the one that ends the manager.
+            midway="Failed to restart nixos-activation.service: Transaction for nixos-activation.service/restart is destructive (exit.target has 'start' job queued, but 'stop' is included in transaction)."
+            logoutMeanwhile() {
+              unitsFailed "a logout in the middle of the switch"
+              asMe closed "$midway"
+              wasUp && leaves $((over - 500))
+              notReloaded
+            }
+            loginAgain() {
+              unitsFailed "a logout in the switch and a login after it"
+              asMe closed
+              wasUp && leaves $((begun + 500)) && comes $((over + 500))
+              rmdir "$r/linger"
+              notReloaded
+            }
+            # exits <when>: the manager says that it was told to end.
+            exits() { jq -nc --arg at "$1" '{__MONOTONIC_TIMESTAMP: $at, MESSAGE: "Activating special unit Exit the Session..."}' >>"$r/jobs"; }
+            # What the switch said as the manager was told to end while it
+            # reloaded, which is when systemd logs no beginning of the stop.
+            whileReloading=(
+              "Failed to start user unit basic.target: Transaction for basic.target/start is destructive (systemd-tmpfiles-setup.service has 'stop' job queued, but 'start' is included in transaction)."
+              "Failed to start user unit paths.target: Connection was disconnected before a reply was received"
+              "Failed to start user unit default.target: Connection is closed"
+              "Failed to start user unit timers.target: Connection is closed"
+              "Failed to start user unit sockets.target: Connection is closed"
+              "restarting the following user units: nixos-activation.service"
+              "Failed to restart nixos-activation.service: Connection is closed"
+              "Error: Failed to remove jobs token" "" "Caused by:" "    Connection is closed"
+            )
+            # said <line>...: as asMe, with these lines alone.
+            said() {
+              : >"$TMPDIR/user/$BASHPID.said"
+              asMe "$BASHPID" "$@"
+            }
+            # endsUnlogged <when> [type]: the end of a job without its beginning.
+            endsUnlogged() { number=3 && job user@ "''${2:-stop}" "$1" "done"; }
+            logoutInReload() {
+              unitsFailed "a logout while the user manager reloads"
+              said "''${whileReloading[@]}"
+              wasUp && exits $((over - 500)) && endsUnlogged $((over + 500))
+              notReloaded
+            }
+            # The other texts of a bus that is lost on the way.
+            busLost() {
+              unitsFailed "a logout at any step of the activation: $1"
+              said "''${@:2}"
+              wasUp && exits $((over - 500)) && endsUnlogged $((over + 500))
+              notReloaded
+            }
+            busLostAtAJob() { busLost "at a job" "Error: Failed to process dbus messages while waiting for jobs" "" "Caused by:" "    Failed to read/write data, disconnected from D-Bus?"; }
+            busLostAtHome() { busLost "at the home" "Error: Failed to process dbus messages" "" "Caused by:" "    Failed to read/write data, disconnected from D-Bus?"; }
+            busLostEarly() { busLost "at the signals" "Error: Failed to add signal match for systemd removed jobs" "" "Caused by:" "    Connection is closed"; }
+            busLostAtTheUnits() { busLost "at the units" "Error: Failed to list systemd units" "" "Caused by:" "    Connection was disconnected before a reply was received"; }
+            directoryLost() { busLost "at the lists" "Error: Failed to remove /run/user/$uid/nixos/start-list" "" "Caused by:" "    Permission denied (os error 13)"; }
+            managerLost() {
+              busLost "before the bus" "Failed to reload user unit a.service: Remote peer disconnected" "Failed to restart user unit b.service: The name is not activatable" \
+                "Failed to start user unit c.service: Could not activate remote peer 'org.freedesktop.systemd1': unit failed" \
+                "Failed to start user unit d.service: Message recipient disconnected from message bus without replying"
+            }
+            # wordsStand <case>: the same words, and the switch counts them.
+            wordsStand() {
+              unitsFailed "the words of a lost bus: $1"
+              said "''${whileReloading[@]}"
+              wasUp
+            }
+            standsLost() { stands "Failed to start user unit basic.target: Transaction for"; }
+            lostWithoutStop() { wordsStand "no stop" && standsLost; }
+            lostInACrash() { wordsStand "a crash" && crashed $((over - 500)) && standsLost; }
+            lostInACrashThenLogin() { wordsStand "a crash and a login" && crashed $((over - 500)) && comes $((over + 500)) && standsLost; }
+            lostWithoutAWord() { wordsStand "a stop later, and the manager did not say it ended" && endsUnlogged $((over + 500)) && standsLost; }
+            lostBeforeTheExit() { wordsStand "the manager was told to end later" && exits $((over + 300)) && endsUnlogged $((over + 500)) && standsLost; }
+            lostAndNotEnded() { wordsStand "the manager has not ended" && exits $((over - 500)) && standsLost; }
+            lostInARestart() {
+              wordsStand "a restart" && exits $((over - 500)) && endsUnlogged $((over + 500)) restart
+              job user@ start $((over + 600)) && job user@ start $((over + 700)) "done"
+              standsLost
+            }
+            lostAsALingerer() {
+              wordsStand "a lingering user" && exits $((over - 500)) && endsUnlogged $((over + 500))
+              touch "$r/linger/$me"
+              standsLost
+            }
+            # stands <what the switch said>: the activation as $me counts.
+            stands() {
               judge
-              passes
+              fails "exit status 4 (comin's log names the step); the switch said: $1"
             }
-            # sessionLeft <case> <ActiveState> <line>...: the same text of a
-            # user whose manager runs since before the switch or has not
-            # ended, or another text of one that has.
-            sessionLeft() {
-              unitsFailed "$1"
-              switched "''${@:3}" "Failed to start post.service"
-              unit post.service inactive success $((since + 60000))
-              unit user@998.service "$2" success 1
+            userStays() {
+              unitsFailed "the user stays"
+              asMe closed
+              wasUp
+              stands "Error: Failed to open dbus connection"
+            }
+            logoutAfter() {
+              unitsFailed "a logout after the activation as that user failed"
+              asMe closed
+              wasUp && leaves $((over + 500))
+              stands "Error: Failed to open dbus connection"
+            }
+            managerCrashed() {
+              unitsFailed "the user manager crashed and a later login started it"
+              asMe closed
+              wasUp && crashed $((begun + 500)) && comes $((over + 500))
+              stands "Error: Failed to open dbus connection"
+            }
+            noJobs() {
+              unitsFailed "the journal holds no job of the user manager"
+              asMe closed
+              stands "Error: Failed to open dbus connection"
+            }
+            # restarted <gap>: a restart that began before the failure and is
+            # nobody's login or logout.
+            restarted() {
+              unitsFailed "a restart of the user manager with $1 us between its steps"
+              asMe closed "$midway"
+              wasUp && restarts $((over - 500)) "$1"
+              stands "Error: Failed to open dbus connection"
+            }
+            restartStops() { restarted 600; }
+            restartBetween() { restarted 400; }
+            restartStarts() { restarted 200; }
+            stillStops() {
+              unitsFailed "a stop of the user manager that has not ended"
+              asMe closed
+              wasUp && number=3 && job user@ stop $((over - 500))
+              stands "Error: Failed to open dbus connection"
+            }
+            # The manager was up before the activation began.
+            loginInTheSilence() {
+              unitsFailed "a login after the line before the activation"
+              asMe closed
+              comes $((since + 1100)) && job user@ start $((since + 1500)) "done"
+              stands "Error: Failed to open dbus connection"
+            }
+            # A lost line may have named a failed service.
+            linesLost() {
+              unitsFailed "journald left messages out while a user logged out"
+              asMe closed
+              wasUp && leaves $((over - 500))
+              jq -nc --arg at $((begun + 500)) '{__MONOTONIC_TIMESTAMP: $at, MESSAGE_ID: "a596d6fe7bfa4994828e72309e95d61e", MESSAGE: "Suppressed 12 messages from comin.service"}' >"$r/lost"
+              jq -c --slurpfile lost "$r/lost" '., if .MESSAGE | contains("reloading user units") then $lost[] else empty end' "$r/journal" >"$r/with-lost"
+              mv "$r/with-lost" "$r/journal"
+              stands "Suppressed 12 messages from comin.service; Error: Failed to open dbus connection"
+            }
+            lingerUnknown() {
+              unitsFailed "nobody can tell who lingers"
+              asMe closed
+              wasUp && leaves $((over - 500))
+              rmdir "$r/linger" && touch "$r/linger"
+              stands "Error: Failed to open dbus connection"
+            }
+            # A manager that runs without a login serves services of the host.
+            userLingers() {
+              unitsFailed "the manager of a lingering user ends"
+              asMe closed "$midway"
+              wasUp && leaves $((over - 500))
+              touch "$r/linger/$me"
+              stands "Error: Failed to open dbus connection"
+            }
+            # userUnitFails <line>: a fault of the release beside the logout.
+            userUnitFails() {
+              unitsFailed "beside a logout: $1"
+              asMe closed "$1"
+              wasUp && leaves $((over - 500))
               judge
-              fails "exit status 4 (comin's log names the step); the switch said: "
+              fails "$1"
             }
-            sessionLives() { sessionLeft "the user is still logged in" active "''${ending[@]}"; }
-            sessionStillEnds() { sessionLeft "the user manager has not ended" deactivating "''${ending[@]}"; }
-            sessionEndedAnotherError() {
-              sessionLeft "another error of a user who logged out" inactive "''${ending[0]}" \
-                "Error: Failed to subscribe to systemd dbus messages" "''${ending[5]}"
+            userUnitJobFails() { userUnitFails "Failed to start user unit web.service"; }
+            userUnitMissing() { userUnitFails "Failed to start user unit web.service: Unit web.service not found."; }
+            userUnitMalformed() { userUnitFails "Error: Failed to parse systemd unit file /etc/systemd/user/web.service"; }
+            userUnitsInARing() { userUnitFails "Failed to restart user unit web.service: Transaction order is cyclic. See system logs for details."; }
+            # besideLogout <line>...: what else the switch said beside a logout.
+            besideLogout() {
+              unitsFailed "beside a logout: $1"
+              after=("$@")
+              asMe closed "$midway"
+              after=()
+              wasUp && leaves $((over - 500))
             }
-            sessionEndedOfAnother() {
-              sessionLeft "another user's activation failed too" inactive "''${ending[@]}" "warning: user activation for ada failed"
+            serviceBesideLogout() {
+              besideLogout "Failed to start late.service"
+              unit late.service failed exit-code $((since + 1))
+              printf 'late.service loaded failed failed Late\n' >"$r/failed"
+              judge
+              fails "exit status 4 (comin's log names the step); not working again: late.service; failed unit late.service"
             }
-            # The activation script failed beside it.
-            sessionEndedAndMore() { sessionLeft "a session ended and the script failed" inactive "Failed to run activate script" "''${ending[@]}"; }
+            scriptBesideLogout() {
+              besideLogout "Failed to run activate script"
+              stands "Failed to run activate script"
+            }
+            anotherBesideLogout() {
+              besideLogout "warning: user activation for ada failed"
+              stands "warning: user activation for ada failed"
+            }
             # A target named alone is no less a failure beside it.
-            sessionEndedAndTarget() {
-              unitsFailed "a session ended and a target failed"
-              switched "''${ending[@]}" "Failed to start net.target"
-              unit user@998.service inactive success 0
+            targetBesideLogout() {
+              besideLogout "Failed to start net.target"
               unit net.target active success $((since + 1000))
               judge
               fails "the switch names no failed unit but net.target"
+            }
+
+            # loginFails <case> <unit> <Result> <last start> <when it stopped being active>:
+            # the switch and systemctl name a login's unit as failed.
+            loginFails() {
+              unitsFailed "$1"
+              switched "warning: the following units failed: $2"
+              unit "$2" failed "$3" "$4" loaded "$5"
+              printf '%s loaded failed failed Login\n' "$2" >"$r/failed"
+              judge
+            }
+            sessionKilled() { loginFails "a session killed at its end" session-5.scope timeout 0 5000 && passes; }
+            managerKilled() { loginFails "a user manager killed at its end" "user@$uid.service" timeout 1 5000 && passes; }
+            sessionOutOfMemory() { loginFails "a session out of memory" session-5.scope oom-kill 0 5000 && fails "failed unit session-5.scope"; }
+            managerNeverUp() { loginFails "a user manager that does not start" "user@$uid.service" timeout 5000 1 && fails "failed unit user@$uid.service"; }
+            lingeringManagerKilled() {
+              unitsFailed "the manager of a lingering user is killed"
+              switched "warning: the following units failed: user@$uid.service"
+              unit "user@$uid.service" failed timeout 1 loaded 5000
+              printf 'user@%s.service loaded failed failed Login\n' "$uid" >"$r/failed"
+              touch "$r/linger/$me"
+              judge
+              fails "failed unit user@$uid.service"
             }
             noUnitNamed() {
               unitsFailed "no unit named"
@@ -1005,7 +1351,12 @@ in
               darwinFailedSinceTheArm darwinExitStatusChangedSinceTheArm darwinRunningJobFailedBefore \
               failedAndRecovered restartsForever neverStarted stillTheOldRun failsAfterStarting goneButRunning unknownWarning unknownError \
               brokenAfterTheStatus messagesSuppressed stopFailed targetAlone activationScriptFailed reloadFailed userActivationFailed \
-              sessionEnded sessionAnew sessionLives sessionStillEnds sessionEndedAnotherError sessionEndedOfAnother sessionEndedAndMore sessionEndedAndTarget \
+              loginBefore loginMeanwhile logoutBefore logoutMeanwhile loginAgain userStays logoutAfter managerCrashed noJobs userLingers \
+              restartStops restartBetween restartStarts stillStops loginInTheSilence linesLost lingerUnknown userUnitsInARing \
+              logoutInReload busLostAtAJob busLostAtHome busLostEarly busLostAtTheUnits directoryLost managerLost \
+              lostWithoutStop lostInACrash lostInACrashThenLogin lostWithoutAWord lostBeforeTheExit lostAndNotEnded lostInARestart lostAsALingerer \
+              userUnitJobFails userUnitMissing userUnitMalformed serviceBesideLogout scriptBesideLogout anotherBesideLogout targetBesideLogout \
+              sessionKilled managerKilled sessionOutOfMemory managerNeverUp lingeringManagerKilled \
               noUnitNamed noJournal activationStatus failedAgain needsRestart sameInhibitors ranElsewhere; do
               apart "$run"
             done
@@ -1035,9 +1386,35 @@ in
             apart mutantFails noWait ${mutants.noWait} "not working again: slow.service" failedAndRecovered
             apart mutantFails anyExit ${mutants.anyExit} "the watcher did not return the host" activationStatus
             apart mutantFails failedBeforeCounts ${mutants.failedBeforeCounts} "not working again: old.service" failedAgain
-            apart mutantFails endedUnread ${mutants.endedUnread} "the switch said: Error: Failed to open dbus connection" sessionEnded
-            apart mutantFails anySession ${mutants.anySession} "the watcher did not return the host" sessionLives
-            apart mutantFails anyUserError ${mutants.anyUserError} "the watcher did not return the host" sessionEndedAnotherError
+            for run in loginBefore loginMeanwhile logoutBefore logoutMeanwhile loginAgain; do
+              apart mutantFails "absentUnread-$run" ${mutants.absentUnread} "the switch said: Error: Failed to" "$run"
+            done
+            apart mutantFails presentAbsent ${mutants.presentAbsent} "the watcher did not return the host" userStays
+            apart mutantFails lingerUnread ${mutants.lingerUnread} "the watcher did not return the host" userLingers
+            apart mutantFails userUnitsUnread ${mutants.userUnitsUnread} "the watcher did not return the host" userUnitJobFails
+            passed="the watcher did not return the host"
+            apart mutantFails lostUnread ${mutants.lostUnread} "$passed" linesLost
+            apart mutantFails logindAsked ${mutants.logindAsked} "$passed" userLingers
+            apart mutantFails logindAsked-manager ${mutants.logindAsked} "$passed" lingeringManagerKilled
+            apart mutantFails doubtIsNo ${mutants.doubtIsNo} "$passed" lingerUnknown
+            apart mutantFails cyclicExplained ${mutants.cyclicExplained} "$passed" userUnitsInARing
+            apart mutantFails lineBefore ${mutants.lineBefore} "$passed" loginInTheSilence
+            apart mutantFails restartIsLogin ${mutants.restartIsLogin} "$passed" restartStarts
+            apart mutantFails restartIsLogout ${mutants.restartIsLogout} "$passed" restartBetween
+            apart mutantFails endUnread ${mutants.endUnread} "$passed" stillStops
+            apart mutantFails exitUnread ${mutants.exitUnread} "the switch said: Failed to start user unit basic.target" logoutInReload
+            apart mutantFails exitSuffices ${mutants.exitSuffices} "$passed" lostAndNotEnded
+            apart mutantFails anyFollowing ${mutants.anyFollowing} "$passed" lostInARestart
+            apart mutantFails laterExit ${mutants.laterExit} "$passed" lostBeforeTheExit
+            apart mutantFails lingerUnread-reload ${mutants.lingerUnread} "$passed" lostAsALingerer
+            apart mutantFails lostDirectoryUnread ${mutants.lostDirectoryUnread} "the switch said: Error: Failed to remove" directoryLost
+            apart mutantFails lostBusUnread ${mutants.lostBusUnread} "the switch said: Error: Failed to process dbus messages" busLostAtAJob
+            apart mutantFails laterLogout ${mutants.laterLogout} "the watcher did not return the host" logoutAfter
+            apart mutantFails crashIsLogout ${mutants.crashIsLogout} "the watcher did not return the host" managerCrashed
+            apart mutantFails killedUnread-session ${mutants.killedUnread} "failed unit session-5.scope" sessionKilled
+            apart mutantFails killedUnread-manager ${mutants.killedUnread} "failed unit user@" managerKilled
+            apart mutantFails anyLoginFailure ${mutants.anyLoginFailure} "the watcher did not return the host" sessionOutOfMemory
+            apart mutantFails neverUp ${mutants.neverUp} "the watcher did not return the host" managerNeverUp
             apart mutantFails withoutCredential ${mutants.withoutCredential} "the forge (${movedSource.source.address}) does not answer" privateForge
             apart mutantFails defaultAgent ${mutants.defaultAgent} "the cache" cacheRefusesTheDefaultAgent
             withoutNixEnv() { unit=$TMPDIR/unit-without-nix-env passing; }

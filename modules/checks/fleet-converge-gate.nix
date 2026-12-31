@@ -57,6 +57,9 @@
 # unconfirmed or not running; a hold appended meanwhile lands after its line;
 # a step that fails is posted once and tried again. finishMutants names the
 # mutant of each rule.
+# What the gate does for nixbot on the build host, why a host waits and how
+# often the gate judges has its cases and mutants in
+# fleet-converge-gate/nixbot.py, over that host's rendered configuration.
 {
   lib,
   self,
@@ -184,12 +187,6 @@ in
         config = base.config // {
           host = "pyrite";
           laptop = true;
-        };
-      };
-      magnetite = {
-        config = base.config // {
-          host = "magnetite";
-          nixbotMetrics = "http://127.0.0.1:9180/metrics";
         };
       };
 
@@ -363,26 +360,6 @@ in
             };
           };
           code = "no-session";
-        };
-        nixbot-busy = {
-          set = magnetite // {
-            facts = base.facts // {
-              nixbotWork = 2;
-            };
-          };
-          code = "nixbot-busy";
-        };
-        nixbot-idle = {
-          set = magnetite // {
-            facts = base.facts // {
-              nixbotWork = 0;
-            };
-          };
-          accept = true;
-        };
-        nixbot-unanswered = {
-          set = magnetite;
-          code = "nixbot-unknown";
         };
         observe-only = {
           set.config = base.config // {
@@ -632,6 +609,10 @@ in
           }
         )
       );
+      # The build host's configuration as rendered.
+      buildHost = pkgs.writeText "fleet-converge-gate-build-host.json" (
+        builtins.toJSON (self.lib.fleetConvergence.gateConfigOf "magnetite" "/var/lib/sops-nix/key.txt")
+      );
       # The refusal file and post settings as a host renders them.
       rendered = self.lib.fleetConvergence.gateConfigOf "cinnabar" "/var/lib/sops-nix/key.txt";
       movedKeyJson = (movedSource.convergence.gateConfigOf "cinnabar" "").keyJson;
@@ -816,18 +797,6 @@ in
           to = "";
           case = "console";
           says = "console: greeter: 0.0, not inf";
-        };
-        stepsUncounted = {
-          from = "return None if builds is None else builds + items";
-          to = "return builds";
-          case = "nixbotWork";
-          says = "nixbotWork: a step runs: 0.0, not 1.0";
-        };
-        reportsCounted = {
-          from = ''(?!.*kind="deliver")'';
-          to = "";
-          case = "nixbotWork";
-          says = "nixbotWork: a report waits: 1.0, not 0.0";
         };
         otherSession = {
           from = ''"show-session", session,'';
@@ -1189,6 +1158,7 @@ in
           }
           ''
             failed=0
+            python3 ${./fleet-converge-gate/nixbot.py} "$source" ${buildHost} ${pkgs.writeText "wait-codes.json" (builtins.toJSON self.lib.fleetConvergence.waitCodes)} || failed=1
             # judge NAME FIXTURE ACCEPT CODE REASON LOG
             judge() {
               jq --arg record "$TMPDIR/$1.jsonl" '.record = $record' "$2" >"$TMPDIR/$1.json"
@@ -2153,7 +2123,7 @@ in
                 judged(False, 31)
                 expect("posts after the hour", len(posts), 1)
                 title, message, priority = posts[0]
-                expect("the post", (title, priority, "no-watcher: the rollback watcher did not start (exit status 64)" in message, "every 5 minutes" in message),
+                expect("the post", (title, priority, "no-watcher: the rollback watcher did not start (exit status 64)" in message, "every minute" in message),
                        ("fixture refuses main " + "a" * 12, "default", True, True))
                 judged(False, 90)
                 expect("posts of the same failure", len(posts), 1)
@@ -2174,7 +2144,7 @@ in
             PYTHONPATH=${self'.packages.fleet-converge-gate.modules} python3 "$TMPDIR/darwin/unarmed-post.py" "$source" "$TMPDIR/darwin" >"$TMPDIR/unarmed-post.log" \
               || { cat "$TMPDIR/unarmed-post.log"; failed=1; }
             # Without the refusal, or without its own hour.
-            for mutant in 's/"accept": False, "refusals": \[refusal\]/"accept": True/' 's/ or (not_armed and not held.get("notArmed"))//'; do
+            for mutant in 's/"accept": False, "refusals": \[refusal\]/"accept": True/' 's/ or (not_armed and not earlier.get("notArmed"))//'; do
               sed "$mutant" "$source" >"$TMPDIR/darwin/mutant.py"
               if cmp -s "$source" "$TMPDIR/darwin/mutant.py"; then
                 echo "watcher post: the mutant is the gate itself: $mutant"
@@ -2556,28 +2526,6 @@ in
               read_console greeter inf IdleHint=no IdleSinceHintMonotonic=0 LockedHint=no Class=greeter
               rm "$TMPDIR/bin/loginctl"
             }
-            # What nixbot's metrics tell: name, the answer, the metrics' lines.
-            nixbotWork() {
-              workGate=$source
-              [ "$GATE" = "$packaged" ] || workGate=''${GATE##* }
-              read_work() {
-                got=$(printf '%s\n' "''${@:3}" | PYTHONPATH=${self'.packages.fleet-converge-gate.modules} ${lib.getExe pkgs.python3} -c '
-            import importlib.util, sys
-            spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
-            gate = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(gate)
-            print(gate.nixbot_work(sys.stdin.read()))
-            ' "$workGate")
-                [ "$got" = "$2" ] || echo "nixbotWork: $1: $got, not $2"
-              }
-              ended='nixbot_work_queue{kind="effect",status="done"} 67048'
-              read_work idle 0.0 "nixbot_queue_depth 0" "$ended" 'nixbot_work_queue{kind="change",status="failed"} 1'
-              read_work "a build runs" 2.0 "nixbot_queue_depth 2" "$ended"
-              read_work "a step runs" 1.0 "nixbot_queue_depth 0" "$ended" 'nixbot_work_queue{kind="effect",status="running"} 1'
-              read_work "a merge waits for its steps" 1.0 'nixbot_work_queue{kind="change",status="pending"} 1' "nixbot_queue_depth 0"
-              read_work "a report waits" 0.0 "nixbot_queue_depth 0" 'nixbot_work_queue{kind="deliver",status="pending"} 1'
-              read_work "no metrics" None "<html>Bad Gateway</html>"
-            }
             # The step fails twice, posted once, and then succeeds.
             stepFails() {
               finishable
@@ -2643,7 +2591,7 @@ in
             unit_path "$TMPDIR/unit-finish" ${host.pathOf "fleet-converge-gate"}
             unit=$TMPDIR/unit-finish
             GATE=$packaged
-            for case in movedBeforeVerdict movedInStep unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed failedUnits rejected unconfirmed held watched deploying activating overtaken stepFails unchangedRelease unchangedUnderHold unchangedBesideWatcher unchangedBesideActivation unchangedRejectedRelease unchangedAfterRejection unchangedBeforeDone unchangedAfterFailedUnits unchangedRejectedAgain unchangedBeforeTheRejectedLine unchangedUnbuilt changedRelease unchangedNotRunning movedBetweenReads unchangedNotStartedFrom unchangedNotHeld unchangedBackward unchangedInUse console nixbotWork; do
+            for case in movedBeforeVerdict movedInStep unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed failedUnits rejected unconfirmed held watched deploying activating overtaken stepFails unchangedRelease unchangedUnderHold unchangedBesideWatcher unchangedBesideActivation unchangedRejectedRelease unchangedAfterRejection unchangedBeforeDone unchangedAfterFailedUnits unchangedRejectedAgain unchangedBeforeTheRejectedLine unchangedUnbuilt changedRelease unchangedNotRunning movedBetweenReads unchangedNotStartedFrom unchangedNotHeld unchangedBackward unchangedInUse console; do
               "$case" >"$TMPDIR/finish.log" 2>&1
               if [ -s "$TMPDIR/finish.log" ]; then
                 cat "$TMPDIR/finish.log"

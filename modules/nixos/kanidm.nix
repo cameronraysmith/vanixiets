@@ -34,7 +34,7 @@
 let
   inherit (config.flake.lib) vars;
   brandLogo = config.flake.brand.logo;
-  inherit (config.flake.lib) fleet;
+  inherit (config.flake.lib) fleet webServices;
 
   # A card on Kanidm's page of applications for a service that keeps its own
   # sign-in. Kanidm lists only OAuth2 clients, so the card is an unused one. A
@@ -73,6 +73,16 @@ in
       certs = config.security.acme.certs."${domain}";
     in
     {
+      assertions = [
+        {
+          assertion = lib.any (
+            client:
+            webServices.${domain}.visit.path == "/oauth2/openid/${client}/.well-known/openid-configuration"
+          ) (lib.attrNames config.services.kanidm.provision.systems.oauth2);
+          message = "kanidm: flake.fleet.webServices.\"${domain}\".visit asks for the discovery document of a client that Kanidm does not have, so WebSiteUnreachable would fire; name one of services.kanidm.provision.systems.oauth2.";
+        }
+      ];
+
       # Admin password: auto-generated via xkcdpass at >80 bits entropy
       # (7 words × ~12.82 bits/word ≈ 89.7 bits, well above the 80-bit floor for
       # passphrases with any online attack surface). restartUnits propagates
