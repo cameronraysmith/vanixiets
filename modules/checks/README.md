@@ -456,7 +456,7 @@ A run still going on Sunday morning may therefore be waiting, and its journal na
 The unit's limit of 8 h covers every class limit and these waits.
 
 The failure notice says only that the unit failed; the journal's last line counts the failed and the not run tests.
-The notifier posts once and then not again until the unit has succeeded, so a test that is not run week after week shows in `EnormousTestStale`.
+While the unit keeps failing, each weekly run repeats the notice as `STILL FAILING`, with the time of the first failure and the number of failed runs. Which test is not run week after week shows in `EnormousTestStale`.
 What each test last did, and when it last passed: `SELECT test, max(finished_at) AS last_seen, max(CASE WHEN outcome IN ('passed', 'present') THEN finished_at END) AS last_good FROM runtime_test_result GROUP BY test`, in `devloop`.
 
 Deploy magnetite before pyrite when the table gains a column, because an older store keeps a record but drops the columns its ingest pipeline does not name.

@@ -1171,12 +1171,12 @@
         logFile = "$NOTIFY_STATE/notify.log";
       };
       wrapper = self.lib.observabilityNotifyRun notifyPkgs wrapperArgs;
-      # postEveryFailure: the episode stamp's guard removed, built with
+      # postEveryFailure: the wait of an episode already posted removed, built with
       # minIntervalSec = 0 so the suppression interval cannot hide it.
       wrapperMutant =
         let
           source = builtins.readFile ../lib/observability-notify-run.nix;
-          from = ''if [ -e "$stamp" ] && [ "$(< "$stamp")" != suppressed ]; then'';
+          from = ''if [ "$state" = posted ]; then'';
           mutated =
             assert lib.assertMsg (
               builtins.length (builtins.split (lib.escapeRegex from) source) == 3
