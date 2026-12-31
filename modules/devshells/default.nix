@@ -70,7 +70,7 @@ in
         shellHook = ''
           _vanixiets_inside_another=
           if _vanixiets_top=$(git rev-parse --show-toplevel 2>/dev/null) &&
-            [[ ! -e $_vanixiets_top/modules/lib/_fleet-source.nix ]]; then
+            [[ ! -e $_vanixiets_top/modules/lib/fleet-convergence.nix ]]; then
             _vanixiets_inside_another=1
           fi
           if [[ -z $_vanixiets_inside_another ]]; then
@@ -80,7 +80,7 @@ in
 
           _vanixiets_agents_context() {
             local root=$PWD tool=${lib.getExe config.packages.apm-context-compile}
-            while [[ ! ( -f $root/apm.yml && -e $root/modules/lib/_fleet-source.nix ) ]]; do
+            while [[ ! ( -f $root/apm.yml && -e $root/modules/lib/fleet-convergence.nix ) ]]; do
               [[ $root == / ]] && return 0
               root=''${root%/*}
               [[ -n $root ]] || root=/

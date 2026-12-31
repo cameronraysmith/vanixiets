@@ -23,8 +23,8 @@ in
       "ntfy"
     ];
     operators = [ "cameron" ];
-    # The way in when the mesh fails; modules/home/core/ssh.nix gives each a
-    # name ending in `-hs`.
+    # The way in when the mesh fails; modules/home/core/ssh.nix has ssh reach
+    # each by its name under `baseDomain`.
     sshTargets = [
       "cinnabar"
       "magnetite"

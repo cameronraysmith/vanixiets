@@ -1,5 +1,6 @@
 {
   lib,
+  inputs,
   writeShellApplication,
   coreutils,
   git,
@@ -9,8 +10,8 @@
   openssh,
   comin-idle-wait,
   clan-cli,
-  activationFloor ? (import ../../../modules/lib/secret-rotation/_activation-floor.nix).commit,
-  source ? import ../../../modules/lib/_fleet-source.nix,
+  activationFloor ? inputs.self.lib.activationFloor.commit,
+  source ? inputs.self.lib.fleetConvergence.source,
   # The allowed-signers file of the release keys. The flake's app gives it from
   # flake.lib.fleetConvergence; without it the program refuses.
   releaseSigners ? null,

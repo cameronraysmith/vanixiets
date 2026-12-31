@@ -1,7 +1,7 @@
 # checks.x86_64-linux.mesh-hosts-obligations: the judge of
 # flake.lib.meshHostsObligations (modules/system/mesh-hosts.nix) accepts
 # hosts entries that map every mesh name to exactly the records' addresses, and
-# ignores names outside the fleet's domains and the host's own name. It
+# ignores names outside the fleet's zones and the host's own name. It
 # finds exactly one problem in each mutant: a second address for a name
 # (the conflicting-address case), a missing name, a moved address, a stray
 # name, and a site's name and the bare site domain, which only the resolvers
@@ -19,9 +19,9 @@
     { pkgs, system, ... }:
     let
       o = self.lib.meshHostsObligations;
-      inherit (self.lib.fleet) domains siteDomain;
-      # Another of the fleet's domains than the site domain.
-      domain = lib.head (lib.remove siteDomain domains);
+      inherit (self.lib.fleet) siteDomain zones;
+      # Another of the fleet's zones than the site domain.
+      domain = lib.head (lib.remove siteDomain zones);
       a = "a.${domain}";
       svc = "svc.${domain}";
       b = "b.${domain}";

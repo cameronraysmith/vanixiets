@@ -5,6 +5,7 @@
 # source: https://github.com/quarto-dev/quarto-cli
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   autoPatchelfHook,
@@ -14,8 +15,7 @@
 
 let
   inherit (stdenv.hostPlatform) system;
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "quarto-bin"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "quarto-bin"; })
     pin
     pinPlan
     ;

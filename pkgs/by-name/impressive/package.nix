@@ -10,6 +10,7 @@
 # .#realize-pin -- impressive <version>` realizes one.
 {
   lib,
+  inputs,
   stdenv,
   python3Packages,
   fetchurl,
@@ -21,8 +22,7 @@
   SDL2,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "impressive"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "impressive"; })
     pin
     pinPlan
     ;

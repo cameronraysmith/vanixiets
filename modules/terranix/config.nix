@@ -8,7 +8,7 @@
       ...
     }:
     let
-      secret = import ./_secret.nix { inherit lib pkgs; };
+      secret = self.lib.terranixSecret pkgs;
       inherit (config.terranix.terranixConfigurations.terraform) result;
 
       # OpenTofu with required providers

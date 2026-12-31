@@ -57,6 +57,10 @@ in
           "the post of ${rule}(, ${rule})* failed [(]HTTP (${status}|none)[)]";
         "posts have waited for \${waited}s" = "posts have waited for [0-9]+s";
         "the transition file could not be written" = "the transition file could not be written";
+        "the file of the evaluated span could not be written" =
+          "the file of the evaluated span could not be written";
+        "no query failed, but these rules were not evaluated: $unjudged" =
+          "no query failed, but these rules were not evaluated: (${rule}(, ${rule})*|rules it could not count)";
       };
       leftOut = {
         "no attribution for host label %q" = "the label is text of the store";

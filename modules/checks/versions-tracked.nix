@@ -18,7 +18,7 @@ let
     "modules/kubernetes/images.json" =
       "k3s, Flux (flux.nix), its operator (flux-web-ui's pin) and nixkube name these images";
     "modules/lib/hosts.nix" = "a host's stateVersion, which stays";
-    "modules/lib/secret-rotation/_activation-floor.nix" = "a commit of this repository";
+    "modules/lib/secret-rotation/activation-floor.nix" = "a commit of this repository";
     "modules/nixos/omnigraph-server.nix" = "the release that created the stored data, which stays";
     "modules/nixpkgs/overlays/gh-stack.nix" =
       "the commit of nixpkgs' release, which structure-release-alignment-gh-stack-tag holds";
@@ -31,7 +31,7 @@ let
     "pkgs/by-name/omnigent/{package,frizbee}.nix" = "what the tracked release of omnigent asks for";
     "pkgs/by-name/omp-fastembed-runtime/package.nix" =
       "the model omp's own fastembed fetches, for a test";
-    "pkgs/by-name/prose-gate/kit/_package.nix" = ownProgram;
+    "pkgs/by-name/prose-gate/package.nix" = ownProgram;
     "pkgs/by-name/tart-guest-agent/package.nix" =
       "the version's name; its commit is tracked in modules/vm-tests/darwin/base.nix";
   };
@@ -57,7 +57,6 @@ let
         ])
         (
           lib.fileset.unions [
-            ../../modules/_disabled
             ../../modules/checks
             ../../pkgs/by-name/realize-pin/tests
             ../../pkgs/disabled

@@ -14,16 +14,11 @@
   ...
 }:
 let
-  moved = import ./_moved-source.nix { inherit config lib withSystem; };
+  moved = self.lib.movedSource { };
   movedFacts =
     moved.convergence.factsOf "pyrite"
-      (import ./_converging-host.nix {
-        inherit
-          self
-          inputs
-          withSystem
-          signers
-          ;
+      (self.lib.convergingHost {
+        inherit signers;
         module =
           (import ../system/fleet-convergence.nix {
             inherit (moved) config;
@@ -52,15 +47,7 @@ let
   # enrolled with the fixture signers; their facts are read as the machine
   # checks read a host's.
   builtConfigs = {
-    pyrite =
-      (import ./_converging-host.nix {
-        inherit
-          self
-          inputs
-          withSystem
-          signers
-          ;
-      }).config;
+    pyrite = (self.lib.convergingHost { inherit signers; }).config;
     argentum = builtMac.config;
   };
   builtMac = inputs.nix-darwin.lib.darwinSystem {
@@ -178,21 +165,14 @@ in
         inherit signers;
         steeringKeys = signers;
         inherit (d) source;
-        sourceFile = d.source;
       };
-      # The setting and its file both with a credential, at an address.
-      credentialTo =
-        address:
-        let
-          source = d.source // {
-            inherit address;
-            credential = "/run/token";
-          };
-        in
-        {
-          inherit source;
-          sourceFile = source;
+      # The setting with a credential, at an address.
+      credentialTo = address: {
+        source = d.source // {
+          inherit address;
+          credential = "/run/token";
         };
+      };
       planCase = names: overrides: {
         inherit names;
         problems = if names == null then 0 else 1;
@@ -364,11 +344,6 @@ in
 
       cases = {
         plan-accepted = planCase null { };
-        plan-source-differs-from-file = planCase "_fleet-source.nix" {
-          source = d.source // {
-            directory = "elsewhere";
-          };
-        };
         plan-credential-https = planCase null (credentialTo "https://forge.example/o/r.git");
         plan-credential-ssh = planCase null (credentialTo "git@forge.example:o/r.git");
         plan-credential-ssh-url = planCase null (credentialTo "ssh://git@forge.example/o/r.git");

@@ -2461,17 +2461,17 @@ A requirement relying on this assumption SHALL name it.
 It is true of import-tree at the locked revision, independent of what this fleet builds, that a file whose path under the imported directory has a component beginning with `_` is not imported as a module.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: import-tree `eb1b52eaecc5` `default.nix:64-68,83-87` (the default filter keeps `.nix` files whose path relative to the imported directory has no `/_` infix, unless the caller replaces the initial filter); `modules/_disabled/` relies on it today.
+**Evidence**: import-tree `eb1b52eaecc5` `default.nix:64-68,83-87` (the default filter keeps `.nix` files whose path relative to the imported directory has no `/_` infix, unless the caller replaces the initial filter). No file relies on it: `checks.x86_64-linux.structure-skipped-paths` refuses such a path, since a module with that name would silently not take effect.
 
 #### Scenario: Observed at apply
 
-- **WHEN** the flake is evaluated with `clan/services/otel-collector/_shared.nix` present
-- **THEN** it is not evaluated as a flake-parts module, and only the three files that import it read it
+- **WHEN** a `.nix` file under `modules/` has a path with a part that begins with `_`
+- **THEN** it is not evaluated as a flake-parts module, and `checks.x86_64-linux.structure-skipped-paths` names it
 
 #### Scenario: import-tree changes its filter
 
 - **WHEN** an import-tree update imports underscore-prefixed paths
-- **THEN** this assumption is void; evaluation fails on `_shared.nix`'s arguments, and the shared file is moved out of the tree
+- **THEN** this assumption is void, and the check that refuses such paths loses its reason
 
 ### Requirement: A357 — Setting a ZFS property to its current value changes nothing
 

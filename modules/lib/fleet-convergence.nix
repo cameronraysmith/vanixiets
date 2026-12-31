@@ -147,8 +147,7 @@ let
   # Judge of the plan's data:
   # - `enrolled` and `observeOnly` within `hosts`;
   # - `signers` exactly `steeringKeys`, so a signer is declared nowhere else;
-  # - `source` exactly `sourceFile`, so the hand deploy reads the repository the
-  #   hosts read, and its credential presented to https:// or SSH alone.
+  # - the credential of `source` presented to https:// or SSH alone.
   planProblems =
     {
       hosts,
@@ -157,7 +156,6 @@ let
       signers,
       steeringKeys,
       source,
-      sourceFile,
     }:
     let
       outside =
@@ -169,9 +167,6 @@ let
     ++
       lib.optional (signers != steeringKeys)
         "flake.lib.fleetConvergence.signers is not ${operator}'s meta.steeringKeys, the one place a release signer is declared"
-    ++
-      lib.optional (source != sourceFile)
-        "flake.lib.fleetConvergence.source is not what modules/lib/_fleet-source.nix says, which the hand deploy imports"
     ++ lib.optional (
       source.credential != null
       && builtins.match "https://.+|ssh://.+|[^/:]+@[^/:]+:.+" source.address == null
@@ -695,7 +690,17 @@ in
       gateConfigOf
       healthConfigOf
       ;
-    source = import ./_fleet-source.nix;
+    # The repository the converging hosts and the deploys read. `address` is
+    # https:// or SSH; for SSH the forge's host key must be declared on every
+    # host that reads the repository. `directory` holds the flake, "." for the
+    # repository's top. `credential` is the path, on each of those hosts, of a
+    # token for https:// or of a private key for SSH; null reads without one.
+    # The hand deploy uses the person's own git credentials instead.
+    source = {
+      address = "https://github.com/sciexp/vanixiets.git";
+      directory = ".";
+      credential = null;
+    };
     problems = planProblems {
       inherit
         hosts
@@ -705,7 +710,6 @@ in
         ;
       inherit (config.flake.lib.fleetConvergence) signers;
       inherit (config.flake.lib.fleetConvergence) source;
-      sourceFile = import ./_fleet-source.nix;
     };
   };
 }

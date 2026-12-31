@@ -8,13 +8,14 @@
 # commit's first seven characters.
 {
   fetchFromGitHub,
+  inputs,
   jq,
   lib,
   stdenvNoCC,
 }:
 let
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "pi-openai-server-compaction";
     })
     pin

@@ -143,11 +143,10 @@ in
             "allow rg -n 'just host repair' packages/docs"
             "allow nix build .#fleet-repair"
 
-            # Remote access is allowed to a fleet host by either of its names,
-            # and through a fleet host only.
-            "allow ssh cinnabar.vanixiets.internal uptime"
+            # Remote access is allowed to a fleet host by its name, and through
+            # a fleet host only.
             "allow ssh cinnabar.sciexp.internal uptime"
-            "allow ssh -J root@cinnabar.sciexp.internal cameron@pyrite.vanixiets.internal"
+            "allow ssh -J root@cinnabar.sciexp.internal cameron@pyrite.sciexp.internal"
             "allow scp notes.txt cameron@pyrite.sciexp.internal:"
             "allow rsync -a notes/ pyrite.sciexp.internal:notes/"
             "ask ssh host.example.org"
@@ -282,8 +281,8 @@ in
           # decision, pass is a silent exit for a command that is not curl or wget.
           cases = [
             # A mutating request asks, ntfy's names included.
-            "ask curl -d hi https://ntfy.vanixiets.internal/probe-x"
-            "ask curl -X POST -d hi ntfy.vanixiets.internal/probe-x"
+            "ask curl -d hi https://ntfy.sciexp.internal/probe-x"
+            "ask curl -X POST -d hi ntfy.sciexp.internal/probe-x"
             "ask curl -d hi https://example.org/x"
             "ask curl --request PUT -T notes.txt https://example.org/x"
             "ask curl --request DELETE https://example.org/x"
@@ -307,8 +306,8 @@ in
             "ask curl -sXPOST https://example.org/x"
             # Requests that do not mutate are allowed, as before.
             "allow curl -s https://example.org/x"
-            "allow curl -sSf -o /dev/null -w '%{http_code}' https://ntfy.vanixiets.internal/v1/health"
-            "allow curl -s https://ntfy.vanixiets.internal/v1/health; curl -s https://example.org/x"
+            "allow curl -sSf -o /dev/null -w '%{http_code}' https://ntfy.sciexp.internal/v1/health"
+            "allow curl -s https://ntfy.sciexp.internal/v1/health; curl -s https://example.org/x"
             "allow wget -qO- https://example.org/x"
             # Commands that are not curl or wget pass through unjudged.
             "pass ntfy-send \"probe\" probe-x"

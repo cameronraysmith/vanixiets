@@ -7,6 +7,7 @@
 # release.
 {
   lib,
+  inputs,
   rustPlatform,
   fetchFromGitHub,
   versionCheckHook,
@@ -14,8 +15,7 @@
   zstd,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "turso"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "turso"; })
     pin
     pinPlan
     ;

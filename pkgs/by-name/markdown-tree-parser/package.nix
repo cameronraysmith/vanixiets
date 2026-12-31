@@ -8,12 +8,13 @@
 # `nix run .#realize-pin -- markdown-tree-parser <version>` realizes one.
 {
   lib,
+  inputs,
   buildNpmPackage,
   fetchFromGitHub,
 }:
 let
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "markdown-tree-parser";
     })
     pin

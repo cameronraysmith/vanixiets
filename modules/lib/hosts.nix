@@ -563,8 +563,8 @@ in
     name: host: lib.subtractLists config.flake.lib.parkedServices.${name} host.services
   ) config.flake.fleet.hosts;
 
-  # Every member's and every published service's name under each domain, and the
-  # mesh web services' public names.
+  # Every member's and every published service's names, and the mesh web
+  # services' public names.
   config.flake.lib.meshRecords = lib.concatLists (
     lib.mapAttrsToList (
       hostName: host:

@@ -5,7 +5,7 @@
 # status 3. Then the forced command itself runs refused requests against a
 # fixture forge, with the resolve and cache steps stubbed, and each
 # requests.jsonl record must keep every field known when it was refused (F79).
-# Then it deploys to the fixture target of _deploy-target.nix, a NixOS host
+# Then it deploys to the fixture target of deploy-target.nix, a NixOS host
 # (alpha) or a Mac (beta), which runs the commands the deployer gives it. Each
 # case has the outcome it must end in; `mutants` lists programs that break one
 # rule each, with the case each must fail.
@@ -46,20 +46,12 @@
 # A target that answers no SSH ends unreachable (5) before the commit is
 # evaluated: none of the resolve, cache and vars stand-ins may run (F83).
 # Machine key: a commit is deployed only to a target holding a key it names,
-# by the rows of _machine-key-rule.nix, which the gate's check runs too.
+# by the rows of machine-key-rule.nix, which the gate's check runs too.
 # With deploysDarwin false, a deploy of the darwin target is refused (3)
 # naming the hand deploy, with no hold line appended and nothing run on it.
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
-# fleet-repair, which imports the program, runs over _fleet-repair-cases.nix.
-{
-  config,
-  lib,
-  withSystem,
-  ...
-}:
-let
-  flakeConfig = config;
-in
+# fleet-repair, which imports the program, runs over fleet-repair-cases.nix.
+{ lib, self, ... }:
 {
   perSystem =
     {
@@ -170,17 +162,16 @@ in
         ]
       ];
       append = lib.getExe self'.packages.deploy-record-append;
-      deployingHost = import ./_deploying-host.nix { inherit pkgs lib; };
+      deployingHost = self.lib.deployingHost pkgs;
       inherit (deployingHost) cominState cominBusy;
-      fixtureTarget = import ./_deploy-target.nix {
+      fixtureTarget = self.lib.deployTarget {
         inherit
           pkgs
-          lib
           deployingHost
           append
           ;
       };
-      machineKeyRule = import ./_machine-key-rule.nix { inherit pkgs lib; };
+      machineKeyRule = self.lib.machineKeyRule pkgs;
       # How the program words each refusal of the rule.
       keyRefusals = {
         noneInCommon = "not a key sops/machines/alpha/key.json names";
@@ -198,10 +189,8 @@ in
       program = "${self'.packages.fleet-deploy-request}/bin/.fleet-deploy-request-wrapped";
       idleWait = lib.getExe self'.packages.comin-idle-wait;
       token = "fixture-token";
-      privateForge = import ./_private-forge.nix { inherit pkgs; };
-      movedSource = import ./_moved-source.nix {
-        config = flakeConfig;
-        inherit lib withSystem;
+      privateForge = self'.packages.private-forge;
+      movedSource = self.lib.movedSource {
         credential = "${pkgs.writeText "fixture-token" token}";
       };
       # The closure the flake a reference names has: the file beside it.
@@ -416,10 +405,9 @@ in
         sshCommand = fixtureTarget.ssh;
       };
       deployConfig = pkgs.writeText "fleet-deploy-deploy-fixture.json" (builtins.toJSON deploySettings);
-      repairs = import ./_fleet-repair-cases.nix {
+      repairs = self.lib.fleetRepairCases {
         inherit
           pkgs
-          lib
           self'
           target
           previousClosure

@@ -2,13 +2,13 @@
 # clan ingress role imports on magnetite (see service.nix).
 { config, ... }:
 let
-  inherit (import ./_shared.nix { inherit config; })
-    flakeLib
-    schema
+  nixosModules = config.flake.modules.nixos;
+  flakeLib = config.flake.lib;
+  schema = flakeLib.otelCollectorSchema;
+  inherit (flakeLib.otelCollector)
     credentialsDir
     loopbackHandoff
     queueBytes
-    collectorCore
     ;
 in
 {
@@ -48,7 +48,7 @@ in
       };
     in
     {
-      imports = [ collectorCore ];
+      imports = [ nixosModules.otel-collector-core ];
 
       vanixiets.otelCollector.ingress = true;
 

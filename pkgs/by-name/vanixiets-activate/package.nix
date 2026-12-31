@@ -1,5 +1,6 @@
 {
   lib,
+  inputs,
   writeShellApplication,
   coreutils,
   gawk,
@@ -8,10 +9,10 @@
   vanixiets-root,
   comin-idle-wait,
   nix,
-  source ? import ../../../modules/lib/_fleet-source.nix,
+  source ? inputs.self.lib.fleetConvergence.source,
   activationFloors ? (
     let
-      floor = import ../../../modules/lib/secret-rotation/_activation-floor.nix;
+      floor = inputs.self.lib.activationFloor;
     in
     [
       floor.commit

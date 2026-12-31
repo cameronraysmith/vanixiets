@@ -281,7 +281,7 @@ outputs =
   flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
 ```
 
-This scans `modules/` recursively and imports every `.nix` file as a flake-parts module, skipping any path containing `/_`, such as `modules/_disabled/`.
+This scans `modules/` recursively and imports every `.nix` file as a flake-parts module, skipping any path containing `/_`.
 
 **Module system integration**:
 

@@ -1,3 +1,4 @@
+{ self, ... }:
 {
   flake.modules.terranix.cloudflare =
     {
@@ -7,7 +8,7 @@
       ...
     }:
     let
-      secret = import ./_secret.nix { inherit lib pkgs; };
+      secret = self.lib.terranixSecret pkgs;
     in
     {
       # Required provider

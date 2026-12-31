@@ -8,6 +8,10 @@
 HD_COMMITS = {n: f"c{n}" * 20 for n in range(1, 4)}
 HD_RELEASED = {1: 50, 2: 9, 3: 1}
 HD_OTHER_COMMIT = "ab" * 20
+HD_LINK = "https://github.com/sciexp/vanixiets/commit/"
+# Perses draws a cell without a link when the address has no scheme of the web;
+# with an empty address it would link to the page itself.
+NO_LINK = "none:"
 
 # host, way, commit, closure, changed, activated, ended at, ended, began
 HD_DEPLOYS = (
@@ -143,9 +147,9 @@ def deployments_without_rows(range_end):
         "unknown/0": [[range_end, len(servers)]],
         "bad/0": [[range_end, -1]],
         "merges/0": [[range_end, -1]],
-        "servers/0": [[range_end, 0, host, *["unknown"] * 6, "over 30 days ago"] for host in servers],
-        "release/0": [["none yet", "-", "unknown", "unknown", "never", 0, range_end]],
-        "deploys_bad/0": [[range_end * 1000, 0, "unknown", *[""] * 7]],
+        "servers/0": [[range_end, 0, host, *["unknown"] * 3, NO_LINK, *["unknown"] * 3, "over 30 days ago"] for host in servers],
+        "release/0": [["none yet", NO_LINK, "-", "unknown", "unknown", "never", 0, range_end]],
+        "deploys_bad/0": [[range_end * 1000, 0, "unknown", "", "", "", NO_LINK, "", "", "", ""]],
         "per_day/0": [],
         "per_day/1": [],
         "per_day/2": [],
@@ -161,15 +165,19 @@ def deployments_expected(now):
     def ny(hours_ago):
         return new_york(now - round(hours_ago * 3600))
 
+    def version(release):
+        """A release's number and commit as a cell, and the cell's link."""
+        return f"release {release} · {HD_COMMITS[release][:12]}", HD_LINK + HD_COMMITS[release]
+
     def deploy(began, host, how, what, changed, ended, minutes, why=""):
-        return [(now - round(began * 3600)) * 1_000_000, 0, ny(began), host, how, what, changed, ended, minutes, why]
+        return [(now - round(began * 3600)) * 1_000_000, 0, ny(began), host, how, *what, changed, ended, minutes, why]
 
     def days(*counts):
         return [[end - (HD_DAYS - i) * DAY * 1000, count] for i, count in enumerate(counts)]
 
-    rolled_back = deploy(0.6, "hd-back", "automatic", "release 3", "yes", "rolled back", "12.0", "unit demo failed")
-    refused = deploy(3.1, "hd-turn", "manual", "release 3", "no", "refused", "6.0")
-    unhealthy = deploy(5.1, "hd-other", "manual", f"main {HD_OTHER_COMMIT[:12]}", "yes", "unhealthy", "12.0")
+    rolled_back = deploy(0.6, "hd-back", "automatic", version(3), "yes", "rolled back", "12.0", "unit demo failed")
+    refused = deploy(3.1, "hd-turn", "manual", version(3), "no", "refused", "6.0")
+    unhealthy = deploy(5.1, "hd-other", "manual", (f"main {HD_OTHER_COMMIT[:12]}", HD_LINK + HD_OTHER_COMMIT), "yes", "unhealthy", "12.0")
     return {
         "filled/0": [[end, 0, ny(0.1)]],
         # hd-back and hd-late run release 1.
@@ -180,18 +188,18 @@ def deployments_expected(now):
         "bad/0": [[end, 2]],
         "merges/0": [[end, 2]],
         "servers/0": [
-            [end, 0, "hd-back", "no", "yes", "release 1", ny(49.6), "automatic", "healthy", ny(0.01)],
-            [end, 0, "hd-boot", "no", "no", "release 2", ny(2), "reboot", "not a deployment", ny(0.01)],
-            [end, 0, "hd-laptop", "no", "unknown", "release 1", ny(47.1), "automatic", "healthy", ny(0.01)],
-            [end, 0, "hd-late", "no", "yes", "release 1", ny(49.1), "manual", "not recorded", ny(0.01)],
-            [end, 0, "hd-never", *["unknown"] * 6, "over 30 days ago"],
-            [end, 0, "hd-new", "yes", "no", "release 3", ny(0.8), "automatic", "healthy", ny(0.01)],
-            [end, 0, "hd-other", "unknown", "unknown", "unknown", ny(5.1), "manual", "unhealthy", ny(0.01)],
-            [end, 0, "hd-same", "yes", "no", "release 3", ny(47.5), "automatic", "healthy", ny(0.01)],
-            [end, 0, "hd-silent", "no", "unknown", "release 1", ny(28.1), "rollback", "not a deployment", ny(26)],
-            [end, 0, "hd-turn", "no", "no", "release 2", ny(8.1), "requested by an agent", "healthy", ny(0.01)],
+            [end, 0, "hd-back", "no", "yes", *version(1), ny(49.6), "automatic", "healthy", ny(0.01)],
+            [end, 0, "hd-boot", "no", "no", *version(2), ny(2), "reboot", "not a deployment", ny(0.01)],
+            [end, 0, "hd-laptop", "no", "unknown", *version(1), ny(47.1), "automatic", "healthy", ny(0.01)],
+            [end, 0, "hd-late", "no", "yes", *version(1), ny(49.1), "manual", "not recorded", ny(0.01)],
+            [end, 0, "hd-never", *["unknown"] * 3, NO_LINK, *["unknown"] * 3, "over 30 days ago"],
+            [end, 0, "hd-new", "yes", "no", *version(3), ny(0.8), "automatic", "healthy", ny(0.01)],
+            [end, 0, "hd-other", "unknown", "unknown", "unknown", NO_LINK, ny(5.1), "manual", "unhealthy", ny(0.01)],
+            [end, 0, "hd-same", "yes", "no", *version(3), ny(47.5), "automatic", "healthy", ny(0.01)],
+            [end, 0, "hd-silent", "no", "unknown", *version(1), ny(28.1), "rollback", "not a deployment", ny(26)],
+            [end, 0, "hd-turn", "no", "no", *version(2), ny(8.1), "requested by an agent", "healthy", ny(0.01)],
         ],
-        "release/0": [[f"release 3, main {HD_COMMITS[3][:12]}", ny(1), f"2, oldest merged {ny(24)}", "a signed release", ny(0.1), 0, end]],
+        "release/0": [[*version(3), ny(1), f"2, oldest merged {ny(24)}", "a signed release", ny(0.1), 0, end]],
         "deploys_bad/0": [rolled_back, refused, unhealthy],
         # Days end at the hour of `now`: the last holds what began less than
         # 24 hours ago, the one before 30.1, 47.1 and 47.5, and the one before
@@ -217,18 +225,18 @@ def deployments_expected(now):
             [end, 0, "hd-turn", 2, 0, 0, 1, 0, 1],
         ],
         "deploys/0": [
-            deploy(0.1, "hd-laptop", "automatic", "release 3", "not known", "in progress", ""),
+            deploy(0.1, "hd-laptop", "automatic", version(3), "not known", "in progress", ""),
             rolled_back,
-            deploy(0.8, "hd-new", "automatic", "release 3", "yes", "healthy", "6.0"),
+            deploy(0.8, "hd-new", "automatic", version(3), "yes", "healthy", "6.0"),
             refused,
             unhealthy,
-            deploy(7.1, "hd-boot", "automatic", "release 2", "yes", "healthy", "12.0"),
-            deploy(8.1, "hd-turn", "requested by an agent", "release 2", "yes", "healthy", "12.0"),
-            deploy(30.1, "hd-silent", "automatic", "release 1", "yes", "healthy", "12.0"),
-            deploy(47.1, "hd-laptop", "automatic", "release 1", "yes", "healthy", "12.0"),
-            deploy(47.5, "hd-same", "automatic", "release 1", "yes", "healthy", "12.0"),
-            deploy(49.1, "hd-late", "manual", "release 1", "yes", "not recorded", ""),
-            deploy(49.6, "hd-back", "automatic", "release 1", "yes", "healthy", "12.0"),
+            deploy(7.1, "hd-boot", "automatic", version(2), "yes", "healthy", "12.0"),
+            deploy(8.1, "hd-turn", "requested by an agent", version(2), "yes", "healthy", "12.0"),
+            deploy(30.1, "hd-silent", "automatic", version(1), "yes", "healthy", "12.0"),
+            deploy(47.1, "hd-laptop", "automatic", version(1), "yes", "healthy", "12.0"),
+            deploy(47.5, "hd-same", "automatic", version(1), "yes", "healthy", "12.0"),
+            deploy(49.1, "hd-late", "manual", version(1), "yes", "not recorded", ""),
+            deploy(49.6, "hd-back", "automatic", version(1), "yes", "healthy", "12.0"),
         ],
     }
 
@@ -249,6 +257,7 @@ DEPLOYMENT_MUTANTS = {
     "badBeforeRange": ("bad/0", "to_timestamp_millis($__from)", "to_timestamp_millis(0)"),
     "oldestHead": ("merges/0", """(ORDER BY h."ts" DESC)""", """(ORDER BY h."ts")"""),
     "oldestRelease": ("release/0", """(ORDER BY "position" DESC)""", """(ORDER BY "position")"""),
+    "linkOfNewest": ("servers/0", """c."position" = p."position\"""", """c."position" = n."newest\""""),
     "blockedLeftOut": ("deploys_bad/0", ", 'refused', 'unreachable', 'busy'", ""),
     "unhealthyPerDay": ("per_day/0", """ AND d."ended" = 'healthy'""", ""),
     "inProgressLeftOut": ("per_day/1", """d."ended" IS NULL OR """, ""),

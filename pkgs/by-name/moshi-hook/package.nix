@@ -14,14 +14,14 @@
 # the ones the vendor published.
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   versionCheckHook,
 }:
 let
   inherit (stdenv.hostPlatform) system;
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "moshi-hook"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "moshi-hook"; })
     pin
     pinPlan
     ;

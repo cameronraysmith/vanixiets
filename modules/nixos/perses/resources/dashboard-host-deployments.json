@@ -72,14 +72,14 @@
               "x": 0,
               "y": 4,
               "width": 24,
-              "height": 5,
+              "height": 6,
               "content": {
                 "$ref": "#/spec/panels/servers"
               }
             },
             {
               "x": 0,
-              "y": 9,
+              "y": 10,
               "width": 24,
               "height": 3,
               "content": {
@@ -560,7 +560,17 @@
                       },
                       "textColor": "#7d8590"
                     }
-                  ]
+                  ],
+                  "dataLink": {
+                    "url": "${__data.fields[\"link\"]:raw}",
+                    "title": "Show the commit on GitHub",
+                    "openNewTab": true
+                  },
+                  "width": 200
+                },
+                {
+                  "name": "link",
+                  "hide": true
                 },
                 {
                   "name": "since",
@@ -690,7 +700,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", s.\"host\" AS \"server\", s.\"on_newest\" AS \"on_newest\", s.\"late\" AS \"late\",\n       CASE WHEN s.\"runs\" IS NULL THEN 'unknown' ELSE concat('release ', CAST(s.\"runs\" AS STRING)) END AS \"runs\",\n       coalesce(to_char(arrow_cast(s.\"since\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), 'unknown') AS \"since\",\n       CASE s.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' WHEN 'boot' THEN 'reboot' WHEN 'way_back' THEN 'rollback' ELSE 'unknown' END AS \"how\",\n       CASE WHEN s.\"since\" IS NULL THEN 'unknown' WHEN s.\"way\" IN ('boot', 'way_back') THEN 'not a deployment' WHEN s.\"ended\" = 'not_known' THEN 'not recorded' ELSE replace(coalesce(s.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN s.\"heard\" IS NULL THEN 'over 30 days ago' ELSE to_char(arrow_cast(s.\"heard\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') END AS \"heard\"\nFROM (SELECT h.\"host\" AS \"host\", h.\"hours\" AS \"hours\", h.\"laptop\" AS \"laptop\", d.\"began\" AS \"since\", d.\"way\" AS \"way\", d.\"ended\" AS \"ended\", d.\"closure\" AS \"closure\",\n        p.\"position\" AS \"runs\", n.\"newest\" AS \"newest\", l.\"due\" AS \"due\", s.\"heard\" AS \"heard\",\n        CASE WHEN n.\"newest\" IS NULL OR p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'yes' ELSE 'no' END AS \"on_newest\",\n        CASE WHEN s.\"heard\" IS NULL OR s.\"heard\" < now() - INTERVAL '1 day' THEN 'unknown'\n             WHEN p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'no'\n             WHEN h.\"laptop\" THEN 'unknown' WHEN p.\"position\" < l.\"due\" THEN 'yes' ELSE 'no' END AS \"late\"\n FROM (VALUES ('argentum', 24, true), ('cinnabar', 4, false), ('magnetite', 4, false), ('pyrite', 24, true), ('rosegold', 24, true), ('stibnite', 24, true)) AS h (\"host\", \"hours\", \"laptop\")\n CROSS JOIN (SELECT max(\"position\") AS \"newest\" FROM \"devloop\".\"release\") AS n\n LEFT JOIN (SELECT v.\"host\" AS \"host\", max(r.\"position\") AS \"due\" FROM (VALUES ('argentum', 24), ('cinnabar', 4), ('magnetite', 4), ('pyrite', 24), ('rosegold', 24), ('stibnite', 24)) AS v (\"host\", \"hours\")\n            CROSS JOIN \"devloop\".\"release\" AS r WHERE to_unixtime(r.\"ts\") <= to_unixtime(now()) - v.\"hours\" * 3600 GROUP BY v.\"host\") AS l ON l.\"host\" = h.\"host\"\n LEFT JOIN (SELECT o.\"host\" AS \"host\", o.\"began\" AS \"began\", o.\"way\" AS \"way\", o.\"ended\" AS \"ended\", o.\"closure\" AS \"closure\"\n            FROM (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"began\", x.\"way\", x.\"ended\", x.\"closure\", row_number() OVER (PARTITION BY CAST(x.\"host\" AS STRING) ORDER BY x.\"began\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy\" AS x WHERE x.\"activated_at\" IS NOT NULL AND x.\"ended\" <> 'rolled_back') AS o WHERE o.\"rn\" = 1) AS d ON d.\"host\" = h.\"host\"\n LEFT JOIN (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"closure\" AS \"closure\", max(r.\"position\") AS \"position\"\n            FROM (SELECT \"host\", \"closure\", \"commit\" FROM \"devloop\".\"deploy\" WHERE \"ended\" IN ('healthy', 'not_known', 'unhealthy')\n                  UNION ALL SELECT \"host\", \"closure\", \"commit\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'converged') AS x\n            JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = x.\"commit\" GROUP BY CAST(x.\"host\" AS STRING), x.\"closure\") AS p ON p.\"host\" = h.\"host\" AND p.\"closure\" = d.\"closure\"\n LEFT JOIN (SELECT CAST(m.\"host_name\" AS STRING) AS \"host\", max(m.\"greptime_timestamp\") AS \"heard\" FROM \"fleet\".\"system_memory_usage_bytes\" AS m\n            WHERE m.\"greptime_timestamp\" >= now() - INTERVAL '30 days' GROUP BY CAST(m.\"host_name\" AS STRING)) AS s ON s.\"host\" = h.\"host\") AS s ORDER BY s.\"host\""
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", s.\"host\" AS \"server\", s.\"on_newest\" AS \"on_newest\", s.\"late\" AS \"late\",\n       CASE WHEN s.\"runs\" IS NULL THEN 'unknown' ELSE concat('release ', CAST(s.\"runs\" AS STRING), ' · ', substr(s.\"commit\", 1, 12)) END AS \"runs\", CASE WHEN s.\"commit\" IS NULL THEN 'none:' ELSE concat('https://github.com/sciexp/vanixiets/commit/', s.\"commit\") END AS \"link\",\n       coalesce(to_char(arrow_cast(s.\"since\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), 'unknown') AS \"since\",\n       CASE s.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' WHEN 'boot' THEN 'reboot' WHEN 'way_back' THEN 'rollback' ELSE 'unknown' END AS \"how\",\n       CASE WHEN s.\"since\" IS NULL THEN 'unknown' WHEN s.\"way\" IN ('boot', 'way_back') THEN 'not a deployment' WHEN s.\"ended\" = 'not_known' THEN 'not recorded' ELSE replace(coalesce(s.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN s.\"heard\" IS NULL THEN 'over 30 days ago' ELSE to_char(arrow_cast(s.\"heard\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') END AS \"heard\"\nFROM (SELECT h.\"host\" AS \"host\", h.\"hours\" AS \"hours\", h.\"laptop\" AS \"laptop\", d.\"began\" AS \"since\", d.\"way\" AS \"way\", d.\"ended\" AS \"ended\", d.\"closure\" AS \"closure\",\n        p.\"position\" AS \"runs\", c.\"commit\" AS \"commit\", n.\"newest\" AS \"newest\", l.\"due\" AS \"due\", s.\"heard\" AS \"heard\",\n        CASE WHEN n.\"newest\" IS NULL OR p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'yes' ELSE 'no' END AS \"on_newest\",\n        CASE WHEN s.\"heard\" IS NULL OR s.\"heard\" < now() - INTERVAL '1 day' THEN 'unknown'\n             WHEN p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'no'\n             WHEN h.\"laptop\" THEN 'unknown' WHEN p.\"position\" < l.\"due\" THEN 'yes' ELSE 'no' END AS \"late\"\n FROM (VALUES ('argentum', 24, true), ('cinnabar', 4, false), ('magnetite', 4, false), ('pyrite', 24, true), ('rosegold', 24, true), ('stibnite', 24, true)) AS h (\"host\", \"hours\", \"laptop\")\n CROSS JOIN (SELECT max(\"position\") AS \"newest\" FROM \"devloop\".\"release\") AS n\n LEFT JOIN (SELECT v.\"host\" AS \"host\", max(r.\"position\") AS \"due\" FROM (VALUES ('argentum', 24), ('cinnabar', 4), ('magnetite', 4), ('pyrite', 24), ('rosegold', 24), ('stibnite', 24)) AS v (\"host\", \"hours\")\n            CROSS JOIN \"devloop\".\"release\" AS r WHERE to_unixtime(r.\"ts\") <= to_unixtime(now()) - v.\"hours\" * 3600 GROUP BY v.\"host\") AS l ON l.\"host\" = h.\"host\"\n LEFT JOIN (SELECT o.\"host\" AS \"host\", o.\"began\" AS \"began\", o.\"way\" AS \"way\", o.\"ended\" AS \"ended\", o.\"closure\" AS \"closure\"\n            FROM (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"began\", x.\"way\", x.\"ended\", x.\"closure\", row_number() OVER (PARTITION BY CAST(x.\"host\" AS STRING) ORDER BY x.\"began\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy\" AS x WHERE x.\"activated_at\" IS NOT NULL AND x.\"ended\" <> 'rolled_back') AS o WHERE o.\"rn\" = 1) AS d ON d.\"host\" = h.\"host\"\n LEFT JOIN (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"closure\" AS \"closure\", max(r.\"position\") AS \"position\"\n            FROM (SELECT \"host\", \"closure\", \"commit\" FROM \"devloop\".\"deploy\" WHERE \"ended\" IN ('healthy', 'not_known', 'unhealthy')\n                  UNION ALL SELECT \"host\", \"closure\", \"commit\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'converged') AS x\n            JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = x.\"commit\" GROUP BY CAST(x.\"host\" AS STRING), x.\"closure\") AS p ON p.\"host\" = h.\"host\" AND p.\"closure\" = d.\"closure\"\n LEFT JOIN (SELECT \"position\", max(\"commit\") AS \"commit\" FROM \"devloop\".\"release\" GROUP BY \"position\") AS c ON c.\"position\" = p.\"position\"\n LEFT JOIN (SELECT CAST(m.\"host_name\" AS STRING) AS \"host\", max(m.\"greptime_timestamp\") AS \"heard\" FROM \"fleet\".\"system_memory_usage_bytes\" AS m\n            WHERE m.\"greptime_timestamp\" >= now() - INTERVAL '30 days' GROUP BY CAST(m.\"host_name\" AS STRING)) AS s ON s.\"host\" = h.\"host\") AS s ORDER BY s.\"host\""
                   }
                 }
               }
@@ -712,7 +722,17 @@
               "columnSettings": [
                 {
                   "name": "newest_release",
-                  "header": "Latest release"
+                  "header": "Latest release",
+                  "dataLink": {
+                    "url": "${__data.fields[\"link\"]:raw}",
+                    "title": "Show the commit on GitHub",
+                    "openNewTab": true
+                  },
+                  "width": 200
+                },
+                {
+                  "name": "link",
+                  "hide": true
                 },
                 {
                   "name": "signed",
@@ -752,7 +772,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT CASE WHEN n.\"commit\" IS NULL THEN 'none yet' ELSE concat('release ', CAST(n.\"position\" AS STRING), ', main ', substr(n.\"commit\", 1, 12)) END AS \"newest_release\",\n       coalesce(to_char(arrow_cast(n.\"ts\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), '-') AS \"signed\",\n       CASE WHEN d.\"unreleased\" IS NULL THEN 'unknown' WHEN d.\"unreleased\" = 0 THEN 'none' ELSE concat(CAST(d.\"unreleased\" AS STRING), ', oldest merged ', to_char(arrow_cast(d.\"unreleased_since\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M')) END AS \"merges_waiting\",\n       CASE WHEN d.\"head\" IS NULL THEN 'unknown' WHEN s.\"release\" IS NULL THEN concat('not a signed release: ', substr(d.\"head\", 1, 12)) ELSE 'a signed release' END AS \"deploy_head\",\n       coalesce(to_char(arrow_cast(d.\"ts\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), 'never') AS \"read\",\n       0 AS \"value\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"commit\" END) AS \"commit\", max(o.\"position\") AS \"position\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"ts\" END) AS \"ts\"\n   FROM (SELECT \"commit\", \"position\", \"ts\", row_number() OVER (ORDER BY \"position\" DESC) AS \"rn\" FROM \"devloop\".\"release\") AS o) AS n\nCROSS JOIN (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"head\" END) AS \"head\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"unreleased\" END) AS \"unreleased\",\n                   max(CASE WHEN o.\"rn\" = 1 THEN o.\"unreleased_since\" END) AS \"unreleased_since\", max(o.\"ts\") AS \"ts\"\n            FROM (SELECT CAST(\"head\" AS STRING) AS \"head\", \"unreleased\", \"unreleased_since\", \"ts\", row_number() OVER (ORDER BY \"ts\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy_head\" WHERE \"ts\" >= now() - INTERVAL '30 days') AS o) AS d\nLEFT JOIN (SELECT CAST(\"release\" AS STRING) AS \"release\" FROM \"devloop\".\"release\") AS s ON s.\"release\" = d.\"head\""
+                    "query": "SELECT CASE WHEN n.\"commit\" IS NULL THEN 'none yet' ELSE concat('release ', CAST(n.\"position\" AS STRING), ' · ', substr(n.\"commit\", 1, 12)) END AS \"newest_release\", CASE WHEN n.\"commit\" IS NULL THEN 'none:' ELSE concat('https://github.com/sciexp/vanixiets/commit/', n.\"commit\") END AS \"link\",\n       coalesce(to_char(arrow_cast(n.\"ts\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), '-') AS \"signed\",\n       CASE WHEN d.\"unreleased\" IS NULL THEN 'unknown' WHEN d.\"unreleased\" = 0 THEN 'none' ELSE concat(CAST(d.\"unreleased\" AS STRING), ', oldest merged ', to_char(arrow_cast(d.\"unreleased_since\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M')) END AS \"merges_waiting\",\n       CASE WHEN d.\"head\" IS NULL THEN 'unknown' WHEN s.\"release\" IS NULL THEN concat('not a signed release: ', substr(d.\"head\", 1, 12)) ELSE 'a signed release' END AS \"deploy_head\",\n       coalesce(to_char(arrow_cast(d.\"ts\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), 'never') AS \"read\",\n       0 AS \"value\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"commit\" END) AS \"commit\", max(o.\"position\") AS \"position\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"ts\" END) AS \"ts\"\n   FROM (SELECT \"commit\", \"position\", \"ts\", row_number() OVER (ORDER BY \"position\" DESC) AS \"rn\" FROM \"devloop\".\"release\") AS o) AS n\nCROSS JOIN (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"head\" END) AS \"head\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"unreleased\" END) AS \"unreleased\",\n                   max(CASE WHEN o.\"rn\" = 1 THEN o.\"unreleased_since\" END) AS \"unreleased_since\", max(o.\"ts\") AS \"ts\"\n            FROM (SELECT CAST(\"head\" AS STRING) AS \"head\", \"unreleased\", \"unreleased_since\", \"ts\", row_number() OVER (ORDER BY \"ts\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy_head\" WHERE \"ts\" >= now() - INTERVAL '30 days') AS o) AS d\nLEFT JOIN (SELECT CAST(\"release\" AS STRING) AS \"release\" FROM \"devloop\".\"release\") AS s ON s.\"release\" = d.\"head\""
                   }
                 }
               }
@@ -837,7 +857,17 @@
                       },
                       "textColor": "#7d8590"
                     }
-                  ]
+                  ],
+                  "dataLink": {
+                    "url": "${__data.fields[\"link\"]:raw}",
+                    "title": "Show the commit on GitHub",
+                    "openNewTab": true
+                  },
+                  "width": 200
+                },
+                {
+                  "name": "link",
+                  "hide": true
                 },
                 {
                   "name": "changed",
@@ -949,7 +979,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT b.\"ts\" AS \"ts\", b.\"value\" AS \"value\", b.\"start\" AS \"start\", b.\"host\" AS \"host\", b.\"how\" AS \"how\", b.\"what\" AS \"what\", b.\"changed\" AS \"changed\", b.\"ended\" AS \"ended\", b.\"minutes\" AS \"minutes\", b.\"why\" AS \"why\" FROM (SELECT d.\"began\" AS \"ts\", 0 AS \"value\", to_char(arrow_cast(d.\"began\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"start\", d.\"host\" AS \"host\",\n       CASE d.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' ELSE 'unknown' END AS \"how\",\n       CASE WHEN r.\"position\" IS NOT NULL THEN concat('release ', CAST(r.\"position\" AS STRING)) WHEN d.\"commit\" IS NOT NULL THEN concat('main ', substr(d.\"commit\", 1, 12)) ELSE 'unknown' END AS \"what\",\n       replace(d.\"changed\", '_', ' ') AS \"changed\", CASE d.\"ended\" WHEN 'not_known' THEN 'not recorded' ELSE replace(coalesce(d.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN d.\"ended_at\" IS NULL THEN '' ELSE CAST(round((CAST(d.\"ended_at\" AS BIGINT) - CAST(d.\"began\" AS BIGINT)) / 60000000.0, 1) AS STRING) END AS \"minutes\",\n       coalesce(j.\"reason\", '') AS \"why\"\nFROM \"devloop\".\"deploy\" AS d\nLEFT JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = d.\"commit\"\nLEFT JOIN \"devloop\".\"deploy_record\" AS j ON j.\"kind\" = 'rejected' AND CAST(j.\"host\" AS STRING) = CAST(d.\"host\" AS STRING) AND j.\"ts\" = d.\"ended_at\"\nWHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"ended\" IN ('unhealthy', 'rolled_back', 'failed', 'refused', 'unreachable', 'busy') AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nUNION ALL SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", CASE WHEN (SELECT count(*) FROM \"devloop\".\"deploy\") = 0 THEN 'unknown' ELSE 'none' END AS \"start\", '' AS \"host\", '' AS \"how\", '' AS \"what\", '' AS \"changed\", '' AS \"ended\", '' AS \"minutes\", '' AS \"why\" FROM (SELECT count(*) AS \"n\" FROM \"devloop\".\"deploy\" AS d WHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"ended\" IN ('unhealthy', 'rolled_back', 'failed', 'refused', 'unreachable', 'busy')\n  AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS c WHERE c.\"n\" = 0\n) AS b ORDER BY b.\"ts\" DESC LIMIT 100"
+                    "query": "SELECT b.\"ts\" AS \"ts\", b.\"value\" AS \"value\", b.\"start\" AS \"start\", b.\"host\" AS \"host\", b.\"how\" AS \"how\", b.\"what\" AS \"what\", b.\"link\" AS \"link\", b.\"changed\" AS \"changed\", b.\"ended\" AS \"ended\", b.\"minutes\" AS \"minutes\", b.\"why\" AS \"why\" FROM (SELECT d.\"began\" AS \"ts\", 0 AS \"value\", to_char(arrow_cast(d.\"began\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"start\", d.\"host\" AS \"host\",\n       CASE d.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' ELSE 'unknown' END AS \"how\",\n       CASE WHEN r.\"position\" IS NOT NULL THEN concat('release ', CAST(r.\"position\" AS STRING), ' · ', substr(d.\"commit\", 1, 12)) WHEN d.\"commit\" IS NOT NULL THEN concat('main ', substr(d.\"commit\", 1, 12)) ELSE 'unknown' END AS \"what\", CASE WHEN d.\"commit\" IS NULL THEN 'none:' ELSE concat('https://github.com/sciexp/vanixiets/commit/', d.\"commit\") END AS \"link\",\n       replace(d.\"changed\", '_', ' ') AS \"changed\", CASE d.\"ended\" WHEN 'not_known' THEN 'not recorded' ELSE replace(coalesce(d.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN d.\"ended_at\" IS NULL THEN '' ELSE CAST(round((CAST(d.\"ended_at\" AS BIGINT) - CAST(d.\"began\" AS BIGINT)) / 60000000.0, 1) AS STRING) END AS \"minutes\",\n       coalesce(j.\"reason\", '') AS \"why\"\nFROM \"devloop\".\"deploy\" AS d\nLEFT JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = d.\"commit\"\nLEFT JOIN \"devloop\".\"deploy_record\" AS j ON j.\"kind\" = 'rejected' AND CAST(j.\"host\" AS STRING) = CAST(d.\"host\" AS STRING) AND j.\"ts\" = d.\"ended_at\"\nWHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"ended\" IN ('unhealthy', 'rolled_back', 'failed', 'refused', 'unreachable', 'busy') AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nUNION ALL SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", CASE WHEN (SELECT count(*) FROM \"devloop\".\"deploy\") = 0 THEN 'unknown' ELSE 'none' END AS \"start\", '' AS \"host\", '' AS \"how\", '' AS \"what\", 'none:' AS \"link\", '' AS \"changed\", '' AS \"ended\", '' AS \"minutes\", '' AS \"why\" FROM (SELECT count(*) AS \"n\" FROM \"devloop\".\"deploy\" AS d WHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"ended\" IN ('unhealthy', 'rolled_back', 'failed', 'refused', 'unreachable', 'busy')\n  AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS c WHERE c.\"n\" = 0\n) AS b ORDER BY b.\"ts\" DESC LIMIT 100"
                   }
                 }
               }
@@ -1205,7 +1235,17 @@
                       },
                       "textColor": "#7d8590"
                     }
-                  ]
+                  ],
+                  "dataLink": {
+                    "url": "${__data.fields[\"link\"]:raw}",
+                    "title": "Show the commit on GitHub",
+                    "openNewTab": true
+                  },
+                  "width": 200
+                },
+                {
+                  "name": "link",
+                  "hide": true
                 },
                 {
                   "name": "changed",
@@ -1317,7 +1357,7 @@
                       "kind": "GreptimeDBDatasource",
                       "name": "greptimedb-sql"
                     },
-                    "query": "SELECT d.\"began\" AS \"ts\", 0 AS \"value\", to_char(arrow_cast(d.\"began\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"start\", d.\"host\" AS \"host\",\n       CASE d.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' ELSE 'unknown' END AS \"how\",\n       CASE WHEN r.\"position\" IS NOT NULL THEN concat('release ', CAST(r.\"position\" AS STRING)) WHEN d.\"commit\" IS NOT NULL THEN concat('main ', substr(d.\"commit\", 1, 12)) ELSE 'unknown' END AS \"what\",\n       replace(d.\"changed\", '_', ' ') AS \"changed\", CASE d.\"ended\" WHEN 'not_known' THEN 'not recorded' ELSE replace(coalesce(d.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN d.\"ended_at\" IS NULL THEN '' ELSE CAST(round((CAST(d.\"ended_at\" AS BIGINT) - CAST(d.\"began\" AS BIGINT)) / 60000000.0, 1) AS STRING) END AS \"minutes\",\n       coalesce(j.\"reason\", '') AS \"why\"\nFROM \"devloop\".\"deploy\" AS d\nLEFT JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = d.\"commit\"\nLEFT JOIN \"devloop\".\"deploy_record\" AS j ON j.\"kind\" = 'rejected' AND CAST(j.\"host\" AS STRING) = CAST(d.\"host\" AS STRING) AND j.\"ts\" = d.\"ended_at\"\nWHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY d.\"began\" DESC LIMIT 50"
+                    "query": "SELECT d.\"began\" AS \"ts\", 0 AS \"value\", to_char(arrow_cast(d.\"began\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"start\", d.\"host\" AS \"host\",\n       CASE d.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' ELSE 'unknown' END AS \"how\",\n       CASE WHEN r.\"position\" IS NOT NULL THEN concat('release ', CAST(r.\"position\" AS STRING), ' · ', substr(d.\"commit\", 1, 12)) WHEN d.\"commit\" IS NOT NULL THEN concat('main ', substr(d.\"commit\", 1, 12)) ELSE 'unknown' END AS \"what\", CASE WHEN d.\"commit\" IS NULL THEN 'none:' ELSE concat('https://github.com/sciexp/vanixiets/commit/', d.\"commit\") END AS \"link\",\n       replace(d.\"changed\", '_', ' ') AS \"changed\", CASE d.\"ended\" WHEN 'not_known' THEN 'not recorded' ELSE replace(coalesce(d.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN d.\"ended_at\" IS NULL THEN '' ELSE CAST(round((CAST(d.\"ended_at\" AS BIGINT) - CAST(d.\"began\" AS BIGINT)) / 60000000.0, 1) AS STRING) END AS \"minutes\",\n       coalesce(j.\"reason\", '') AS \"why\"\nFROM \"devloop\".\"deploy\" AS d\nLEFT JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = d.\"commit\"\nLEFT JOIN \"devloop\".\"deploy_record\" AS j ON j.\"kind\" = 'rejected' AND CAST(j.\"host\" AS STRING) = CAST(d.\"host\" AS STRING) AND j.\"ts\" = d.\"ended_at\"\nWHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY d.\"began\" DESC LIMIT 50"
                   }
                 }
               }

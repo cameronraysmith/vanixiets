@@ -250,7 +250,7 @@ On each converging host, comin SHALL have exactly one remote, the one `flake.lib
 
 **Reason**: the operator's requirement of 2026-12-23, that the setup also work with a repository that refuses an anonymous read and holds this flake in a subdirectory. The setting is not the whole of a switch of repository, which is not part of this change (design D4).
 
-**Built**: task 2.11. The values stand in `modules/lib/_fleet-source.nix`, and the setting must equal that file, since the hand deploy imports it. A credential is offered to the source's host alone, and a credential with a plain-http address fails evaluation. Today the values are the public repository, its top, and no credential.
+**Built**: task 2.11. The values stand in the setting itself, in `modules/lib/fleet-convergence.nix`, where the hand deploy reads them too. A credential is offered to the source's host alone, and a credential with a plain-http address fails evaluation. Today the values are the public repository, its top, and no credential.
 
 **Outside it**: names of this repository for another purpose, which are the package and documentation releases, the build service's and the merge queue's own registration, and the telemetry views' static queries. Each has to be looked at when the source ever changes (task 2.12). Until 2026-12-23 this requirement said that nothing else under `modules` or `pkgs` names the repository.
 
@@ -261,8 +261,8 @@ On each converging host, comin SHALL have exactly one remote, the one `flake.lib
 - **THEN** comin's remote, the deployer's source and the effects' repository change together, and no reader named here holds the address apart from the setting
 
 #### Scenario: a credential that would travel in the clear
-- **WHEN** the setting names a credential and a plain-http address, or differs from `modules/lib/_fleet-source.nix`
-- **THEN** evaluation fails in the first case, and the plan's judge names the difference in the second
+- **WHEN** the setting names a credential and a plain-http address
+- **THEN** evaluation fails
 
 #### Scenario: a repository that refuses an anonymous read, with the flake in a subdirectory, over fixtures
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` and `checks.x86_64-linux.fleet-converge-health` run against a fixture repository that refuses an anonymous read and holds the flake in a subdirectory

@@ -53,13 +53,15 @@ To take one host off the tailnet, stop its client:
 From any host that is a member:
 
 ```bash
-ssh cinnabar-hs
-ssh magnetite-hs
-ssh pyrite-hs
+ssh cinnabar.sciexp-tailnet.internal
+ssh magnetite.sciexp-tailnet.internal
+ssh pyrite.sciexp-tailnet.internal
 ```
 
 These names go over the tailnet and check the same host keys as the usual names, which go over the mesh.
-`ssh root@pyrite-hs` works as `root@pyrite.vanixiets.internal` does.
+They are the machines' names in the tailnet.
+On a host only ssh finds them, a browser or `ping` does not.
+`ssh root@pyrite.sciexp-tailnet.internal` works as `ssh root@pyrite.sciexp.internal` does.
 The Macs refuse every connection from the tailnet, so there is no such name for them.
 When cinnabar is down, nobody new can join and the relay is gone; a host then reaches another only over a direct path.
 

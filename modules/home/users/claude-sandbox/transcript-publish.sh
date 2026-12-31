@@ -80,7 +80,7 @@ case ${url%.git} in
     exit 0
     ;;
 esac
-if [ ! -e "$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)/modules/lib/_fleet-source.nix" ]; then
+if [ ! -e "$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)/modules/lib/fleet-convergence.nix" ]; then
   record "key=$key pushed=no reason=other-repository cwd=$cwd"
   exit 0
 fi

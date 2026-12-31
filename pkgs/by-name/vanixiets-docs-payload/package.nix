@@ -4,7 +4,7 @@
 # first-party skills (cloudflare/agent-skills-discovery-rfc v0.2.0).
 #
 # `index` is its own derivation over the first-party skill directories
-# (<group>/.apm/skills/*, lib/_plugin-groups.nix), so a skill edit rebuilds the
+# (<group>/.apm/skills/*, flake.lib.pluginGroups), so a skill edit rebuilds the
 # index and this copy and never the astro build or its e2e checks. The remote
 # skills apm adds from other repositories are not in those directories, so they
 # are never republished here.
@@ -13,12 +13,13 @@
 # checks.x86_64-linux.agent-skills-index regulates the index.
 {
   lib,
+  inputs,
   python3,
   runCommand,
   vanixiets-docs,
 }:
 let
-  groups = import ../../../modules/lib/_plugin-groups.nix;
+  groups = inputs.self.lib.pluginGroups;
 
   skills = lib.fileset.toSource {
     inherit (groups) root;

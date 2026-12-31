@@ -11,6 +11,7 @@
 # commit's first seven characters.
 {
   lib,
+  inputs,
   fetchFromGitHub,
   tmuxPlugins,
   makeWrapper,
@@ -23,7 +24,7 @@
 }:
 let
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "tmux-command-palette";
     })
     pin

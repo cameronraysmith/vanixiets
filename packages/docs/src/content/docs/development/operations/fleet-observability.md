@@ -124,7 +124,7 @@ The views are in the project `fleet`:
     The view does not show why a server waits or who holds it; the daily message of `ConvergenceHeldOrWaiting` says so.
   - "Alerts within 2 hours of a deployment" counts a deployment under "No alerts" only when alert rules were evaluated for at least 105 of those 120 minutes.
     It reads that from the rows of `devloop.look` with the source `alerts` and the subject `evaluator`.
-    No program writes such rows yet, so a deployment without an alert counts under "No data".
+    Where such rows are missing, a deployment without an alert counts under "No data".
   - "comin status" shows the last steps of comin, the program that takes releases on each server.
     A fetch reads as succeeded even when the branch comin follows no longer exists; only `ConvergenceBehind` shows that.
 
@@ -672,6 +672,10 @@ List the instances firing now:
 sudo jq -c '.instances[] | select(.phase == "firing") | {alert, labels, activeSince, firingPostedAt}' /var/lib/fleet-alert/state.json
 ```
 
+After each run in which the store answered every query, the evaluator writes `/var/lib/fleet-alert/evaluated`, a JSON object with times in Unix seconds.
+`since` and `until` are the first and last such run of the current span, and `before` is the last one of the span before it, or null.
+A pause of more than 180 s begins a new span.
+
 The dead-man keeps its own state in `/var/lib/fleet-deadman/state.json` on cinnabar.
 A post that fails leaves its transition recorded as unposted, and the next run posts it, so a short ntfy outage delays alerts rather than losing them.
 
@@ -1166,7 +1170,7 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 | `episode` | episode of an alert, made by `fleet-records` | `episode`, `watcher`, `rule`, `rule_version`, `host`, `subject`, `severity`, `since`, `last_seen`, `told_at`, `audience`, `told_person_at`, `ended_at`, `ended_why`, `fired_at` | `episode` | `fired_at` |
 | `deploy` | attempt to bring a host to a system, made by `fleet-records` | `deploy`, `host`, `way`, `request`, `commit`, `release`, `closure_before`, `closure`, `changed`, `activated_at`, `ended_at`, `ended`, `began` | `deploy` | `began` |
 | `rule_change` | change of an alert rule, made by `fleet-records` | `rule`, `rule_version`, `change`, `link`, `changed_at` | `rule`, `rule_version` | `changed_at` |
-| `look` | source and hour that `fleet-records` read | `source`, `subject`, `covers_from`, `covers_to`, `ended`, `missing`, `ran_at` | `source`, `subject` | `ran_at` |
+| `look` | source and hour that `fleet-records` read; with the source `alerts`, an hour in which the alert rules were evaluated, or a gap between evaluations | `source`, `subject`, `covers_from`, `covers_to`, `ended`, `missing`, `ran_at` | `source`, `subject` | `ran_at` |
 | `main_head` | the merge queue's reading of main's head at GitHub, about every 15 min for each repository it serves | `project`, `commit_sha`, `skip_ci`, `ts` | `project`, `commit_sha` | `ts` |
 | `eval_run` | nixbot evaluation, from its `evaluation finished` journal line | `build_id`, `evaluator`, `evaluator_version`, `workers`, `max_memory_mib`, `memory_max_bytes`, `memory_peak_bytes`, `oom_kill`, `wall_ms`, `user_ms`, `system_ms`, `budget_kills`, `worker_kills`, `exit_status`, `ts` | `build_id` | `ts` |
 | `runtime_test_result` | runtime test in a weekly run on pyrite | `host`, `test`, `revision`, `drv_path`, `class`, `limit_s`, `outcome`, `script_ms`, `build_ms`, `available_mib`, `zfs_cache_mib`, `needed_mib`, `reason`, `finished_at` | `host`, `test` | `finished_at` |
@@ -1220,6 +1224,7 @@ A row that arrives again with the same key and time replaces the stored one, bec
 `deploy_request` is a copy of the deployer's own record on cinnabar, which `deploy-request-record.service` makes after each request. The reason, the command, the requester and the session stay in `/var/lib/fleet-deployer/requests.jsonl` there. `ts` is when the request began and `finished_at` when it ended. A release of a hold and a request that names no machine have no row. A line without the expected form is counted, and the unit fails once for it.
 
 `episode`, `deploy`, `rule_change` and `look` are made from the other tables by `fleet-records.service` on magnetite, which every 5 min reads the last 90 days and writes the rows that are missing or have changed. A row that is written again keeps its key and time. A null means that something is not known.
+In `look`, the rows with `source = 'alerts'` and `subject = 'evaluator'` come from the evaluator's file `/var/lib/fleet-alert/evaluated`: `complete` for an hour or part of an hour in which every rule was evaluated, `failed` for a gap.
 
 ### Accepted SSH logins
 

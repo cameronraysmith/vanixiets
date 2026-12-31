@@ -4,11 +4,11 @@ This clan service collects fleet metrics into the GreptimeDB telemetry store and
 It has two roles, `agent` and `ingress`, assigned in `modules/clan/inventory/services/otel-collector.nix`: `agent` on every host of `flake.lib.observabilityHosts`, and `ingress` on magnetite alone.
 The roles import the plain NixOS modules `flake.modules.nixos.otel-collector-agent` and `flake.modules.nixos.otel-collector-ingress`, so the container tests import them without clan, and on a darwin host the `agent` role's `darwinModule` imports `flake.modules.darwin.otel-collector-agent` (see "Darwin agents").
 The clan `agent` role reads the `otel-ca`, `otel-cert` and `ntfy-alerter` vars, and the clan `ingress` role reads the `collector-password` and `regulator-password` files of `greptimedb-users`.
-`service.nix` holds the clan service, `agent.nix` and `ingress.nix` the two NixOS fragments (the ingress fragment defines the `forward` connector), and `_shared.nix`, which import-tree skips, the bindings the three share: `collectorCore`, the credential and state paths, and the exporters' `queueBytes`.
+`service.nix` holds the clan service, `agent.nix` and `ingress.nix` the two NixOS fragments (the ingress fragment defines the `forward` connector), and `shared.nix` what the three share: the NixOS module `flake.modules.nixos.otel-collector-core`, and in `flake.lib.otelCollector` the credential and state paths and the exporters' `queueBytes`.
 
 The NixOS module runs one collector per host, so both roles' fragments merge into one `services.opentelemetry-collector` and one `opentelemetry-collector.service`.
-Both roles import `collectorCore`, which carries the shared module key `vanixiets/otel-collector-core` so a host holding both roles loads it once.
-`collectorCore` sets the package to `opentelemetry-collector-contrib`, defines the `memory_limiter` processor (384 MiB) that the agent pipelines and `metrics/ingress` run first, the `file_storage` extension under `/var/lib/opentelemetry-collector/queue`, and the options `vanixiets.otelCollector.ingress`, `caFile`, `smartDevices`, `agentTelemetry`, `envelopeBudget` and the read-only `journalctlAllBoots`, the all-boots `journalctl` wrapper every journald receiver runs, and gives the unit `RestartSec = 5s` with `StartLimitIntervalSec = 0`.
+Both roles import `otel-collector-core`, which carries the shared module key `vanixiets/otel-collector-core` so a host holding both roles loads it once.
+`otel-collector-core` sets the package to `opentelemetry-collector-contrib`, defines the `memory_limiter` processor (384 MiB) that the agent pipelines and `metrics/ingress` run first, the `file_storage` extension under `/var/lib/opentelemetry-collector/queue`, and the options `vanixiets.otelCollector.ingress`, `caFile`, `smartDevices`, `agentTelemetry`, `envelopeBudget` and the read-only `journalctlAllBoots`, the all-boots `journalctl` wrapper every journald receiver runs, and gives the unit `RestartSec = 5s` with `StartLimitIntervalSec = 0`.
 
 ## Agent hosts and the host table
 
@@ -314,7 +314,7 @@ Nothing imports `schema.nix` by path; import-tree loads it as a flake-parts modu
 - `agentSession.credentialPatterns`: the credential shapes `transform/agent-session-mask` replaces, by issuer.
 - `agentMetricsBytesPerMinute` (35,840), `agentEventBytesPerMinute` (133,000) and `agentSpanBytesPerMinute` (240,000): one agent-telemetry host's assumed agent output, beside `fleetBytesPerMinute`, until the measurement after deploy replaces them.
 
-To add a database, add `<name> = "<ttl>";` to `databases`, add a `queueBytes.<name>` entry in `_shared.nix`, and have the producing pipeline set `vanixiets.database = "<name>"`.
+To add a database, add `<name> = "<ttl>";` to `databases`, add a `queueBytes.<name>` entry in `shared.nix`, and have the producing pipeline set `vanixiets.database = "<name>"`.
 The ingress's queues must still sum to under 640 MiB, the budget of the ingress collector process alone (ADR-003 as amended 2026-11-23); every other collector process's queues stay under 512 MiB.
 The ingress assertion fails if the store would create a different set of databases from the one the ingress routes to.
 

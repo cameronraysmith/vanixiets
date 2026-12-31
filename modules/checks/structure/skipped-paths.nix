@@ -1,9 +1,8 @@
-# checks.x86_64-linux.structure-skipped-paths: import-tree loads no path under
-# modules/ with an underscore at the start of any part, so what lies there is no
-# typed module and nothing says so. Each such path is named here with its
-# reason; one without an entry fails, and so does an entry without its path.
-# Below a skipped directory nothing is listed. A reason that ends in "to become"
-# something names a path that is not meant to stay.
+# checks.x86_64-linux.structure-skipped-paths: import-tree loads no .nix file
+# whose path under modules/ has a part that begins with an underscore, and
+# nothing says so. So no .nix file here has such a name, under modules/ or
+# elsewhere: code that several modules share is a module that sets a value in
+# flake.lib, and a program is a package.
 #
 # It also holds Nix code to one place: beside modules/, a file or directory at
 # the root holds .nix files only when `places` names it with its reason. The
@@ -11,64 +10,17 @@
 # emptied: a new one fails, and a file that has moved leaves the list.
 { self, lib, ... }:
 let
-  toBecomeAModule = "a function that a check imports; to become a module";
-  reasons = {
-    "_disabled" = "modules parked out of the configuration";
-    "checks/_converging-host.nix" = toBecomeAModule;
-    "checks/_deploy-target.nix" = toBecomeAModule;
-    "checks/_deploying-host.nix" = toBecomeAModule;
-    "checks/_fleet-converge-signers.nix" = toBecomeAModule;
-    "checks/_fleet-repair-cases.nix" = toBecomeAModule;
-    "checks/_machine-key-rule.nix" = toBecomeAModule;
-    "checks/_moved-source.nix" = toBecomeAModule;
-    "checks/_private-forge.nix" = "a program for checks and a runtime test; to become a package";
-    "checks/justfile-references/fixture/_tree" = "a fixture's data";
-    "clan/services/otel-collector/_shared.nix" =
-      "bindings that three modules of one service share; to become a module";
-    "lib/_pins.nix" =
-      "the package pin type, for flake.lib and for the packages, which get no flake arguments";
-    "lib/_pins.test.nix" = "nix-unit cases that a check runs over lib/_pins.nix";
-    "lib/_plugin-groups.nix" = "values for flake.lib, which three packages read too";
-    "lib/_fleet-source.nix" = "values for flake.lib, which a package reads too";
-    "lib/secret-rotation/_activation-floor.nix" = "a value that two packages read";
-    "terranix/_install.nix" = "a function that the two terranix modules with machines share";
-    "terranix/_secret.nix" = "a function that four terranix modules share; to become a module";
-  };
-
-  skippedIn =
-    directory:
-    let
-      walk =
-        prefix:
-        lib.concatLists (
-          lib.mapAttrsToList (
-            name: type:
-            if lib.hasPrefix "_" name then
-              [ "${prefix}${name}" ]
-            else if type == "directory" then
-              walk "${prefix}${name}/"
-            else
-              [ ]
-          ) (builtins.readDir (directory + "/${prefix}"))
-        );
-    in
-    walk "";
-
   judge =
-    { paths, named, ... }:
-    map (path: "modules/${path} is skipped by import-tree and has no reason here") (
-      lib.subtractLists (lib.attrNames named) paths
-    )
-    ++ map (path: "modules/${path} has a reason here and does not exist") (
-      lib.subtractLists paths (lib.attrNames named)
+    { files, ... }:
+    map (path: "${path} has a part that begins with an underscore, so import-tree would not load it") (
+      lib.filter (path: lib.any (lib.hasPrefix "_") (lib.splitString "/" path)) files
     );
-  paths = skippedIn ../..;
 
   places = {
     "bun.nix" = "generated from bun.lock by bun2nix";
     "flake.nix" = "the flake";
     "kubernetes" =
-      "modules of easykubenix and nixidy and a function, not flake-parts modules; each is to become a named module of the class `kubernetes`, as modules/kubernetes/cilium is, or to lie under a skipped name in modules/";
+      "modules of easykubenix and nixidy and a function, not flake-parts modules; each is to become a named module of the class `kubernetes`, as modules/kubernetes/cilium is";
     "pkgs" = "packages, which callPackage finds by their place";
   };
 
@@ -106,10 +58,14 @@ let
     else
       lib.optional (lib.hasSuffix ".nix" path) path;
 
+  moduleFiles = nixFilesAt "modules" "directory";
+
   # The .nix files outside modules/, by the root entry that holds them.
   outside = lib.filterAttrs (_: files: files != [ ]) (
     lib.mapAttrs nixFilesAt (removeAttrs (builtins.readDir ../../..) [ "modules" ])
   );
+
+  allFiles = moduleFiles ++ lib.concatLists (lib.attrValues outside);
 
   judgePlaces =
     { outside, places, ... }:
@@ -142,18 +98,15 @@ in
         inherit judge;
         cases = {
           tree = {
-            inherit paths;
-            named = reasons;
+            files = allFiles;
             problems = 0;
           };
-          newPath = {
-            paths = paths ++ [ "clusters/_helper.nix" ];
-            named = reasons;
+          skippedFile = {
+            files = allFiles ++ [ "modules/clusters/_helper.nix" ];
             problems = 1;
           };
-          pathGone = {
-            paths = lib.tail paths;
-            named = reasons;
+          skippedFolder = {
+            files = allFiles ++ [ "pkgs/by-name/fixture/_parts/default.nix" ];
             problems = 1;
           };
           rootPlaces = {
@@ -193,8 +146,8 @@ in
         };
         assertions = [
           {
-            assertion = lib.any (lib.hasSuffix "/_tree") paths && lib.any (lib.hasSuffix ".nix") paths;
-            message = "the walk finds no skipped directory or no skipped file: ${builtins.toJSON paths}";
+            assertion = lib.elem "modules/checks/structure/skipped-paths.nix" moduleFiles;
+            message = "the walk through modules/ does not find this file";
           }
         ];
       };

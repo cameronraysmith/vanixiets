@@ -33,7 +33,7 @@ record="$VANIXIETS_ACTIVATE_RECORD"
 # The session of these holds. A hold of the session `hand` keeps every other
 # deploy away while it stands, which one that outlasts its activation must not.
 session=activate
-# The package sets the floors from modules/lib/secret-rotation/_activation-floor.nix:
+# The package sets the floors from modules/lib/secret-rotation/activation-floor.nix:
 # the oldest commit --rev activates, under each id it has. They are never read
 # from the clone, so an old commit cannot bring an older floor.
 read -ra floors <<<"$VANIXIETS_ACTIVATE_FLOOR"

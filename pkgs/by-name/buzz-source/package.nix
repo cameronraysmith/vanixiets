@@ -30,13 +30,12 @@
 #
 # Source: https://github.com/block/buzz
 {
-  lib,
+  inputs,
   fetchFromGitHub,
   rustPlatform,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "buzz-source"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "buzz-source"; })
     pin
     pinPlan
     ;

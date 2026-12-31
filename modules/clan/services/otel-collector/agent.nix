@@ -10,17 +10,16 @@
 # /run/credentials exists; basicauth's password_file is not opened by it.
 { config, lib, ... }:
 let
-  inherit (import ./_shared.nix { inherit config; })
-    nixosModules
-    flakeLib
-    schema
+  nixosModules = config.flake.modules.nixos;
+  flakeLib = config.flake.lib;
+  schema = flakeLib.otelCollectorSchema;
+  inherit (flakeLib.otelCollector)
     credentialsDir
     agentSessionUnit
     agentSessionStateDir
     agentSessionCredentials
     agentSessionTelemetryPort
     mib
-    collectorCore
     ;
 
   # sshd.service's accepted-login lines, parsed on the host into
@@ -226,7 +225,7 @@ in
     in
     {
       imports = [
-        collectorCore
+        nixosModules.otel-collector-core
         nixosModules.observability-notify
       ];
 

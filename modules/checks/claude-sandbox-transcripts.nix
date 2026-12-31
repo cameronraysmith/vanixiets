@@ -98,7 +98,7 @@
                 git -C "$checkout" remote add origin https://github.com/sciexp/vanixiets.git
               done
               mkdir -p {own,elsewhere,earlier,holder/platform/vanixiets}/modules/lib
-              touch {own,elsewhere,earlier,holder/platform/vanixiets}/modules/lib/_fleet-source.nix
+              touch {own,elsewhere,earlier,holder/platform/vanixiets}/modules/lib/fleet-convergence.nix
               git -C earlier remote set-url origin https://github.com/cameronraysmith/vanixiets.git
               git -C elsewhere remote set-url origin "file://$PWD/other.git"
               { printf 'log_dir=%q\ngitleaks_config=%q\n' "$PWD/log" "$config"; cat "$hook"; } > hook.sh

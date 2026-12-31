@@ -3,6 +3,7 @@
 # from source.
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   fetchFromGitHub,
@@ -10,8 +11,7 @@
   versionCheckHook,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "linear-cli"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "linear-cli"; })
     pin
     pinPlan
     ;

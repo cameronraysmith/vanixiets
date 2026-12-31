@@ -21,16 +21,9 @@
 # recording ntfy-send are the test's; the gate's timer is off, so every
 # judgement comes from comin's post-build command or a case starting it. Two
 # cases hold one call of a program back by a bind mount over it.
-{
-  config,
-  self,
-  lib,
-  withSystem,
-  ...
-}:
+{ self, ... }:
 let
-  moved = import ../checks/_moved-source.nix {
-    inherit config lib withSystem;
+  moved = self.lib.movedSource {
     address = "http://deployer:8177/forge.git";
     credential = "/var/lib/source-token";
   };
@@ -40,6 +33,7 @@ in
     {
       pkgs,
       lib,
+      self',
       system,
       fleetPkgs,
       ...
@@ -61,7 +55,7 @@ in
             inherit text;
           }
         );
-      privateForge = import ../checks/_private-forge.nix { inherit pkgs; };
+      privateForge = self'.packages.private-forge;
       recordingNtfySend = pkgs.writeShellApplication {
         name = "ntfy-send";
         text = ''
