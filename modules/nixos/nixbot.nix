@@ -100,6 +100,13 @@ in
   # patch fetches the head's files, and posts main's own later answer when that
   # is "no effects".
   #
+  # nixbot marks a build's effects as started, then asks the flake for them,
+  # and only then writes them down. A restart of the host in between would lose
+  # the effects of a merge without a word. The effects-claim patch writes the
+  # mark and the effects in one transaction, so that the build taken up again
+  # asks once more. It applies after the failed-discovery patch, whose lines it
+  # builds on.
+  #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -119,6 +126,7 @@ in
     ./nixbot-secret-conditions.patch
     ./nixbot-effects-need-secrets.patch
     ./nixbot-failed-discovery.patch
+    ./nixbot-effects-claim.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
