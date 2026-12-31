@@ -591,7 +591,7 @@ def reasons(ref, facts, listed, all_drvs, root_names, ask_hydra):
             try:
                 answers.append(evaluate(expression, {"ref": ref, "system": system, **argument}, f"evaluating {what}"))
             except RuntimeError as error:
-                note(f"{error}\nreasons for {system} lack what follows from {what}")
+                note(f"{error}\nthe reasons for {system} are incomplete, because they do not use {what}")
                 answers.append({})
         plain, overlaid, theirs = answers
         for path, drv in drvs.items():
@@ -714,14 +714,15 @@ def table(rows, drvs, why):
 
 
 HELP = """\
-List what a commit would really build: the derivations no cache of the flake
+List what a commit would really build: the derivations that no cache of the flake
 has and that have a build step, longest first. It reads only and builds nothing.
 What this machine's own store already holds is left out as well.
 
 A TARGET is a flake attribute, one derivation or a set of them
 (checks.x86_64-linux, darwinConfigurations.stibnite.system), or a .drv path.
 Without one it takes checks.<system>, which hold every host and home, for each
-gated system. It runs on a Mac only, since its evaluations take no lock.
+gated system. It runs on a Mac only, since its evaluations do not take the
+evaluation lock of the NixOS hosts.
 """
 
 EPILOG = """\
@@ -747,7 +748,7 @@ def main():
     args = parser.parse_args()
 
     if os.path.exists("/etc/NIXOS"):
-        raise RuntimeError("its evaluations would run beside this NixOS host's evaluation lock; run it on a Mac")
+        raise RuntimeError("would-build does not take this NixOS host's evaluation lock, so its evaluations could run beside others; run it on a Mac")
     top = run(["git", "rev-parse", "--show-toplevel"], "finding the repository").stdout.strip()
     # Where the flake lies in the repository, empty at its top.
     folder = run(["git", "rev-parse", "--show-prefix"], "finding the flake's folder").stdout.strip().rstrip("/")
