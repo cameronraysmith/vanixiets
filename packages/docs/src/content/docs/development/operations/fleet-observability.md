@@ -116,12 +116,13 @@ The views are in the project `fleet`:
 - `totum` ("totum"), selected by `environment`: the same for the web app totum.
   Its file is that of `ironstar` with the name replaced, which `checks.x86_64-linux.perses-config` holds, so change both.
 - `host-deployments` ("Host deployments"): which release each server runs, whether it is late, and how the latest deployments ended.
-  - "Servers" gives one row per server that takes releases: whether it runs the newest release, whether it is overdue, which release it runs, and since when and by which way.
+  - "Servers" gives one row per server that takes releases: whether it runs the newest release, whether it is overdue, which release it runs, since when and by which way, and why it does not take a newer one yet.
+    "Waits for" shows the gate's series `vanixiets_converge_waiting_since_timestamp_seconds`; the words for its codes stand in the view, and [releasing](/development/operations/releasing/#a-server-that-does-not-take-a-release) says what to do about each.
     An always-on server is overdue when it runs an older release than one signed more than 4 hours ago, which is also the rule of the alert `ConvergenceBehind`.
     For a laptop that is behind, "Overdue" is `unknown`, since the view does not know how long it was switched on.
   - "Latest release" also gives the commits on `main` that are in no release, and whether the head of the branch `deploy` is a signed release.
   - "Failed or blocked deployments" gives the reason where a server recorded one.
-    The view does not show why a server waits or who holds it; the daily message of `ConvergenceHeldOrWaiting` says so.
+    The view does not show who holds a server; the daily message of `ConvergenceHeldOrWaiting` says so.
   - "Alerts within 2 hours of a deployment" counts a deployment under "No alerts" only when alert rules were evaluated for at least 105 of those 120 minutes.
     It reads that from the rows of `devloop.look` with the source `alerts` and the subject `evaluator`.
     Where such rows are missing, a deployment without an alert counts under "No data".

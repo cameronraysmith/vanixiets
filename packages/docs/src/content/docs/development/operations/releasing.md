@@ -177,6 +177,7 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `off-main`, `unproposed` | The commit on `main`, or on `deploy-proposed`, as the server last fetched them. It looks again every minute. | Wait 10 minutes. If it goes on, find out how that release was made, and release a proposed commit. |
 | `unproven` | Those branches, which it cannot read in its own copy of the repository. It looks again every minute. | If it goes on, look at `sudo comin status` on the server. |
 | `other-files` | A newer release. This one does not hold the files of the commit it names. It is posted at once, with high priority. | Release nothing until you know how it was made. `just release` never makes one like it. Then release the commit again. |
+| `trailer` | A release that names its commit of `main`. This one names none, or more than one, because it was made by hand. | Release the commit with `just release`, which writes the line `Main:`. |
 | `rejected` | A newer release. This one failed here before. | Merge a fix or a revert, and release it. |
 | `backward` | A release that contains what it runs. The server runs a newer commit than the release, usually after a hand deploy. | Release that commit or a newer one. |
 | `watcher`, `activating`, `deploying` | The end of a deploy that is under way. | Wait. A watcher ends by itself; the post says how to end one that does not. |

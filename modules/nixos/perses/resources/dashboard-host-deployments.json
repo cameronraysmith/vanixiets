@@ -482,7 +482,7 @@
         "spec": {
           "display": {
             "name": "Servers",
-            "description": "If a server was last seen more than a day ago, the rest of its row may be out of date. A release can leave a server's system unchanged, so \"Since\" can be earlier than the release."
+            "description": "If a server was last seen more than a day ago, the rest of its row may be out of date. A release can leave a server's system unchanged, so \"Since\" can be earlier than the release. \"Waits for\" says why a server does not take a newer release yet; it is empty while nothing holds one back."
           },
           "plugin": {
             "kind": "Table",
@@ -688,6 +688,219 @@
                   ]
                 },
                 {
+                  "name": "code",
+                  "header": "Waits for",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "record"
+                        }
+                      },
+                      "text": "a readable deploy record"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "trailer"
+                        }
+                      },
+                      "text": "a release that names its commit"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "observe-only"
+                        }
+                      },
+                      "text": "nothing: it only watches"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "deploying"
+                        }
+                      },
+                      "text": "a deploy under way"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "hold"
+                        }
+                      },
+                      "text": "the end of a hold"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "watcher"
+                        }
+                      },
+                      "text": "a deploy under way"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "activating"
+                        }
+                      },
+                      "text": "a deploy under way"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "rejected"
+                        }
+                      },
+                      "text": "a newer release: this one failed here"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unproven"
+                        }
+                      },
+                      "text": "main's branches in its own copy"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "other-files"
+                        }
+                      },
+                      "text": "a newer release: this one is not its commit"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "off-main"
+                        }
+                      },
+                      "text": "the release's commit on main"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unproposed"
+                        }
+                      },
+                      "text": "the release's commit on deploy-proposed"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "backward"
+                        }
+                      },
+                      "text": "a release newer than what it runs"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "needs-push"
+                        }
+                      },
+                      "text": "one deploy by hand"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "machine-key-unknown"
+                        }
+                      },
+                      "text": "a machine key it can read"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "machine-key"
+                        }
+                      },
+                      "text": "its machine key"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "laptop-active"
+                        }
+                      },
+                      "text": "a locked screen"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "laptop-battery"
+                        }
+                      },
+                      "text": "mains power"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "no-session"
+                        }
+                      },
+                      "text": "a login at the Mac's desktop"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "nixbot-unknown"
+                        }
+                      },
+                      "text": "an answer from nixbot"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "nixbot-step"
+                        }
+                      },
+                      "text": "a step at nixbot"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "nixbot-busy"
+                        }
+                      },
+                      "text": "running builds"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "no-watcher"
+                        }
+                      },
+                      "text": "the rollback watcher"
+                    }
+                  ]
+                },
+                {
                   "name": "heard",
                   "header": "Last seen"
                 },
@@ -699,7 +912,78 @@
                   "name": "timestamp",
                   "hide": true
                 }
-              ]
+              ],
+              "transforms": [
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "server"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "on_newest"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "late"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "runs"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "link"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "since"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "how"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "ended"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "code"
+                  }
+                },
+                {
+                  "kind": "MergeIndexedColumns",
+                  "spec": {
+                    "column": "heard"
+                  }
+                },
+                {
+                  "kind": "JoinByColumnValue",
+                  "spec": {
+                    "columns": [
+                      "server"
+                    ]
+                  }
+                }
+              ],
+              "defaultColumnHidden": true
             }
           },
           "queries": [
@@ -714,6 +998,21 @@
                       "name": "greptimedb-sql"
                     },
                     "query": "SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", s.\"host\" AS \"server\", s.\"on_newest\" AS \"on_newest\", s.\"late\" AS \"late\",\n       CASE WHEN s.\"runs\" IS NULL THEN 'unknown' ELSE concat('release ', CAST(s.\"runs\" AS STRING), ' · ', substr(s.\"commit\", 1, 12)) END AS \"runs\", CASE WHEN s.\"commit\" IS NULL THEN 'none:' ELSE concat('https://github.com/sciexp/vanixiets/commit/', s.\"commit\") END AS \"link\",\n       coalesce(to_char(arrow_cast(s.\"since\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), 'unknown') AS \"since\",\n       CASE s.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' WHEN 'boot' THEN 'reboot' WHEN 'way_back' THEN 'rollback' ELSE 'unknown' END AS \"how\",\n       CASE WHEN s.\"since\" IS NULL THEN 'unknown' WHEN s.\"way\" IN ('boot', 'way_back') THEN 'not a deployment' WHEN s.\"ended\" = 'not_known' THEN 'not recorded' ELSE replace(coalesce(s.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN s.\"heard\" IS NULL THEN 'over 30 days ago' ELSE to_char(arrow_cast(s.\"heard\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') END AS \"heard\"\nFROM (SELECT h.\"host\" AS \"host\", h.\"hours\" AS \"hours\", h.\"laptop\" AS \"laptop\", d.\"began\" AS \"since\", d.\"way\" AS \"way\", d.\"ended\" AS \"ended\", d.\"closure\" AS \"closure\",\n        p.\"position\" AS \"runs\", c.\"commit\" AS \"commit\", n.\"newest\" AS \"newest\", l.\"due\" AS \"due\", s.\"heard\" AS \"heard\",\n        CASE WHEN n.\"newest\" IS NULL OR p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'yes' ELSE 'no' END AS \"on_newest\",\n        CASE WHEN s.\"heard\" IS NULL OR s.\"heard\" < now() - INTERVAL '1 day' THEN 'unknown'\n             WHEN p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'no'\n             WHEN h.\"laptop\" THEN 'unknown' WHEN p.\"position\" < l.\"due\" THEN 'yes' ELSE 'no' END AS \"late\"\n FROM (VALUES ('argentum', 24, true), ('cinnabar', 4, false), ('magnetite', 4, false), ('pyrite', 24, true), ('rosegold', 24, true), ('stibnite', 24, true)) AS h (\"host\", \"hours\", \"laptop\")\n CROSS JOIN (SELECT max(\"position\") AS \"newest\" FROM \"devloop\".\"release\") AS n\n LEFT JOIN (SELECT v.\"host\" AS \"host\", max(r.\"position\") AS \"due\" FROM (VALUES ('argentum', 24), ('cinnabar', 4), ('magnetite', 4), ('pyrite', 24), ('rosegold', 24), ('stibnite', 24)) AS v (\"host\", \"hours\")\n            CROSS JOIN \"devloop\".\"release\" AS r WHERE to_unixtime(r.\"ts\") <= to_unixtime(now()) - v.\"hours\" * 3600 GROUP BY v.\"host\") AS l ON l.\"host\" = h.\"host\"\n LEFT JOIN (SELECT o.\"host\" AS \"host\", o.\"began\" AS \"began\", o.\"way\" AS \"way\", o.\"ended\" AS \"ended\", o.\"closure\" AS \"closure\"\n            FROM (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"began\", x.\"way\", x.\"ended\", x.\"closure\", row_number() OVER (PARTITION BY CAST(x.\"host\" AS STRING) ORDER BY x.\"began\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy\" AS x WHERE x.\"activated_at\" IS NOT NULL AND x.\"ended\" <> 'rolled_back') AS o WHERE o.\"rn\" = 1) AS d ON d.\"host\" = h.\"host\"\n LEFT JOIN (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"closure\" AS \"closure\", max(r.\"position\") AS \"position\"\n            FROM (SELECT \"host\", \"closure\", \"commit\" FROM \"devloop\".\"deploy\" WHERE \"ended\" IN ('healthy', 'not_known', 'unhealthy')\n                  UNION ALL SELECT \"host\", \"closure\", \"commit\" FROM \"devloop\".\"deploy_record\" WHERE \"kind\" = 'converged') AS x\n            JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = x.\"commit\" GROUP BY CAST(x.\"host\" AS STRING), x.\"closure\") AS p ON p.\"host\" = h.\"host\" AND p.\"closure\" = d.\"closure\"\n LEFT JOIN (SELECT \"position\", max(\"commit\") AS \"commit\" FROM \"devloop\".\"release\" GROUP BY \"position\") AS c ON c.\"position\" = p.\"position\"\n LEFT JOIN (SELECT CAST(m.\"host_name\" AS STRING) AS \"host\", max(m.\"greptime_timestamp\") AS \"heard\" FROM \"fleet\".\"system_memory_usage_bytes\" AS m\n            WHERE m.\"greptime_timestamp\" >= now() - INTERVAL '30 days' GROUP BY CAST(m.\"host_name\" AS STRING)) AS s ON s.\"host\" = h.\"host\") AS s ORDER BY s.\"host\""
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "label_replace(max by (host_name, code) (vanixiets_converge_waiting_since_timestamp_seconds), \"server\", \"$1\", \"host_name\", \"(.*)\")"
                   }
                 }
               }

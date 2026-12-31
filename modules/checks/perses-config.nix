@@ -396,6 +396,15 @@ let
         ) == [ ]
       ) mutated
     );
+  # The column "Waits for" shows words for the gate's codes. A code without words
+  # would stand there bare, and words for no code are left from a code that went.
+  waitWords = map (cell: cell.condition.spec.value) (
+    (lib.findFirst (column: column.name == "code") {
+      cellSettings = [ ];
+    } deploymentsView.spec.panels.servers.spec.plugin.spec.columnSettings).cellSettings
+  );
+  waitWordsMissing = lib.subtractLists waitWords convergencePlan.waitCodes;
+  waitWordsLeft = lib.subtractLists convergencePlan.waitCodes waitWords;
   # The views' texts for other repositories name the one they are committed with
   # only beside the others, so a query that counts builds and spells its
   # condition another way is found before a switch leaves it behind.
@@ -557,6 +566,8 @@ in
             }";
           assert lib.assertMsg (convergenceAccepted == { })
             "perses-config: the host-deployments view is accepted for another convergence plan: ${builtins.toJSON (lib.attrNames convergenceAccepted)}";
+          assert lib.assertMsg (waitWordsMissing == [ ] && waitWordsLeft == [ ])
+            "perses-config: the column \"Waits for\" of the host-deployments view has no words for ${builtins.toJSON waitWordsMissing} and words for ${builtins.toJSON waitWordsLeft}, which flake.lib.fleetConvergence.waitCodes does not hold";
           assert lib.assertMsg (listsAccepted == [ ])
             "perses-config: the host-deployments view is accepted with another list of servers in the panels ${builtins.toJSON listsAccepted}";
           assert lib.assertMsg (lib.filterAttrs (_: committedOnly) viewTexts == { })

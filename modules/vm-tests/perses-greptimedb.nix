@@ -646,6 +646,9 @@
                       metric(f"comin_last_{step}_failed", series(lambda i: 0)) for step in ("fetch", "eval", "build", "deployment")
                   ] + [metric("up", series(lambda i: 1, {"job": "comin"}))]
                   post({"resourceMetrics": [resource({}, comin_metrics)]})
+                  # A release that this host does not take, as the gate reports it.
+                  waiting = metric("${self.lib.fleetConvergence.waitingSeries}", series(lambda i: now - 1800, {"code": "hold"}))
+                  post({"resourceMetrics": [resource({}, [waiting])]})
                   # nix-grpc-daemon's in-flight calls, which the remote builds
                   # panel reads by kind.
                   post(
