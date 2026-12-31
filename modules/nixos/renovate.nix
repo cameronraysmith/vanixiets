@@ -123,10 +123,10 @@ in
               def names: if length == 0 then "none" else join(", ") end;
               ([.repositories[]?.full_name] | sort) as $opens
               | if $opens == ($served | sort) then .token
-                else error("GitHub names as open to this token: \($opens | names); wanted: \($served | names)")
+                else error("the GitHub token can access \($opens | names), but must access exactly \($served | names)")
                 end' > /run/renovate/token
           chown --reference=/run/renovate /run/renovate/token
-          echo "this run's token opens: $(jq -r 'join(", ")' <<<"$served")"
+          echo "the GitHub token of this run can access: $(jq -r 'join(", ")' <<<"$served")"
         '';
       };
       gitCredential = pkgs.writeShellScript "renovate-git-credential" ''
@@ -187,7 +187,7 @@ in
       assertions = lib.mkIf cfg.enable [
         {
           assertion = cfg.settings.repositories != [ ];
-          message = "renovate: no repository is served, and a token asked for without a name could open all that the App is installed on; set enable = false instead";
+          message = "renovate: settings.repositories is empty, and a token requested without repository names could access every repository on which the App is installed; set enable = false instead";
         }
         {
           assertion = installationId != null;
@@ -199,7 +199,7 @@ in
         }
         {
           assertion = lib.versionAtLeast pkgs.cargo.version "1.100";
-          message = "renovate: cargo ${pkgs.cargo.version} takes the crates that only come along at any age; it holds them to minimumReleaseAge from 1.100 on";
+          message = "renovate: cargo ${pkgs.cargo.version} does not apply minimumReleaseAge to transitive dependencies; use cargo 1.100 or later";
         }
         {
           assertion = lib.versionAtLeast cfg.package.version "44.258.1";
