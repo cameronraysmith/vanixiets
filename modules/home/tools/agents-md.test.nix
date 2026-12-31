@@ -49,6 +49,9 @@ in
               "agentsMd"
               "rulesMd"
             ];
+            # The rule quotes the skill, so both have to hold these words.
+            criterion = "the intended reader understands the text at the first reading, without asking and without guessing";
+            proseClarity = ../ai/plugins/preferences-code-and-collaboration-conventions/.apm/skills/preferences-prose-clarity/SKILL.md;
             # Every request of every subagent carries the file.
             budget = 8448;
             meta.description = "omp's subagent RULES.md holds every marked rule once, within its budget, and stays out of top-level sessions";
@@ -106,6 +109,13 @@ in
             }
 
             judge "$rulesMdPath"
+
+            for text in "$rulesMdPath" "$proseClarity"; do
+              grep -qF "$criterion" "$text" || {
+                echo "the criterion for prose is worded differently in $text"
+                exit 1
+              }
+            done
 
             while IFS= read -r rule; do
               grep -qxF -e "$rule" "$agentsMdPath" || {

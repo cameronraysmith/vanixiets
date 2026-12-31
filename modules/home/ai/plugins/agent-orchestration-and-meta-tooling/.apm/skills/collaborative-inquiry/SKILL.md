@@ -35,7 +35,8 @@ Treat them as a working account to test against cases, and prefer a case to the 
 3. *Address intelligence as intelligence.*
    Give purpose, terrain with its provenance, and the hard part; leave method open.
 4. *Form follows confidence.*
-   Keep in prose what is unsettled and formalize what has held; the reason travels with the form, and only what has been reasoned through is stored.
+   Keep in prose what is unsettled and formalize what has held.
+   Whatever an agent writes may become another agent's context and be imitated there, so a standing rule is stored only once it has been reasoned through, in one reviewed file, with its reason; other texts refer to it, unless their reader cannot open that file.
 
 Five questions carry the principles into work: what is this for, where is the hard part, what is the cheapest observation that would change the plan, who should choose the method, and what should persist and in what form.
 They call on judgment and are not a checklist.

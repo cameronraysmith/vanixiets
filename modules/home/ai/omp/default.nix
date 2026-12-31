@@ -508,11 +508,13 @@ let
               # noisier than a per-project bank would be.
               scoping = lib.mkDefault "global";
 
-              # Recall injects before the first model turn; retain fires once
-              # every fourth user turn, counted in src/mnemopi/state.ts against
-              # retainEveryNTurns, and again when the session is disposed.
-              autoRecall = lib.mkDefault true;
-              autoRetain = lib.mkDefault true;
+              # Sessions store and look up memories only by the retain and
+              # recall commands. Automatic recall puts fragments of other
+              # sessions, from any repository, into the first prompt of each.
+              # Compaction still recalls on its own: omp has no setting for it
+              # (src/mnemopi/backend.ts preCompactionContext).
+              autoRecall = lib.mkDefault false;
+              autoRetain = lib.mkDefault false;
               retainEveryNTurns = lib.mkDefault 4;
               recallLimit = lib.mkDefault 8;
               recallContextTurns = lib.mkDefault 3;
@@ -646,6 +648,10 @@ let
             omp-lsp = {
               target = "${cfg.configDir}/lsp.yml";
               source = yamlFormat.generate "omp-lsp.yml" { servers = ompLanguageServers; };
+            };
+            omp-compaction-context = {
+              target = "${cfg.configDir}/extensions/compaction-context.ts";
+              source = ./compaction-context.ts;
             };
           })
         ];

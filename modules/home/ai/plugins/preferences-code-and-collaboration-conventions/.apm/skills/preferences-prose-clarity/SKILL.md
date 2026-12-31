@@ -93,10 +93,15 @@ The reader may be a person who must act, somebody who opens the file next year, 
 
 Better, give it to a test reader: an agent in the role of the reader the text is written for, which knows what that reader knows and nothing of your work.
 A text that others work by, such as a README, a chapter, a specification or an AGENTS.md file, always gets one.
+A commit message, an error message or the text of a pull request gets one too, unless it is routine; one test reader can take several of them.
 Ask the test reader what it learned, what it had to guess, and which sentence told it nothing.
 For a text that asks for a decision, ask also what is asked, what a yes and a no change, and what the reader must do.
 A guess is a defect of the text, and so is a sentence that tells this reader nothing.
 A term of the reader's field is neither: where the test reader did not know it, explain it, and never delete it.
+
+A session that has worked on something for long often no longer sees what its reader lacks.
+So a short text can instead be written by a fresh agent that gets this skill and the facts from their source, such as the diff or the output of a command, not in the session's words.
+Compare its text with that source.
 
 `preferences-documentation` has the order in which a README, a chapter or a specification is made.
 

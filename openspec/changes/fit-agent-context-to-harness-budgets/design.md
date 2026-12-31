@@ -173,7 +173,7 @@ Bytes are as composed, each fragment followed by the newline that joins it to th
 Three additions came after the cuts.
 A question to a person must be understandable alone, saying how things stand, what is asked and what a yes and a no change, where the text said "one line each", because readers without the context lacked those facts.
 `070` names the skill that states the ideal its patterns converge on.
-The sentence "A term the reader cannot look up …" is marked for omp's subagents, whose drafts reach people too.
+The sentence "Every text has one criterion …" is marked for omp's subagents, whose drafts reach people too.
 
 ### What leaves the user-level text
 

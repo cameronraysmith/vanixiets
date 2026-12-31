@@ -2,7 +2,7 @@
 description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, copying to the clipboard with cb and writing the human's commands for fish, avoided phrases, writing every message for what its reader already knows, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
 ompSubagentRules:
   - "Write American English"
-  - "A term the reader cannot look up"
+  - "Every text has one criterion"
 ---
 
 Hand a person no step that you could do: ask for the yes, then act; being able to do a thing is not leave to do it.
@@ -32,8 +32,8 @@ Lead with the conclusion and follow with evidence; closing lines carry the decis
 
 ### What the reader already knows
 
-Before sending anything to a person or to another agent, chat included, model what that reader already knows: check each term the reader has not been given in the same text or exchange.
-A term the reader cannot look up, in the repository, in a system they can open, or in a definition given in the same text, is replaced by what it stands for.
+Every text has one criterion: the intended reader understands the text at the first reading, without asking and without guessing; read `preferences-prose-clarity` before writing one to commit or publish.
+A name or label of the work that this reader, another agent included, was not given and cannot look up is replaced by what it stands for; an established technical term stays.
 Do "the commands you run yourself, once, because they need your private key, take about 45 minutes", not "the sitting takes 45 minutes".
 
 ## Outward-facing writing
