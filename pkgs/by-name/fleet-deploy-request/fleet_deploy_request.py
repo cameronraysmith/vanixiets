@@ -387,14 +387,14 @@ class Deployer:
             def ends(i: int) -> str:
                 h = lines[i]
                 if not HOLD_ID.fullmatch(str(h.get("hold"))):
-                    return f"its id has a form no deploy program writes, so no command is given for it; read it in {RECORD} on {machine}"
+                    return f"its id does not have the format that the deploy programs write, so no release command is printed; inspect it in {RECORD} on {machine}"
                 if h.get("session") != HAND:
-                    return "that session or a steering key releases it"
-                ask = f"it was set {age(h, lines[own])} ago and ends with that hand deploy, or when it expires; ask {plain(h.get('by'))} whether that run goes on"
+                    return "it can be released by that session or with a steering key"
+                ask = f"it was set {age(h, lines[own])} ago by a manual deploy and ends with that deploy or when it expires; check with {plain(h.get('by'))} whether it is still running"
                 if not finished(lines, i):
                     return ask
                 line = {"host": machine, "kind": "release", "release": h["hold"], "by": f"root on {machine}"}
-                return (f"{ask}, and only once it is known to have ended release the hold, with a steering key by `release {machine}`, "
+                return (f"{ask}, and only when it is known to have ended, release the hold, with a steering key by `release {machine}`, "
                         f"or as root on {machine} by: {APPEND} {shlex.quote(json.dumps(line, separators=(',', ':')))}")
             holds = " and ".join(f"{named(lines[i])}, until {plain(lines[i]['until'])}; {ends(i)}" for i in older)
             raise Outcome("busy", f"an older deploy of {machine} has not finished: {holds}")
@@ -436,14 +436,14 @@ class Deployer:
             for i in at:
                 h = lines[i]
                 if h.get("session") == HAND and not finished(lines, i):
-                    stay.append(f"{named(h)}, holds {machine} for a hand deploy that has not finished; no release ends it, "
-                                f"and it expires at {plain(h['until'])}")
+                    stay.append(f"{named(h)}, belongs to a manual deploy of {machine} that has not finished; a release request cannot "
+                                f"end it, and it expires at {plain(h['until'])}")
                 elif self.steering or (h.get("by"), h.get("session")) == own:
                     mine.append(h)
                 elif h.get("session") == HAND:
-                    stay.append(f"{named(h)}, holds {machine}; only a steering key releases it, or it expires")
+                    stay.append(f"{named(h)}, is active on {machine}; only a steering key can release it before it expires")
                 else:
-                    stay.append(f"{named(h)}, holds {machine}; only that session or a steering key releases it")
+                    stay.append(f"{named(h)}, is active on {machine}; only that session or a steering key can release it")
             if not mine:
                 raise Outcome("refused", "; ".join(stay))
             entry["hold"] = ",".join(h["hold"] for h in mine)
@@ -542,8 +542,8 @@ class Deployer:
         if run(["git", "-C", str(self.mirror), "merge-base", "--is-ancestor", full, head]).returncode != 0:
             raise Outcome("refused", f"{commit} is not merged into main")
         if release and run(["git", "-C", str(self.mirror), "merge-base", "--is-ancestor", full, release]).returncode != 0:
-            raise Outcome("refused", f"{commit} is not released: the newest release is of main {release[:12]}. "
-                                     "`just release`, by a person with a steering key, releases a newer commit")
+            raise Outcome("refused", f"{commit} is not released: the newest release contains main only up to {release[:12]}. "
+                                     "To release a newer commit, a person with a steering key runs `just release`")
         return full
 
     # -- locks -------------------------------------------------------------
@@ -589,7 +589,7 @@ class Deployer:
         for machine in self.config["machines"]:
             argv = [custom, ref, machine] if custom else ["clan", "vars", "check", "--flake", ref, machine]
             if run(argv, env=self.env()).returncode != 0:
-                raise Outcome("refused", f"clan vars check failed for {machine}; nothing is generated here")
+                raise Outcome("refused", f"clan vars check failed for {machine}; the deployer does not generate missing vars")
 
     def env(self) -> dict:
         # os.environ is already private_environment's. clan vars check reads
@@ -687,10 +687,10 @@ class Deployer:
         if not holds & expected:
             def short(keys):
                 return ", ".join(sorted(k[:16] + "…" for k in keys))
-            raise Outcome("refused", f"{target} holds {short(holds) or 'no readable key'} in /var/lib/sops-nix/key.txt, "
-                                     f"not a key {self.key_json(machine)} names ({short(expected)}); "
-                                     "its secrets could not be installed, so it is not activated; "
-                                     "install its machine key with a root key first")
+            raise Outcome("refused", f"the machine key in /var/lib/sops-nix/key.txt on {target} is {short(holds) or 'missing or unreadable'}, "
+                                     f"but {self.key_json(machine)} lists {short(expected)}; "
+                                     "the machine could not decrypt its secrets, so nothing was activated; "
+                                     "install the listed machine key with a root key first")
         return source
 
     def deploy(self, ref: str, machine: str, target: str, closure: str, source: str | None) -> bool:
@@ -717,7 +717,7 @@ class Deployer:
         """Raise for an arming or activating command that found it must not
         go on."""
         if status == UNLOCKED:
-            raise Outcome("failed", f"the deploy record's lock on {target} stayed taken, so nothing was activated")
+            raise Outcome("failed", f"timed out waiting for the deploy record's lock on {target}, so nothing was activated")
         if status == NO_SYSTEM:
             raise Outcome("failed", f"{closure} is not a NixOS system (no nixos-version), so nothing was activated")
         if status == NO_WATCHER:
@@ -793,7 +793,7 @@ class Deployer:
         return [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
 
     def warn_failed_watcher(self, target: str, unit: str) -> None:
-        say(f"the rollback watcher {unit} on {target} ended failed, so a return to an earlier system that it was making "
+        say(f"the rollback watcher {unit} on {target} failed, so a rollback that it had started "
             "may not have completed")
 
     def arm(self, machine: str, target: str, closure: str, warned: list[str]) -> tuple[str, str]:
@@ -914,12 +914,12 @@ class Deployer:
             except (ValueError, AttributeError):
                 later = "a hold that could not be read"
             raise KeepsHold("failed", f"{healthy} it is not the start-up system, because a later deploy took over: "
-                                      f"{later}, follows this request's; when that deploy did not activate, "
-                                      "ask for this one again")
+                                      f"{later}, was set after this request's; if that deploy did not activate, "
+                                      "repeat this request")
         if status == NO_BOOT_ENTRY:
             raise KeepsHold("failed", f"{healthy} switch-to-configuration boot failed: the system profile names it and "
                                       "the boot entry may still name another system")
-        reason = {UNLOCKED: "the deploy record's lock stayed taken", NO_PROFILE: "nix-env --set failed"}.get(status)
+        reason = {UNLOCKED: "timed out waiting for the deploy record's lock", NO_PROFILE: "nix-env --set failed"}.get(status)
         if reason is None:
             raise KeepsHold("failed", f"{healthy} the step that makes it the start-up system ended with status {status}, {unknown}")
         raise KeepsHold("failed", f"{healthy} {reason}" + self.not_start_up(machine, target, closure, startup))
@@ -961,7 +961,7 @@ class Deployer:
         if running == closure:
             state = f"still runs the deployed {closure}"
         elif running is None:
-            state = "could not be read (its watcher can still return it)"
+            state = "could not be read (the rollback watcher can still roll it back)"
         else:
             state = f"runs {running}"
         return Outcome("unconfirmed", f"{target} was not confirmed on {closure} and {state}, not the previous {previous}{unset}")
@@ -1001,7 +1001,7 @@ class Deployer:
         """Confirm the activated system and check its health; raise unless both
         hold."""
         if not (self.reachable(target) and self.confirm(machine, target)):
-            say("the target is not confirmed; reading whether its watcher returns it")
+            say("could not confirm the new system on the target; checking whether the rollback watcher restores the previous one")
             raise self.await_rollback(machine, target, previous, closure)
         problems = self.health(machine, target, closure)
         if problems:
@@ -1024,7 +1024,7 @@ class Deployer:
             self.await_comin(machine, target)
             slot = self.slot(self.config["lockWait"])
             if slot is None:
-                raise Outcome("busy", "every deploy slot stayed taken")
+                raise Outcome("busy", "timed out waiting for a free deploy slot")
             source = self.prepare(ref, tree, machine, target, closure)
             previous, startup = self.arm(machine, target, closure, warned)
             entry["previous"] = previous
@@ -1049,7 +1049,7 @@ class Deployer:
             raise self.release_own(machine, target, e if isinstance(e, Outcome)
                                    else Outcome("failed", f"{type(e).__name__}: {e}"))
         slot.close()
-        say(f"activated; settling {self.config['settle']} s")
+        say(f"activated; waiting {self.config['settle']} s before the health check")
         time.sleep(self.config["settle"])
         self.judge(machine, target, closure, previous, startup)
         if self.config["targets"][machine]["class"] == "darwin":
@@ -1092,7 +1092,7 @@ class Deployer:
             # cinnabar's memory; the target is probed before its lock is taken.
             slot = self.slot(self.config["lockWait"])
             if slot is None:
-                raise Outcome("busy", "every deploy slot stayed taken")
+                raise Outcome("busy", "timed out waiting for a free deploy slot")
             resolved = self.resolve(ref, machine)
             closure, target = resolved["closure"], resolved["targetHost"]
             entry["closure"] = closure

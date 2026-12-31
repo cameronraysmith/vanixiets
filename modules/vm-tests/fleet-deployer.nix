@@ -468,7 +468,7 @@
                 other = deployer.succeed("cat ${machineKeys}/other.json")
                 commit("other-key", {"closure": "${spec "broken"}", "sops/machines/target/key.json": other})
                 out = request("deploy target", 3)
-                assert "not a key sops/machines/target/key.json names" in out, out
+                assert ", but sops/machines/target/key.json lists" in out, out
                 refused = records()[-1]
                 assert refused["outcome"] == "refused", refused
                 assert current() == running
