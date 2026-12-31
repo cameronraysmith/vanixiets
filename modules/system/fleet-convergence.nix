@@ -13,7 +13,15 @@
   ...
 }:
 let
-  inherit (config.flake.lib) activationOrder fleetConvergence fleetNix;
+  inherit (config.flake.lib)
+    activationOrder
+    fleetConvergence
+    fleetNix
+    nixAwake
+    nodeExporterTextfile
+    otelCollectorSchema
+    ;
+  textfileWriter = "fleet-converge-gate";
   inherit (config.flake) modules;
 
   # What the NixOS and darwin halves share.
@@ -28,6 +36,15 @@ let
       cfg = config.vanixiets.fleetConvergence;
       name = config.networking.hostName;
       gate = lib.getExe pkgs.fleet-converge-gate;
+      node = config.services.prometheus.exporters.node;
+      # node_exporter's directory for textfiles, from its own flags; null on a
+      # host that collects none.
+      textfileFlag = lib.findFirst (lib.hasPrefix "${nodeExporterTextfile.flag}=") null node.extraFlags;
+      textfileDirectory =
+        if node.enable && textfileFlag != null then
+          lib.removePrefix "${nodeExporterTextfile.flag}=" textfileFlag
+        else
+          null;
     in
     {
       options.vanixiets.fleetConvergence = {
@@ -73,6 +90,17 @@ let
           {
             assertion = cfg.notifyTokenFile != null;
             message = "fleet-convergence: ${name} is enrolled without the ntfy alerter token; only a collecting host of flake.lib.observabilityHosts has it.";
+          }
+          {
+            assertion =
+              textfileDirectory == null
+              || lib.elem fleetConvergence.waitingSeries (
+                if pkgs.stdenv.hostPlatform.isDarwin then
+                  otelCollectorSchema.darwinNodeExporterKeep
+                else
+                  otelCollectorSchema.nodeExporterKeep
+              );
+            message = "fleet-convergence: the collector's allow-list of node_exporter series must keep ${fleetConvergence.waitingSeries}, or nobody sees why ${name} waits.";
           }
         ];
 
@@ -122,6 +150,10 @@ let
         environment.etc = {
           ${fleetConvergence.gateConfigEtc}.text = builtins.toJSON (
             fleetConvergence.gateConfigOf name config.sops.age.keyFile
+            // {
+              waitingMetric =
+                if textfileDirectory == null then null else "${textfileDirectory}/${textfileWriter}.prom";
+            }
             // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
               # Kept where a restart leaves it, unlike /run.
               unsettled = "/var/lib/fleet-converge/unsettled";
@@ -175,6 +207,7 @@ let
       imports = [
         (lib.modules.importApply "${inputs.comin}/nix/module.nix" { self = inputs.comin; })
         modules.nixos.fleet-deploy-watch
+        modules.nixos.node-exporter-textfile
         common
       ];
 
@@ -187,6 +220,9 @@ let
 
       config = lib.mkIf cfg.enrolled {
         services.nixEvalLock.enable = true;
+        vanixiets.nodeExporter.textfileWriters = lib.mkIf config.services.prometheus.exporters.node.enable [
+          textfileWriter
+        ];
         # Covers the evaluation and its wait for the host evaluation lock.
         services.comin.evalTimeout = 7200;
 
@@ -236,11 +272,14 @@ let
             ExecStart = lib.getExe pkgs.fleet-converge-gate;
           };
         };
+        # The gate itself ends a start at which nothing waits, but every fifth
+        # (fleetConvergence.gateConfigOf, `idle`), as on darwin.
         systemd.timers.fleet-converge-gate = {
           wantedBy = [ "timers.target" ];
           timerConfig = {
             OnBootSec = "5min";
-            OnUnitActiveSec = "5min";
+            OnUnitActiveSec = "1min";
+            AccuracySec = "5s";
           };
         };
       };
@@ -257,11 +296,13 @@ let
         PATH = path;
         NIX_CONFIG = noBuilds;
       };
-      # Stock Nix first; then what the gate runs: comin, the rollback watcher,
-      # the deploy record's helper, and from the system ioreg, pmset, sysctl
-      # and vm_stat.
+      # First the `nix` comin evaluates and downloads a release with, which
+      # keeps the Mac awake, and the other programs of Nix. Then what the gate
+      # runs: comin, the rollback watcher, the deploy record's helper, and from
+      # the system ioreg, pmset, sysctl and vm_stat.
       path =
         lib.makeBinPath [
+          (nixAwake pkgs)
           (fleetNix pkgs)
           pkgs.git
           pkgs.openssh
@@ -329,7 +370,9 @@ let
         launchd.daemons.fleet-converge-gate = {
           command = lib.getExe pkgs.fleet-converge-gate;
           serviceConfig = {
-            StartInterval = 300;
+            # launchd has one interval for a job; the gate itself ends a start
+            # at which nothing waits, but every fifth.
+            StartInterval = 60;
             EnvironmentVariables.PATH = path;
             StandardErrorPath = "/var/log/fleet-converge-gate.log";
           };

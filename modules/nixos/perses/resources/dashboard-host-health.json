@@ -2,7 +2,10 @@
   "kind": "Dashboard",
   "metadata": {
     "name": "host-health",
-    "project": "fleet"
+    "project": "fleet",
+    "tags": [
+      "operations"
+    ]
   },
   "spec": {
     "display": {
@@ -36,6 +39,12 @@
             }
           }
         }
+      }
+    ],
+    "links": [
+      {
+        "name": "Host deployments",
+        "url": "/projects/fleet/dashboards/host-deployments"
       }
     ],
     "panels": {

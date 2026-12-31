@@ -72,7 +72,7 @@ The `Main:` line names the released commit.
 |---|---|
 | pyrite | on mains power, once its screen is locked or nobody has used it for 30 minutes |
 | cinnabar | as soon as it sees it |
-| magnetite | once nixbot has no build and no step, such as a publication after a merge, running or waiting |
+| magnetite | once nixbot has no step, such as a publication after a merge, running or waiting. If the release restarts something that builds need, it also waits for running builds, ten minutes at most |
 | argentum, rosegold | on mains power, also while somebody uses it or nobody is logged in |
 | stibnite | on mains power, also while somebody uses it, once crs58 is logged in at the desktop |
 
@@ -88,7 +88,9 @@ Posts from the other servers may be lost while cinnabar switches, because it run
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
 A unit that failed only for a moment while the release was switched to does not fail the check, if it works again within a minute and a half after that.
 It counts as working once it has run for 15 seconds without failing again.
-Somebody who logs out of the server during the switch does not fail the check either.
+Anybody may log in to or out of the server meanwhile, also in the middle of the switch.
+The check leaves out what such a login or logout made fail.
+It still counts a service that failed, and a user's own service that the release breaks, whether that user is logging out or not.
 
 If the check fails, it goes back to the system it ran before.
 If it restarts before the check has passed, it also starts the earlier system.
@@ -172,14 +174,17 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `needs-push` | One deploy. The server has no record of which commit it runs, for example after a reinstall. | Run `just host update-ask <server>`. Once is enough. |
 | `machine-key` | Its key. The release names a machine key the server does not have. | If you replaced the key, run `just host update-ask <server>` with a root key plugged in. If nobody did, find out who changed `sops/machines/<server>/key.json` before anything else. |
 | `machine-key-unknown` | A key that can be compared. Either the server's own key file or the release's `key.json` cannot be read. It does not pass by itself. | See [below](#machine-key-unknown). |
-| `off-main`, `unproposed` | The commit on `main`, or on `deploy-proposed`, as the server last fetched them. It looks again every 5 minutes. | Wait 10 minutes. If it goes on, find out how that release was made, and release a proposed commit. |
-| `unproven` | Those branches, which it cannot read in its own copy of the repository. It looks again every 5 minutes. | If it goes on, look at `sudo comin status` on the server. |
+| `off-main`, `unproposed` | The commit on `main`, or on `deploy-proposed`, as the server last fetched them. It looks again every minute. | Wait 10 minutes. If it goes on, find out how that release was made, and release a proposed commit. |
+| `unproven` | Those branches, which it cannot read in its own copy of the repository. It looks again every minute. | If it goes on, look at `sudo comin status` on the server. |
 | `other-files` | A newer release. This one does not hold the files of the commit it names. It is posted at once, with high priority. | Release nothing until you know how it was made. `just release` never makes one like it. Then release the commit again. |
+| `trailer` | A release that names its commit of `main`. This one names none, or more than one, because it was made by hand. | Release the commit with `just release`, which writes the line `Main:`. |
 | `rejected` | A newer release. This one failed here before. | Merge a fix or a revert, and release it. |
 | `backward` | A release that contains what it runs. The server runs a newer commit than the release, usually after a hand deploy. | Release that commit or a newer one. |
 | `watcher`, `activating`, `deploying` | The end of a deploy that is under way. | Wait. A watcher ends by itself; the post says how to end one that does not. |
-| `no-watcher` | The rollback watcher, the program that would bring the server back. It did not start, and the server takes no release without it. It tries again every 5 minutes. | Read what the watcher said: on a Mac the lines before this one in the same log, on a server `journalctl -u fleet-converge-gate`. If the release already mends that, [deploy it by hand](#deploy-by-hand). |
-| `nixbot-busy`, `nixbot-unknown` | A quiet build service (magnetite only). | Wait. For `nixbot-unknown`, check that the build service runs. |
+| `no-watcher` | The rollback watcher, the program that would bring the server back. It did not start, and the server takes no release without it. It tries again every minute. | Read what the watcher said: on a Mac the lines before this one in the same log, on a server `journalctl -u fleet-converge-gate`. If the release already mends that, [deploy it by hand](#deploy-by-hand). |
+| `nixbot-step` | The end of a step at nixbot, such as a publication (magnetite only). The restart could cut it off, and nixbot does not finish it then. | Wait. If one hangs, stop it on nixbot's page. |
+| `nixbot-busy` | The end of the builds that run (magnetite only). The release restarts something they need. Builds that only wait do not count. It lasts ten minutes at most, counted from the first `nixbot-busy` or `nixbot-step`. | Wait. nixbot begins the builds that the restart cuts off again. A build that fails because of the restart is not repeated: queue its pull request again. |
+| `nixbot-unknown` | An answer (magnetite only): nixbot's metrics, or what the release would restart. It does not pass by itself. | If the text names the dry activation, run that by hand as root on magnetite. Otherwise see whether nixbot runs there. |
 | `laptop-active` | A locked screen or 30 idle minutes (pyrite only). | Lock pyrite's screen, or [deploy the release by hand](#deploy-by-hand). |
 | `laptop-battery` | Mains power (pyrite and the Macs). | Plug it in. |
 | `no-session` | A login at the Mac's desktop. The log names whose home needs it. | That person logs in there. |
@@ -393,11 +398,14 @@ It changes nothing, and `/var/log/fleet-converge-gate.log` on it says `refused: 
 **When it takes a release.** On mains power, also while somebody uses it: it does not wait for a locked screen or an unused Mac.
 argentum and rosegold need nobody logged in at the desktop.
 On stibnite, crs58 must be logged in there, because an agent in that home needs it. Otherwise the Mac refuses with `no-session`.
+Stay logged in until it has activated the release, since the activation fails without that session.
 Then the Mac checks itself and goes back to its earlier system as a server does, also after a restart before the check has passed.
 
 **When it sleeps.** A Mac takes the newest release after it wakes, and skips those in between.
-Nothing keeps it awake while it fetches and evaluates a release, so a Mac whose lid is closed can fall asleep in the middle of that.
-It has changed nothing by then, and the evaluation goes on when it wakes.
+On mains power it asks macOS to stay awake while it evaluates and downloads a release.
+On battery it does not, to spare the battery: it takes no release there anyway.
+With the lid closed it may fall asleep in the middle all the same.
+It still runs its earlier system then, and the evaluation goes on when it wakes.
 If the evaluation fails, for example because the network was not back yet, comin does not repeat it until comin starts again or a newer release comes; see [No reason given, only `ConvergenceBehind`](#no-reason-given-only-convergencebehind).
 Once it has begun to take the release, it holds itself awake until the release is confirmed or undone.
 

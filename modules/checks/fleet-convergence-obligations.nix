@@ -229,7 +229,7 @@ in
                 max-jobs = 0
                 builders =
               '';
-              nix = "stock";
+              nix = "awake";
               memoryMax = null;
               evalLock = false;
               inherit watcher;
@@ -417,6 +417,9 @@ in
         comin-nix-classic = hostCase "rosegold" "rosegold" {
           comin = setComin { nix = "/nix/store/22222222222222222222222222222222-nix-classic/bin"; };
         };
+        comin-lets-the-mac-sleep = hostCase "rosegold" "not flake.lib.nixAwake" {
+          comin = setComin { nix = "/nix/store/22222222222222222222222222222222-nix-2.35/bin"; };
+        };
         exporter-every-interface = hostCase "pyrite" "pyrite" {
           comin = setComin {
             exporter = d.exporter // {
@@ -588,6 +591,26 @@ in
         activation-file = activationCase d.activationFilesFrom;
         partitioning-file-accepted = phaseCase null "partitioning" d.activationFilesFrom;
 
+        # The units a build needs, over a build host whose nixbot asks for what
+        # magnetite's does, and for ASKED besides.
+        build-needs-accepted = needsCase null { };
+        # A unit that is not nixbot's asks for what it wants.
+        build-needs-of-another-unit = needsCase null {
+          asked.services."acme-nixbot.example".unitConfig.Requires = "redis.service";
+        };
+        build-needs-required = needsCase "nixbot-extra.service asks for redis.service" {
+          asked.services.nixbot-extra.unitConfig.Requires = "postgresql.service redis.service";
+        };
+        build-needs-wanted = needsCase "nixbot.socket asks for redis.service" {
+          asked.sockets.nixbot.unitConfig.Wants = [ "redis.service" ];
+        };
+        build-needs-bound = needsCase "nixbot-sweep.timer asks for redis.service" {
+          asked.timers.nixbot-sweep.unitConfig.BindsTo = "redis.service";
+        };
+        build-needs-reason-missing = needsCase "nixbot.service asks for postgresql.target" {
+          leftOut = removeAttrs d.buildNeedsLeftOut [ "postgresql.target" ];
+        };
+
         # What the fleet itself declares.
         declared-signers = {
           names = null;
@@ -614,7 +637,43 @@ in
           "pyrite's comin remote lacks the source's credential ${moved.source.credential}"
           "pyrite's comin evaluates the repository's directory ., not ${moved.source.directory}"
         ];
-      };
+      }
+      # One unit gone from the build host.
+      // lib.listToAttrs (
+        map (
+          unit:
+          lib.nameValuePair "build-needs-without-${unit}" (
+            needsCase "no ${unit}," { units = lib.remove unit d.buildNeeds; }
+          )
+        ) d.buildNeeds
+      );
+      needsCase =
+        names:
+        {
+          asked ? { },
+          leftOut ? d.buildNeedsLeftOut,
+          units ? d.buildNeeds,
+        }:
+        {
+          inherit names;
+          problems = if names == null then 0 else 1;
+          judge =
+            _:
+            d.buildNeedsProblems {
+              inherit (d) buildNeeds;
+              inherit leftOut units;
+              asks = d.nixbotAsks {
+                systemd = lib.recursiveUpdate {
+                  services.nixbot.unitConfig = {
+                    Requires = "nixbot.socket postgresql.target";
+                    Wants = "network-online.target unclean-boot.service";
+                  };
+                  sockets = { };
+                  timers = { };
+                } asked;
+              };
+            };
+        };
       movedCase = facts: expected: builtCaseBy moved.convergence "pyrite" facts expected;
       # A built host judged as the machine checks judge an enrolled host,
       # with the fixture signers in place of flake.lib.fleetConvergence.signers.

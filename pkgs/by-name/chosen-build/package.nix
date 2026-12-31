@@ -10,7 +10,9 @@
 #   runs before the start, while nothing has the database open. It looks for the
 #   named build among the candidates, copies the database aside and sets the
 #   link to it. Where that fails the link stays, and it says so and succeeds; it
-#   fails only when there is nothing to start.
+#   fails only when there is nothing to start. CHOSEN_BUILD_READS is a program
+#   that gets the build's store path and a folder with another copy of the
+#   database, and fails where the build cannot read that; the link stays then.
 # - `accepted <name>` says whether the host starts from a system that names the
 #   build. CHOSEN_BUILD_START_UP is the file of modules/nixos/start-up-system.nix
 #   and CHOSEN_BUILD_UNIT the unit that names it; `choose` waits for it with them.

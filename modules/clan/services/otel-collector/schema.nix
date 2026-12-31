@@ -68,6 +68,25 @@
       "node_zfs_arc_misses"
       "node_zfs_arc_memory_throttle_count"
       "node_vmstat_oom_kill"
+      # Whether a slow build had to wait, and for what: the time in which some
+      # process waited for the processor, memory or a disk, and in which all did.
+      "node_pressure_cpu_waiting_seconds_total"
+      "node_pressure_io_waiting_seconds_total"
+      "node_pressure_io_stalled_seconds_total"
+      "node_pressure_memory_waiting_seconds_total"
+      "node_pressure_memory_stalled_seconds_total"
+      "node_procs_running"
+      "node_procs_blocked"
+      # What memory in pieces costs: huge pages that were found or not, the
+      # search for them, and pages that came back from disk or swap.
+      "node_vmstat_thp_fault_alloc"
+      "node_vmstat_thp_fault_fallback"
+      "node_vmstat_compact_stall"
+      "node_vmstat_compact_fail"
+      "node_vmstat_compact_success"
+      "node_vmstat_pgmajfault"
+      "node_vmstat_pswpin"
+      "node_vmstat_pswpout"
       # The textfile collector's own series, on hosts with a registered
       # textfile writer (vanixiets.nodeExporter.textfileWriters), which
       # HostProbeStale reads (F76).
@@ -144,6 +163,10 @@
       # RestartChangesSystem reads: written to the textfile collector by
       # flake.modules.nixos.start-up-probe on every NixOS host.
       config.flake.lib.startUpProbe.seriesName
+      # Why a host waits to take a release, and since when: written to the
+      # textfile collector by fleet-converge-gate on every host that takes
+      # releases.
+      config.flake.lib.fleetConvergence.waitingSeries
       # GitHub's last accepted delivery to the merge queue, which
       # MergeQueueDeaf reads: written to the textfile collector by
       # flake.modules.nixos.queue-delivery-probe on magnetite.
@@ -159,9 +182,7 @@
     # alert on that disk reads: written to the textfile collector by
     # flake.modules.nixos.nix-store-relief on magnetite.
     ++ config.flake.lib.nixStoreRelief.seriesNames
-    ++ lib.optionals (
-      config.flake.lib.meshWebServices != { }
-    ) config.flake.lib.webReachProbe.seriesNames;
+    ++ config.flake.lib.webReachProbe.seriesNames;
 
     # The units magnetite's memory budget reports (CAM-111 design D11), as
     # systemctl patterns: those running there on 2026-11-18 that hold memory
@@ -308,6 +329,7 @@
       "vanixiets_swap_used_bytes"
       "nix_daemon_busy_worker_age_seconds"
       "vanixiets_activation_timestamp_seconds"
+      config.flake.lib.fleetConvergence.waitingSeries
     ];
 
     # ADR-004:121's launchd allow-list, by label, as glob patterns; each

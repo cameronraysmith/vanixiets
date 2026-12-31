@@ -24,6 +24,7 @@ Service roles held by every host: emergency-access/default.
 | accounts.scientistexperience.net | magnetite | kanidm | 80, 443 |
 | auth.scientistexperience.net | magnetite | rauthy | 80, 443 |
 | cinnabar.scientistexperience.net | cinnabar | — | — |
+| files.totum.scientistexperience.net | magnetite | totum | 80, 443 |
 | git.scientistexperience.net | magnetite | gitea | 80, 443 |
 | headscale.scientistexperience.net | cinnabar | headscale | 443 |
 | ironstar.scientistexperience.net | magnetite | ironstar | 80, 443 |

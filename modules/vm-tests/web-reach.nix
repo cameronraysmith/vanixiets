@@ -76,22 +76,58 @@ in
             probeConfig = pkgs.writeText "web-reach-probe.json" (
               builtins.toJSON (
                 webReachProbe.config {
-                  resolver = public4;
-                  services =
+                  # The first gives no answer.
+                  publicResolvers = [
+                    "192.0.2.53"
+                    public4
+                  ];
+                  meshResolvers = [ public4 ];
+                  meshOnly =
                     map
                       (name: {
                         inherit name;
                         publicName = "server.test";
                         publicIPv6 = public6;
-                        meshAddress = meshAddressOf "server";
                       })
                       [
                         "app.test"
                         "open.test"
                       ];
+                  sites =
+                    lib.mapAttrs
+                      (name: reach: {
+                        inherit reach;
+                        visit = {
+                          path = "/";
+                          text = "This is ${name}";
+                        };
+                      })
+                      {
+                        "app.test" = "everyone";
+                        "down.test" = "everyone";
+                        "expired.test" = "everyone";
+                        "inside.test" = "mesh";
+                        "nameless.test" = "everyone";
+                        "open.test" = "everyone";
+                        "outside.test" = "everyone";
+                        "words.test" = "everyone";
+                      };
                 }
               )
             );
+            # It is trusted like the others, so only its end is wrong.
+            expired = pkgs.runCommand "expired.test" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+              mkdir $out
+              openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+                -subj /CN=expired.test -addext subjectAltName=DNS:expired.test \
+                -not_before 20200101000000Z -not_after 20200201000000Z \
+                -keyout $out/key.pem -out $out/cert.pem
+            '';
+            says = text: {
+              enableACME = true;
+              forceSSL = true;
+              locations."/".return = "200 \"${text}\"";
+            };
           in
           {
             name = "web-reach";
@@ -106,7 +142,10 @@ in
                   base-web-reach
                   (meshInterface "server")
                 ];
-                vanixiets.webReach.meshOnly."app.test" = [ ];
+                vanixiets.webReach.meshOnly = {
+                  "app.test" = [ ];
+                  "inside.test" = [ ];
+                };
                 security.acme = {
                   acceptTerms = true;
                   defaults = {
@@ -127,10 +166,20 @@ in
                         extraConfig = "allow all;";
                       };
                     };
-                    "open.test" = {
+                    "open.test" = says "open";
+                    "inside.test".locations."/".return = ''200 "This is inside.test"'';
+                    "outside.test" = says "This is outside.test";
+                    "words.test" = says "Down for maintenance";
+                    "down.test" = {
                       enableACME = true;
                       forceSSL = true;
-                      locations."/".return = "200 open";
+                      locations."/".proxyPass = "http://127.0.0.1:9";
+                    };
+                    "expired.test" = {
+                      onlySSL = true;
+                      sslCertificate = "${expired}/cert.pem";
+                      sslCertificateKey = "${expired}/key.pem";
+                      locations."/".return = ''200 "This is expired.test"'';
                     };
                     backend = {
                       listen = [
@@ -166,6 +215,13 @@ in
                       "/app.test/${public4}"
                       # Another server's address, as a proxy's record would be.
                       "/open.test/192.0.2.1"
+                      "/inside.test/${meshAddressOf "server"}"
+                    ]
+                    ++ map (name: "/${name}/${public4}") [
+                      "down.test"
+                      "expired.test"
+                      "outside.test"
+                      "words.test"
                     ];
                   };
                 };
@@ -298,25 +354,47 @@ in
 
               with subtest("the probe tells a refusing service from an open one"):
                   ca = server.succeed("cat /var/lib/acme/.minica/cert.pem")
-                  member.succeed(
-                      f"cat > /tmp/ca.pem <<'EOF'\n{ca}\nEOF",
+                  journal = member.succeed(
+                      f"cat - ${expired}/cert.pem > /tmp/ca.pem <<'EOF'\n{ca}\nEOF",
                       "CURL_CA_BUNDLE=/tmp/ca.pem web-reach-probe ${probeConfig} /tmp/web-reach.prom",
-                  )
-                  series = [
-                      line for line in member.succeed("cat /tmp/web-reach.prom").splitlines() if line.endswith(" 1")
-                  ]
+                  ).splitlines()
+                  prom = member.succeed("cat /tmp/web-reach.prom").splitlines()
+                  series = [line for line in prom if line.startswith("vanixiets_web_reach") and line.endswith(" 1")]
                   assert sorted(series) == sorted(
                       [
                           'vanixiets_web_reach{site="app.test",way="ipv4",answer="refused"} 1',
                           'vanixiets_web_reach{site="app.test",way="ipv6",answer="refused"} 1',
-                          'vanixiets_web_reach{site="app.test",way="mesh",answer="served"} 1',
                           'vanixiets_web_reach{site="open.test",way="ipv4",answer="served"} 1',
                           'vanixiets_web_reach{site="open.test",way="ipv6",answer="served"} 1',
-                          'vanixiets_web_reach{site="open.test",way="mesh",answer="served"} 1',
                           'vanixiets_web_reach_record{site="app.test",record="own"} 1',
                           'vanixiets_web_reach_record{site="open.test",record="other"} 1',
                       ]
                   ), series
+
+              with subtest("the probe gets a site as its visitors do, and says what is wrong with one they do not get"):
+                  wrong = {
+                      "app.test": "status 403",
+                      "down.test": "status 502",
+                      "expired.test": "certificate has expired",
+                      "nameless.test": "no resolver gave an address",
+                      "open.test": "at 192.0.2.1: curl: ",
+                      "words.test": "status 200 without the text: This is words.test",
+                  }
+                  visits = [line for line in prom if line.startswith("vanixiets_web_visit_success{")]
+                  assert sorted(visits) == sorted(
+                      [f'vanixiets_web_visit_success{{site="{name}"}} 0' for name in wrong]
+                      + [f'vanixiets_web_visit_success{{site="{name}"}} 1' for name in ("inside.test", "outside.test")]
+                  ), visits
+                  for name, reason in wrong.items():
+                      said = [line for line in journal if line.startswith(f"https://{name}/ ")]
+                      assert len(said) == 1 and reason in said[0], (name, journal)
+                  for name in ("inside.test", "outside.test"):
+                      ends = server.succeed(
+                          f"${lib.getExe pkgs.openssl} x509 -noout -enddate -in /var/lib/acme/{name}/cert.pem"
+                      ).strip().removeprefix("notAfter=")
+                      end = server.succeed(f"date +%s -d '{ends}'").strip()
+                      line = f'vanixiets_web_certificate_expiry_timestamp_seconds{{site="{name}"}} {end}'
+                      assert line in prom, (line, prom)
 
               with subtest("without the policy no answer has it, without its inheritance the refusal lacks it"):
                   conf = server.succeed(

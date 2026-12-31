@@ -11,6 +11,18 @@ with machine.nested("the first activation, with nobody logged in"):
     for uid in (501, 502):
         assert loaded(f"user/{uid}/org.nix-community.home.fixture"), f"the home of {uid} is not activated"
 
+with machine.nested("comin's nix keeps the Mac awake until it ends"):
+    path = machine.succeed(
+        "plutil -extract EnvironmentVariables.PATH raw /Library/LaunchDaemons/com.github.nlewo.comin.plist"
+    ).strip()
+    awake = "pmset -g assertions | grep 'caffeinate.*PreventSystemSleep' >/dev/null"
+    machine.succeed(
+        f"! {awake}",
+        f"(sleep 5; echo 1) | PATH={path} nix eval -f - >/tmp/evaluated & sleep 2; {awake} && wait",
+        "grep -qx 1 /tmp/evaluated && sleep 2",
+        f"! {awake}",
+    )
+
 make_source()
 job = take_release()
 return_from_broken(job)

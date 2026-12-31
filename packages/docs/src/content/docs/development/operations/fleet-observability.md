@@ -116,12 +116,13 @@ The views are in the project `fleet`:
 - `totum` ("totum"), selected by `environment`: the same for the web app totum.
   Its file is that of `ironstar` with the name replaced, which `checks.x86_64-linux.perses-config` holds, so change both.
 - `host-deployments` ("Host deployments"): which release each server runs, whether it is late, and how the latest deployments ended.
-  - "Servers" gives one row per server that takes releases: whether it runs the newest release, whether it is overdue, which release it runs, and since when and by which way.
+  - "Servers" gives one row per server that takes releases: whether it runs the newest release, whether it is overdue, which release it runs, since when and by which way, and why it does not take a newer one yet.
+    "Waits for" shows the gate's series `vanixiets_converge_waiting_since_timestamp_seconds`; the words for its codes stand in the view, and [releasing](/development/operations/releasing/#a-server-that-does-not-take-a-release) says what to do about each.
     An always-on server is overdue when it runs an older release than one signed more than 4 hours ago, which is also the rule of the alert `ConvergenceBehind`.
     For a laptop that is behind, "Overdue" is `unknown`, since the view does not know how long it was switched on.
   - "Latest release" also gives the commits on `main` that are in no release, and whether the head of the branch `deploy` is a signed release.
   - "Failed or blocked deployments" gives the reason where a server recorded one.
-    The view does not show why a server waits or who holds it; the daily message of `ConvergenceHeldOrWaiting` says so.
+    The view does not show who holds a server; the daily message of `ConvergenceHeldOrWaiting` says so.
   - "Alerts within 2 hours of a deployment" counts a deployment under "No alerts" only when alert rules were evaluated for at least 105 of those 120 minutes.
     It reads that from the rows of `devloop.look` with the source `alerts` and the subject `evaluator`.
     Where such rows are missing, a deployment without an alert counts under "No data".
@@ -508,6 +509,10 @@ A `critical` alert that stays firing is posted again once every 24 hours; a `war
 | `IronstarFailing` | warning | in the last 10 min at least 5 requests to ironstar's production copy, and more than 2% of all, were answered with a status of 500 or higher. Health checks are not counted, and starts are counted as on the page `ironstar`. It also ends when nobody visits | "Error rate by build" on the page `ironstar`, with the environment `production`; if the errors began with the newest build, revert the commit "run ironstar ... in production" on `main`; its message says whether the data has to be put back too |
 | `IronstarStagingSilent` | warning, for agents | the newest report of ironstar's staging copy is over 30 min old | on magnetite `systemctl status ironstar-stage` and `sudo journalctl -u ironstar-stage -n 100 --no-pager`. If it runs, `systemctl status opentelemetry-collector` |
 | `TotumSilent`, `TotumFailing`, `TotumStagingSilent` | critical, warning, and warning for agents | the same for the web app totum: `appRules` in `modules/nixos/fleet-alert/rules.nix` makes the three rules for both apps | as for ironstar, with the units `totum-main` and `totum-stage` and the page `totum`; the journal says why totum does not run |
+| `WebSiteUnreachable` | critical | for 5 min, cinnabar's `web-reach-probe` has not got the page that a web service's entry in `flake.fleet.webServices` names in `visit`. The probe asks every minute the way a visitor does: the name's address from a resolver, the certificate checked, status 200 and the entry's text on the page. One instance per site; more than three at once share one post. `auth` and `accounts` are the sign-in: while one of them is away, people cannot sign in to the apps that use it | on cinnabar `sudo journalctl -u web-reach-probe -n 30 --no-pager` says what came instead. With several sites, `systemctl status nginx` on magnetite; with one, the service behind it. After an app changed the text on purpose, change `visit` in `modules/lib/web-services.nix` and deploy cinnabar |
+| `WebCertificateEnding` | warning | for 10 min, the certificate that a visitor of the site gets had 14 days left or fewer; the value is the days left. nginx's certificates are renewed when a third of their time is left, so the renewal has failed | on magnetite `sudo journalctl -u acme-order-renew-<site> -n 50 --no-pager`; the challenge needs the site's public DNS record and port 80. `sudo systemctl start acme-order-renew-<site>` tries again |
+| `MeshServiceOpen` | critical | for 2 min, a web service declared for the mesh only answered a stranger, or its public record named an address other than its server's | compare the service's entry in `modules/lib/web-services.nix` with nginx's configuration on magnetite and with the DNS record |
+| `MeshServiceUnproven` | warning | for 15 min, nothing showed whom a mesh-only web service answers: a public address gave no answer, or the public record could not be read. It is silent while `WebSiteUnreachable`'s condition holds for the site | read `web-reach.prom` and the journal of `web-reach-probe` on cinnabar |
 | `SecretValueEndsSoon` | warning | a secret whose entry in `flake.secretRotation` has a date in `ends` reaches it within 14 days or has reached it; one instance per secret, posted once, whose labels `secret` and `ends` name the entry and the date and whose value is the days left; an entry whose `ends` is `unknown` raises nothing, and `nix run .#secret-rotation-report` lists those | issue a new value at the entry's `place`, store it and deploy the hosts that use it, record its end date as `ends` of the entry, and last deploy magnetite: a date counts only once magnetite is deployed with it, so this alert goes on after the replacement until then |
 | `SecretValueEnded` | warning | the date in `ends` of a secret's entry has come, so the issuer has ended its value or does so that day; the value is the days since | if the value was replaced, record the new date in `ends` and deploy magnetite, until which this alert goes on; otherwise replace it with the steps `nix run .#secret-rotation-report` prints, which end with that deploy |
 
@@ -537,6 +542,33 @@ When no ping arrives for the check's 5-minute period plus its 10-minute grace, h
 An email together with `FAILED fleet-deadman.service on cinnabar` on `fleet-alerts` means the alert path works and only the ping to `hc-ping.com` failed; an email with nothing on `fleet-alerts` means the alert path is down.
 The email does not watch the phone's `fleet-alerts` subscription, so a Monday without `WeeklyPipelineTest` and without an email still calls for a test post.
 "External monitoring" below says how to read, pause and rotate the check.
+
+### Which watch sees that a site is away
+
+The web services run on magnetite, behind its nginx, and so do the store and the evaluator.
+`web-reach-probe`, ntfy, caddy and the dead-man run on cinnabar.
+The probe asks from there because magnetite would reach its own sites without its public address, the network or DNS.
+Caddy serves none of the sites in `flake.fleet.webServices`; it serves ntfy, the staging copies and the pages for the mesh, so no staging copy can raise `WebSiteUnreachable`.
+
+| Fault | The probe on cinnabar | The apps' reports on magnetite | The dead-man on cinnabar | The email from outside |
+|---|---|---|---|---|
+| magnetite's nginx is dead | every site, after 5 to 7 min | nothing: the apps still report | nothing | nothing |
+| a certificate has ended, or is another name's | the site after 5 to 7 min; a missed renewal 14 days before | nothing | nothing | nothing |
+| DNS gives no address or a wrong one | the site after 5 to 7 min | nothing | nothing | nothing |
+| an app or the sign-in hangs, or its page is another one | the site after 5 to 7 min | `IronstarSilent` or `TotumSilent` after 10 min if the app stops reporting; the sign-in has no such report | nothing | nothing |
+| magnetite is dead | sees it, but nobody judges what it wrote | nobody judges them | `AlertEvaluatorSilent` within 15 min | about 10 min after that |
+| cinnabar, its caddy or ntfy is dead | nothing | judged, but the post does not arrive | nothing arrives | about 15 min after the last ping |
+| the probe itself stops | `HostProbeStale` after about 15 min | nothing | nothing | nothing |
+
+Some faults stay unseen.
+The probe asks the mesh resolvers as a phone does and takes the first that answers, while the NixOS hosts and Macs read the names from their hosts files; a wrong hosts file shows on that machine alone.
+A sign-in that serves its page but refuses everybody looks healthy too, because the probe has no account.
+For `ironstar` and `totum` the probe looks for the form of the sign-in page, which both have and which needs no database: it does not see that only the database is away, nor that one app answers under the other's name.
+
+A release does not raise the alert.
+In the week in which the 5 minutes were chosen, activating a release on magnetite took at most about 90 s, and Rauthy, Kanidm and nginx restart within that time.
+nginx left at most three probes in a row without an answer, which is less than four minutes, and the reports of `totum` and `ironstar` had gaps of less than two minutes at an ordinary release.
+To measure it again, count the minutes without an answer: `just obs promql --table 'sum_over_time((1 - vanixiets_web_visit_success)[7d:1m])'`.
 
 ### Clearing a stuck nix-daemon worker
 
@@ -1409,6 +1441,18 @@ An activation is attributed through a convergence only by a `converged` line wit
 A deploy whose commit is a landed commit (a `batch landed` `sha`) runs every change whose landing is at or before that commit's, because `main` moves only forward.
 A deploy of any other commit, such as the forge's commit of a stack merge or a direct push to `main`, counts for no change.
 A boot record repeats the booted closure with no `previous_closure`, so a deploy is a record whose `closure` differs from its `previous_closure`.
+
+How long each host took from a release's signature to its converged line, in minutes; `release.ts` is the time of the signed commit, and `position` its place on `deploy`:
+
+```sql
+SELECT r."position", r."commit", d."host",
+       CAST(CAST(min(d."ts") AS BIGINT) - CAST(r."ts" AS BIGINT) AS DOUBLE) / 60000000.0 AS "minutes"
+FROM "release" AS r
+JOIN "deploy_record" AS d ON d."converged" = r."release"
+WHERE d."kind" = 'converged'
+GROUP BY r."position", r."commit", r."ts", d."host"
+ORDER BY r."position" DESC, "minutes"
+```
 
 ### When devloop-reconcile fails
 

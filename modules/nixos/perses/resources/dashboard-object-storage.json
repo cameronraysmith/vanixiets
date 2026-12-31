@@ -2,7 +2,10 @@
   "kind": "Dashboard",
   "metadata": {
     "name": "object-storage",
-    "project": "fleet"
+    "project": "fleet",
+    "tags": [
+      "operations"
+    ]
   },
   "spec": {
     "display": {
@@ -36,6 +39,12 @@
             }
           }
         }
+      }
+    ],
+    "links": [
+      {
+        "name": "OmniGraph",
+        "url": "/projects/fleet/dashboards/omnigraph"
       }
     ],
     "panels": {

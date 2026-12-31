@@ -6,6 +6,9 @@
 # nix.settings enables (system/nix-settings.nix, darwin/base-essentials.nix),
 # and the darwin clone tests' base sets in its guest's nix.conf.
 #
+# nixAwake: fleetNix's `nix` for comin on a Mac. Until it ends it keeps the Mac
+# awake, on mains power only (`caffeinate -s`): on battery no release is taken.
+#
 # withFleetNix: a program that runs `nix` from PATH, with fleetNix first on
 # its PATH, for programs whose result a host or a cluster consumes (nh's build
 # before activation, nixidy's rendered manifests). These programs evaluate
@@ -23,6 +26,13 @@
     "nix-command"
     "flakes"
   ];
+
+  flake.lib.nixAwake =
+    pkgs:
+    pkgs.writeShellScriptBin "nix" ''
+      /usr/bin/caffeinate -s -w $$ </dev/null >/dev/null 2>&1 &
+      exec ${lib.getExe' (config.flake.lib.fleetNix pkgs) "nix"} "$@"
+    '';
 
   flake.lib.withFleetNix =
     pkgs: name: package:

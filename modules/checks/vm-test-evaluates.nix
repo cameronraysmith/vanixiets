@@ -37,6 +37,7 @@
         vm-test-evaluates-devloop-ingest-flow.class = "small";
         vm-test-evaluates-devloop-ingest-reconcile.class = "small";
         vm-test-evaluates-fleet-convergence.class = "small";
+        vm-test-evaluates-fleet-convergence-logins.class = "small";
         vm-test-evaluates-fleet-convergence-returns.class = "small";
         vm-test-evaluates-fleet-deployer.class = "small";
         vm-test-evaluates-fleet-alert-switch = {
@@ -69,6 +70,10 @@
         vm-test-evaluates-matrix-public-paths.class = "small";
         vm-test-evaluates-mglru-off = {
           class = "small";
+          measured = false;
+        };
+        vm-test-evaluates-nixbot-restart = {
+          class = "medium";
           measured = false;
         };
         vm-test-evaluates-ntfy-restart = {

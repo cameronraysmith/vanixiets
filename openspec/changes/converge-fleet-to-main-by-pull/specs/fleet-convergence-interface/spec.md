@@ -300,6 +300,22 @@ On each converging host, the `nix` comin runs SHALL evaluate with `flake.lib.fle
 - **WHEN** the obligations check judges a fixture host whose comin `nix` is `flake.lib.nixClassic` or an iets build
 - **THEN** it yields exactly one problem naming the host
 
+### Requirement: comin asks a Mac on mains power to stay awake while it evaluates and downloads
+
+On a converging Mac, the `nix` comin runs SHALL hold the assertion of `caffeinate -s` until it ends. macOS honors that assertion on AC power only, so on battery a Mac sleeps as it would without comin.
+
+**Reason**: on battery the gate accepts nothing, so an evaluation that goes on later delays no release. comin starts `nix` only for a new release, so the Mac sleeps as usual between two.
+
+**Commentary**: this is a request to macOS and no guarantee that a Mac with its lid closed stays awake. A Mac that falls asleep in the middle still runs its earlier system, and the evaluation goes on when it wakes.
+
+#### Scenario: a Mac whose comin runs another nix
+- **WHEN** the obligations check judges a darwin fixture host whose comin runs the fleet's Nix without the assertion
+- **THEN** it yields exactly one problem naming the host
+
+#### Scenario: an evaluation in a guest
+- **WHEN** `darwinVmTests.aarch64-darwin.fleet-convergence` evaluates with the `nix` of comin's job
+- **THEN** `caffeinate` holds the assertion while the evaluation runs, and none after it
+
 ### Requirement: comin evaluates behind the host's evaluation lock and a memory limit on NixOS
 
 On a NixOS converging host, the `nix` first on comin's unit `path` SHALL be the lock-wrapped `nix`, which takes the host evaluation lock for `nix derivation show` and `nix eval` and for no other subcommand, and comin's unit SHALL set `MemoryMax`.
@@ -450,13 +466,64 @@ The `fleet-converge-gate` package SHALL state, as data that evaluation reads, th
 - **WHEN** the gate check runs a mutant gate that states `machine-key` among its values while its judge refuses a record holding a `machine-key` waiting line
 - **THEN** the check fails
 
-### Requirement: The gate on magnetite refuses while nixbot has builds pending or running
+### Requirement: The gate on magnetite holds a release only for the nixbot work it would cut off
 
-On magnetite, the gate SHALL refuse unless nixbot's loopback metrics endpoint answers with `nixbot_queue_depth` equal to 0.
+On magnetite, the gate SHALL judge nixbot's work after every other rule, from nixbot's loopback metrics endpoint and from the units that the generation's own `switch-to-configuration dry-activate` says it would stop, restart, reload or start. It SHALL NOT run that program for a generation that another rule refuses, and it SHALL read the endpoint after the program has ended:
 
-#### Scenario: nixbot's queue over fixtures
-- **WHEN** the gate check judges magnetite with `nixbot_queue_depth` 2, with it 0, and with the endpoint unanswered or the series missing
-- **THEN** it refuses the first, accepts the second and refuses the third
+1. It SHALL refuse with `nixbot-step` while an effect run or a work item of the kinds `effect`, `effects`, `event-restart` or `scheduled` is pending or running (`nixbot_effects`, `nixbot_work_queue`), whatever the switch would touch.
+2. Otherwise it SHALL accept when the switch would touch none of `flake.lib.fleetConvergence.buildNeeds`. The gate reads the lines of the dry activation that begin with `would `. One of these that it does not know, and an output without the line `would activate the configuration...`, SHALL count as a touched unit of that list; a line that begins otherwise, as those of the difference between the two systems do, says nothing.
+3. Otherwise it SHALL refuse with `nixbot-busy` while a build is `evaluating` or `building` (`nixbot_builds`), for at most ten minutes from its first refusal of that generation with `nixbot-step` or `nixbot-busy`, whatever it refused for in between, and accept after it. Pending builds SHALL NOT hold a release.
+4. It SHALL refuse with `nixbot-unknown` when the endpoint does not answer, a series named here is missing, or the dry activation fails. This refusal SHALL NOT end by itself.
+
+`buildNeeds` SHALL name these units of magnetite: `nixbot.service`, `nixbot.socket`, `nix-daemon.service`, `nix-daemon.socket`, `postgresql.service`, `niks3.service`, `nginx.service`, `gitea-mq.service`, `dnsmasq.service`, `firewall.service`, the tincr daemon's unit and `sshd.service`. Evaluation SHALL fail when magnetite's configuration has no unit of one of these names, and when a unit that one of nixbot's units requires, wants or binds to is neither in the list nor in a second list that gives a reason for leaving it out.
+
+**Reason**: nixbot takes its unfinished builds up again after a restart (`nixbot/recovery.py` at the locked revision), those that ran included. With `modules/nixos/nixbot-effects-claim.patch` it also takes up a finished build whose effects it had not yet written down, which no metric shows. It never runs an effect of a push again that had begun. So a cut effect is lost work, or half a publication, and a cut build only time. A build that fetches or a remote builder's connection can also fail when the name service, the network or the store's daemon restarts under it, and a failed build is not taken up again; that is what the wait for running builds protects. The ten minutes bound it, because evaluations run one after the other, and a long queue always has a build running.
+
+#### Scenario: a release that touches nothing a build needs
+- **WHEN** the gate check judges magnetite with 13 builds pending and one evaluating, no effect pending or running, and a dry activation that names `perses.service` alone
+- **THEN** the gate accepts
+
+#### Scenario: an effect under way
+- **WHEN** the gate check judges the same generation with one effect running, and again with one `effect` work item pending
+- **THEN** the gate refuses both with `nixbot-step`
+
+#### Scenario: a release that restarts something a build needs
+- **WHEN** the gate check judges, for each unit of `buildNeeds`, a dry activation that names it, with one build running, with builds pending alone, and with one build running and a first refusal 11 minutes old
+- **THEN** the gate refuses the first with `nixbot-busy` and accepts the other two
+
+#### Scenario: nixbot or the dry activation does not answer
+- **WHEN** the gate check judges magnetite with the endpoint unanswered, with each named series missing, and with a dry activation that fails
+- **THEN** the gate refuses each with `nixbot-unknown`, also after 11 minutes and after an hour
+
+#### Scenario: refusals of several kinds
+- **WHEN** the gate check judges one generation that would restart nixbot, with an effect running, then under a hold, then with a build running, and again with a build running 11 minutes after the first of these; and once more for a newer generation at that time
+- **THEN** the gate refuses the first three with their own codes, accepts the fourth, and refuses the newer generation with `nixbot-busy`
+
+#### Scenario: a dry activation prints an unknown line
+- **WHEN** the gate check judges a dry activation that names `perses.service` alone and prints an unknown line that begins with `would `, with one build running, again when the first refusal is 11 minutes old, and once with an unknown line that begins otherwise
+- **THEN** the gate refuses the first with `nixbot-busy` and accepts the other two
+
+#### Scenario: a generation that another rule refuses
+- **WHEN** the gate check judges a generation whose `Main:` commit a rejected line names, and whose `switch-to-configuration` would leave a file behind
+- **THEN** the gate refuses it, and the file does not exist
+
+#### Scenario: a merge's effects outlive a restart of nixbot
+- **WHEN** the machine test restarts nixbot after the build of a push to the default branch has succeeded and before nixbot has written its effects down, once in the build's first run and once in the run that an earlier restart began
+- **THEN** each push's effect runs afterwards, exactly once
+
+#### Scenario: builds outlive a restart of nixbot
+- **WHEN** a machine test restarts nixbot while one build runs, one is evaluated and one is pending
+- **THEN** all three end with a verdict, without a new push
+
+### Requirement: Why a host waits is a metric
+
+At every run the gate SHALL write, for the host's textfile collector, at most one series `vanixiets_converge_waiting_since_timestamp_seconds{code="<refusal>",commit="<12 digits>"}`: the Unix time at which the wait for that code began, and the pending generation's `Main:` commit. It SHALL write none when it accepts, when no generation is pending, and when the host has converged. The gate SHALL write no deploy record line for it. The codes SHALL be one list in `flake.lib`, which the gate check compares with the gate's own, and the dashboard's words for them SHALL cover every code of that list. On a host without a textfile collector the dashboard SHALL say that the reason is not known.
+
+**Reason**: the store can then say why a machine does not have a release yet. A new kind or value in the deploy record would make the whole record unreadable to an older gate, so a host that returns to its previous system would refuse everything, and `ConvergenceBehind` takes a waiting line for an excuse without an end.
+
+#### Scenario: a reason that changes
+- **WHEN** the gate check judges one generation three times, refusing with `nixbot-step`, then with `nixbot-busy`, and then accepting
+- **THEN** the file holds one series for each refusal in turn and none at the end, and the deploy record has gained no `waiting` line
 
 ### Requirement: The gate refuses a rejected commit
 
@@ -772,7 +839,7 @@ The watcher SHALL take a local confirmation or rejection only from root and only
 
 `fleet-converge-health` SHALL pass only when:
 - `readlink -f /run/current-system` equals the generation comin deployed, and the newest activation line of the deploy record names it;
-- no unit (NixOS) or stopped `org.nixos.*` launchd job with a non-zero last exit (darwin) is failed unless the gate recorded it, a job with that exit, at the arm;
+- no unit (NixOS) or stopped `org.nixos.*` launchd job with a non-zero last exit (darwin) is failed unless the gate recorded it, a job with that exit, at the arm, or it is a login's unit that was killed at its end (`A login or logout during a switch does not reject a release`);
 - the forge and `https://cache.scientistexperience.net` each answer at least once within the settle period;
 - the host's collector unit runs.
 
@@ -794,7 +861,7 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 
 ### Requirement: The health check rejects a deployment comin records as failed
 
-`fleet-converge-health` SHALL read the status comin gives its deployment of the generation being checked (`COMIN_STATUS`), and SHALL reject that generation to the watcher, with comin's error as the reason, when the status is anything but `done`, whatever its other checks find, with one exception on NixOS. A `failed` deployment whose error is the switch's exit status 4 SHALL be judged by the other checks when the output of that switch, read from the journal of the running comin, names at least one unit other than a target that failed to start, stop or restart, and speaks of no other failure. A line that says failed or error, or begins with `warning:`, and is neither such a unit nor one of the program's lists of units SHALL count as another failure; of the `systemctl status` output after the list of failed units only the program's own texts SHALL count. A unit that failed to stop SHALL reject the release while it still runs as before the switch, and SHALL not when it has stopped or started anew since. Each other named unit that had not failed at the arm SHALL work again within 90 s after the settle: it became active after the switch began and stayed so for 15 s, or its last run started after the switch began and succeeded, or it is an active target, or the release no longer has it and it does not run.
+`fleet-converge-health` SHALL read the status comin gives its deployment of the generation being checked (`COMIN_STATUS`), and SHALL reject that generation to the watcher, with comin's error as the reason, when the status is anything but `done`, whatever its other checks find, with one exception on NixOS. A `failed` deployment whose error is the switch's exit status 4 SHALL be judged by the other checks when the output of that switch, read from the journal of the running comin, names at least one unit other than a target that failed to start, stop or restart, and speaks of no other failure. A line that says failed or error, or begins with `warning:`, and is neither such a unit nor one of the program's lists of units SHALL count as another failure; of the `systemctl status` output after the list of failed units only the program's own texts SHALL count. A unit that failed to stop SHALL reject the release while it still runs as before the switch, and SHALL not when it has stopped or started anew since. Each other named unit that had not failed at the arm SHALL work again within 90 s after the settle: it became active after the switch began and stayed so for 15 s, or its last run started after the switch began and succeeded, or it is an active target, or the release no longer has it and it does not run. What a login or logout during the switch made fail counts as no failure (next requirement).
 
 **Reason**: an activation can fail and still leave the new system running with no failed unit. In the runtime test of 2026-12-22, with comin v0.15.0, a release whose secrets could not be installed ended its activation with exit status 2; comin recorded the deployment as failed, no unit failed, and the health check confirmed the host as converged, so nothing rolled back and the host ran without that secret. The exception is for a unit that fails only while the switch restarts something it needs, such as the network. Status 4 alone does not show that: `switch-to-configuration` also ends with 4 after a failed reload or user activation, and 4 replaces the status 2 of a failed activation script.
 
@@ -813,6 +880,32 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 #### Scenario: a release whose secrets cannot be installed
 - **WHEN** `vmTests.x86_64-linux.fleet-convergence` converges its target to a release that carries a secret encrypted to a key the target does not hold
 - **THEN** the target runs its previous system within 120 s of the activation, its deploy record holds a rejected line naming the commit and no convergence line, and the gate refuses that commit afterwards
+
+### Requirement: A login or logout during a switch does not reject a release
+
+On NixOS, `fleet-converge-health` SHALL leave out of a switch's output the failed activation as a user who does not linger, when that user's manager was not up for the whole of that activation. It SHALL read this from the newest start or stop, before the failure, that systemd logged of the manager or of the user's runtime directory. The manager was up when that is its own start, done before the activation began. A restart of the manager is neither a login nor a logout. A stop whose end systemd has not logged yet is taken for none either, since it may be the first half of a restart. systemd logs only the end of a stop that meets the manager while it reloads, as the activation makes it do. Such a stop SHALL be taken for a logout when the manager itself said before the failure that it was ending, and the end of that stop is the next that systemd logs of it.
+
+The check SHALL leave out only failures that a login or logout explains: the bus or the directory is not there, or the ending manager refuses a job. The activation SHALL count when it names any other failure, and when journald left messages of comin out during it. Whether a user lingers SHALL be read from logind's files. A user of whom they cannot be read SHALL count as lingering.
+
+It SHALL leave out a failed `session-*.scope`, and a failed `user@<uid>.service` of a user who does not linger, that had been up and whose result is `timeout`: it was killed because it did not stop in time.
+
+Every other failure SHALL count as without a login or logout: a system service, the activation as a lingering user, that of a user whose manager was up and left only later, and that of one whose manager crashed.
+
+**Reason**: a switch acts as every user who has a runtime directory, over the bus of that user's manager. The directory is there before the manager listens at a login, and still there after it closed its bus at a logout, 10 s after the user's last session ended. The switch then ends with status 4 for a cause that no release has.
+
+**Commentary**: the check does not wait here, since the journal holds the answer when it looks. A user's failed services in such a manager go with it. A lingering user's manager runs without a login, and services of a host run in it, so neither a login nor a logout touches it.
+
+#### Scenario: a login or logout during the switch over fixtures
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` gives the health check what `switch-to-configuration` prints as a user whose manager does not listen yet, has closed its bus or has not joined it, with the jobs of a login before or in the switch or of a logout before or in it, and a session or a user manager killed at its end
+- **THEN** each release is confirmed; a health check that does not read the jobs rejects it
+
+#### Scenario: a failure beside a login or logout
+- **WHEN** the same check gives the same output for a user who stays, one who logs out only afterwards, one whose manager crashed, one who lingers, also while logind does not answer, one whose manager was restarted or has not ended yet, one with a failed, missing or malformed unit or with units that depend on each other in a ring, and one during whose activation journald left messages out, and a logout beside a failed service, activation script or target or another user's failed activation; and a session that ran out of memory, a user manager that did not start and a lingering user's that was killed
+- **THEN** each release is rejected with its cause
+
+#### Scenario: a person logs in and out on a host
+- **WHEN** `vmTests.x86_64-linux.fleet-convergence-logins` has a person log in just before a switch, log out in the middle of the next, log out in the middle of one to a release with a broken service, and end a session that does not stop
+- **THEN** the target keeps every release but the one with the broken service, and rejects that one naming the service alone
 
 ### Requirement: A release becomes the system a host starts from only after it is confirmed
 

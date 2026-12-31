@@ -15,8 +15,10 @@ gate = machine.succeed("cat /var/log/fleet-converge-gate.log")
 print(gate)
 assert "the release of the watcher 0123456789ab never came to run" in gate, "the leftover of an earlier gate stays"
 assert "activating the start-up system again" not in gate, "a Mac that did not restart was returned"
+# The watcher looks for its confirmation every 5 seconds.
+until("the watcher takes the confirmation", lambda: ": confirmed" in machine.succeed("cat /var/log/fleet-deploy-watch.log"), 1)
 watch = machine.succeed("cat /var/log/fleet-deploy-watch.log")
 print(watch)
-assert f"activated {job}" in watch and ": confirmed" in watch, "the watcher did not watch the release"
+assert f"activated {job}" in watch, "the watcher did not watch the release"
 return_from_broken(job)
 log("/var/log/fleet-deploy-watch.log")
