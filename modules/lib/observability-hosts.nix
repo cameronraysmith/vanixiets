@@ -82,6 +82,7 @@
               "cache-completeness"
               "devloop-pg-grants"
               "devloop-reconcile"
+              "export-record"
               "fleet-alert"
               "fleet-records"
               "greptimedb"

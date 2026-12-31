@@ -2,7 +2,7 @@
 # programs of the fleet: program, file, receiver, exporter, pipeline and table.
 # modules/vm-tests/README.md says what it establishes. The script of
 # devloop-ingest is near its limit, so its unfedTables name this test.
-{ self, ... }:
+{ inputs, self, ... }:
 {
   perSystem =
     {
@@ -59,10 +59,16 @@
                   self.modules.nixos.otel-collector-agent
                   self.modules.nixos.otel-collector-ingress
                   self.modules.nixos.deploy-request-record
+                  self.modules.nixos.export-record
                   self.modules.nixos.fleet-records
+                  self.modules.nixos.postgresql-collation
                 ];
                 system.stateVersion = lib.trivial.release;
-                environment.systemPackages = [ pkgs.curl ];
+                environment.systemPackages = [
+                  pkgs.curl
+                  pkgs.git
+                  pkgs.zstd
+                ];
 
                 services.greptimedb = {
                   inherit (otelCollectorSchema) databases;
@@ -89,6 +95,25 @@
                   file = "/var/log/commit-title.jsonl";
                   table = "commit_title";
                 };
+
+                # nixbot's account, database and directories, without nixbot.
+                users.users.nixbot = {
+                  isSystemUser = true;
+                  group = "nixbot";
+                };
+                users.groups.nixbot = { };
+                services.postgresql = {
+                  enable = true;
+                  package = reference.services.postgresql.package;
+                  ensureDatabases = [ "nixbot" ];
+                  ensureUsers = [
+                    {
+                      name = "nixbot";
+                      ensureDBOwnership = true;
+                    }
+                  ];
+                };
+                systemd.timers.export-record.wantedBy = lib.mkForce [ ];
 
                 services.fleet-records.rulesFile = rules;
                 systemd.timers.fleet-records.wantedBy = lib.mkForce [ ];
@@ -284,6 +309,55 @@
                       for commit, score, version in (("a", 1.51, "c46c77ad5d18"), ("b", 2.0, "c46c77ad5d18"), ("a", 2.5, "0123456789ab"))
                   ], got
 
+              with subtest("export"):
+                  STATE = "/var/lib/nixbot"
+                  CLONE = f"{STATE}/clones/github/${self.lib.fleetConvergence.built.slug}/clone.git"
+                  EXPORTS = "/var/log/export-record/exports.jsonl"
+                  store.wait_for_unit("postgresql.target")
+
+                  def nixbot(command, given=""):
+                      return store.succeed(f"printf %s {shlex.quote(given)} | runuser -u nixbot -- {command}").strip()
+
+                  def database(text):
+                      return nixbot("psql -XAtq -v ON_ERROR_STOP=1 -d nixbot", text)
+
+                  store.succeed(
+                      "cat ${inputs.nixbot}/nixbot/nixbot/migrations/*.sql | runuser -u nixbot -- psql -Xq -v ON_ERROR_STOP=1 -d nixbot",
+                      f"install -d -o nixbot -g nixbot -m 0700 {STATE}",
+                      f"runuser -u nixbot -- mkdir -p {STATE}/logs/effects",
+                      f"runuser -u nixbot -- git init -q --bare -b main {CLONE}",
+                  )
+                  git = f"git --git-dir={CLONE} -c user.name=x -c user.email=x@example.invalid"
+                  file = nixbot(f"{git} hash-object -w --stdin", "x")
+                  tree = nixbot(f"{git} mktree", f"100644 blob {file}\tfile\n")
+                  for name in ("vanixiets", "platform"):
+                      tree = nixbot(f"{git} mktree", f"040000 tree {tree}\t{name}\n")
+                  empty = nixbot(f"{git} mktree")
+                  before = nixbot(f"{git} commit-tree {empty} -m before")
+                  after = nixbot(f"{git} commit-tree {tree} -p {before} -m after")
+                  nixbot(f"{git} update-ref refs/heads/main {after}")
+                  owner, name = "${self.lib.fleetConvergence.built.slug}".split("/")
+                  payload = {"forge": "github", "forge_repo_id": "1", "branch": "main"}
+                  pushes = ", ".join(
+                      f"('change', '{commit}', '{json.dumps(payload | {'commit_sha': commit})}', '{at(age)}')"
+                      for commit, age in ((before, 900), (after, 800))
+                  )
+                  effect = database(
+                      f"INSERT INTO projects (forge, forge_repo_id, owner, name, default_branch, url) VALUES ('github', '1', '{owner}', '{name}', 'main', 'x');"
+                      f"INSERT INTO work_queue (kind, dedup_key, payload, created_at) VALUES {pushes};"
+                      f"INSERT INTO builds (project_id, number, commit_sha, branch, status) SELECT id, 1, '{after}', 'main', 'succeeded' FROM projects;"
+                      "INSERT INTO effect_runs (project_id, kind, build_id, name, status, finished_at) "
+                      f"SELECT project_id, 'push', id, 'default.publish-vanixiets', 'succeeded', '{at(700)}' FROM builds RETURNING id;"
+                  )
+                  public = "d" * 40
+                  nixbot(f"zstd -q -o {STATE}/logs/effects/{effect}.zst", f"PUBLISHED member=vanixiets here={after} there={public} state=pushed\n")
+                  store.succeed("systemctl start export-record.service")
+                  until("the export", lambda: sql('SELECT count(*) FROM "export"') == [[1]])
+                  got = sql('SELECT "project", "source_commit", "public_commit", "changed", CAST("ts" AS BIGINT) FROM "export"')
+                  assert got == [["vanixiets", after, public, True, (int(START.timestamp()) - 700) * 10**6]], got
+                  store.succeed("systemctl start export-record.service")
+                  assert len(store.succeed(f"cat {EXPORTS}").splitlines()) == 1
+
               with subtest("secondRun"):
                   closure = store.succeed("readlink -f /run/current-system").strip()
                   sql(
@@ -344,7 +418,7 @@
                       until(f"every line of {table}, once", lambda r=receiver, t=table: accepted(r) == len(lines[t]))
 
               with subtest("closed"):
-                  for folder in (DIR, "/var/log/deploy-request-record"):
+                  for folder in (DIR, "/var/log/deploy-request-record", "/var/log/export-record"):
                       store.fail(f"runuser -u nobody -- ls {folder}")
             '';
           };

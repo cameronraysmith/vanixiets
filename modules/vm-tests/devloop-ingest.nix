@@ -303,6 +303,10 @@
               reason = "the fleet deployer's host sends its rows";
               provenBy = "vmTests.x86_64-linux.record-files";
             };
+            export = {
+              reason = "export-record makes its rows from nixbot's logs and clone, which this container does not have";
+              provenBy = "vmTests.x86_64-linux.record-files";
+            };
           }
           // lib.genAttrs self.lib.fleetRecords.tables (_: {
             reason = "fleet-records makes its rows from other tables, and this container does not run it";

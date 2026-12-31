@@ -746,6 +746,27 @@
           primaryKey = [ "head" ];
           timeIndex = "ts";
         };
+        # One row per push to the main of the repository that nixbot builds
+        # and member whose directory it publishes, from the line
+        # export-record.service appends on magnetite. source_commit is that
+        # main after the push, batch_event's sha; public_commit the commit of
+        # the member's public repository that holds the push, deploy_record's
+        # commit; changed whether the push touched the member's directory; and
+        # ts the end of the step that published it.
+        export = {
+          columns = [
+            (column "project" "string")
+            (column "source_commit" "string")
+            (column "public_commit" "string")
+            (column "changed" "boolean")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "source_commit"
+          ];
+          timeIndex = "ts";
+        };
         # The next four tables are made of the ones here by fleet-records
         # (pkgs/by-name/fleet-records). A null says that a thing is not known,
         # never no or yes. `rewritten`: a row is written again with the same key

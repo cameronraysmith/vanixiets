@@ -1456,6 +1456,7 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
 | `deploy_request` | ended request to the fleet deployer for a deploy of a machine | `id`, `host`, `commit`, `closure`, `outcome`, `finished_at`, `ts` | `id` | `ts` |
 | `release` | release: a commit on the branch `deploy` signed with a steering key | `release`, `commit`, `position`, `ts` | `release` | `ts` |
 | `deploy_head` | reading of the head of `deploy`, every 15 min | `head`, `unreleased`, `unreleased_since`, `ts` | `head` | `ts` |
+| `export` | push to the `main` of the repository nixbot builds, and the public commit it became | `project`, `source_commit`, `public_commit`, `changed`, `ts` | `project`, `source_commit` | `ts` |
 | `episode` | episode of an alert, made by `fleet-records` | `episode`, `watcher`, `rule`, `rule_version`, `host`, `subject`, `severity`, `since`, `last_seen`, `told_at`, `audience`, `told_person_at`, `ended_at`, `ended_why`, `fired_at` | `episode` | `fired_at` |
 | `deploy` | attempt to bring a host to a system, made by `fleet-records` | `deploy`, `host`, `way`, `request`, `commit`, `release`, `closure_before`, `closure`, `changed`, `activated_at`, `ended_at`, `ended`, `began` | `deploy` | `began` |
 | `rule_change` | change of an alert rule, made by `fleet-records` | `rule`, `rule_version`, `change`, `link`, `changed_at` | `rule`, `rule_version` | `changed_at` |
@@ -1488,6 +1489,11 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
   `release.commit` is the `main` commit released, `position` the number of `deploy`'s own commits it holds, a later release always having more, and `ts` its commit time, which the signing workstation's clock set; order releases by `position`, since that clock can be wrong.
   A commit that verifies against no steering key has a row in `deploy_head` when it was the head, and none in `release`.
   `deploy_head.unreleased` is the number of commits on `main`'s first-parent line beyond the newest release's, null while there is no release, and `unreleased_since` the commit time of the oldest of them, null when there is none.
+- `export` links a change's landing to its deployment. The servers follow this public repository, and the changes land in the repository whose directory is published here.
+  So `batch_event.sha` names a commit of the one and `deploy_record.commit` a commit of the other: join `deploy_record.commit` to `export.public_commit`, and `export.source_commit` to `batch_event.sha`.
+  `project` is the directory's name, here `vanixiets`; `changed` is whether a commit of the push touched that directory; and `ts` is when the step that published it ended.
+  A push whose own step failed, or held the commit back, gets the public commit and the time of the next step that published, so several rows can name one `public_commit`. A push that changed nothing here names the public commit that was there already.
+  A host takes only released commits, so many a `public_commit` is in no `deploy_record` row; a deploy of a later one contains it.
 - `ci_build.branch` is `main` for a pull request's build too, where it is the base branch; a build of a push to `main` has no `pr_number`.
 - `scheduled_run.status` is `succeeded` or `failed`; a run has a row once it ends. The query reads the runs that started in the last 2 days, so an outage of the collector longer than that loses the runs before. A failed run's error text stays in nixbot, because it may hold anything.
 - `commit_title.score` is how idiomatic a model finds the commit's subject, from 0 to 3 with two decimals: the median of three answers to the question that `just commits propose` in `sciexp/orbifold` asks before a pull request opens, which refuses a title below 1.8. The subject itself is not stored; `git show <commit>` has it.
@@ -1515,6 +1521,11 @@ Rows written before these columns existed have neither, and a `fired` row among 
 A row that arrives again with the same key and time replaces the stored one, because the tables are created with `append_mode = 'false'`; the collector re-reads every nixbot row about five times while it is younger than five minutes, and the store keeps it once.
 
 `deploy_request` is a copy of the deployer's own record on cinnabar, which `deploy-request-record.service` makes after each request. The reason, the command, the requester and the session stay in `/var/lib/fleet-deployer/requests.jsonl` there. `ts` is when the request began and `finished_at` when it ended. A release of a hold and a request that names no machine have no row. A line without the expected form is counted, and the unit fails once for it.
+
+`export-record.service` on magnetite writes `export` every 5 min: it takes the pushes and the steps `publish-vanixiets` from nixbot's database, the line `PUBLISHED member=vanixiets here=<commit> there=<public commit> state=<state>` from each step's log, and the order of the commits from nixbot's clone.
+It appends each push that its file lacks, so a run after an outage, and the first run, record everything that nixbot still holds, 90 days. A push that `main` lost again before it was published gets no row, nor does the first push that nixbot knows.
+The unit runs as nixbot's account, sees of nixbot's state only the logs and that clone, and writes only `/var/log/export-record/exports.jsonl`, which the collector's group alone may read, because the file names commits of a private repository.
+After `FAILED export-record.service on magnetite`, `journalctl -u export-record` names what it could not read; the next run that can read it records what is missing.
 
 `episode`, `deploy`, `rule_change` and `look` are made from the other tables by `fleet-records.service` on magnetite, which every 5 min reads the last 90 days and writes the rows that are missing or have changed. A row that is written again keeps its key and time. A null means that something is not known.
 In `look`, the rows with `source = 'alerts'` and `subject = 'evaluator'` come from the evaluator's file `/var/lib/fleet-alert/evaluated`: `complete` for an hour or part of an hour in which every rule was evaluated, `failed` for a gap.
@@ -1781,6 +1792,7 @@ Each receiver keeps its position in the collector's storage directory, `/var/lib
 | `file_log/release` | `receiver_filelog_release` | `release` | the whole of `/var/log/release-record/releases.jsonl` |
 | `file_log/deploy-head` | `receiver_filelog_deploy-head` | `deploy_head` | the whole of `/var/log/release-record/deploy-heads.jsonl` |
 | `file_log/commit-title` | `receiver_filelog_commit-title`, on stibnite | `commit_title` | the whole of `/Users/Shared/vanixiets/commit-title-record/commit-title.jsonl` |
+| `file_log/export` | `receiver_filelog_export` | `export` | the whole of `/var/log/export-record/exports.jsonl`; `export-record.service` writes a lost file again |
 | `file_log/deploy-request` (on cinnabar) | `receiver_filelog_deploy-request` | `deploy_request` | the whole of `/var/log/deploy-request-record/requests.jsonl` |
 | `file_log/fleet-records-<table>` | `receiver_filelog_fleet-records-<table>` | `episode`, `deploy`, `rule_change`, `look` | `<table>.jsonl` and the moved `<table>.jsonl.1` under `/var/log/fleet-records`; the program writes again what the store lacks |
 | `file_log/alert-transition` | `receiver_filelog_alert-transition` | `alert_event` | the whole of `/var/log/fleet-alert/transitions.jsonl` |

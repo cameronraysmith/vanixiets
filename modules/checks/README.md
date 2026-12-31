@@ -119,6 +119,13 @@ Its output, that repository with throwaway keys, is what `devloop-ingest`'s `rel
 
 The rules that read the two tables are bounded for the store's 512 MiB per query. `release` gains one row per release and is read whole. `deploy_head` gains 96 rows a day and is read for 30 days by `DeployHeadUnverified` and for one day by `ReleaseAwaited`.
 
+### Exports
+
+`checks.x86_64-linux.export-record` runs `export-record`, which records for the telemetry store which public commit each push to `main` became, against a PostgreSQL with nixbot's schema, a repository made in the check, and logs compressed as nixbot's are.
+Its tests are a push that changed the published directory and one that did not, two pushes published together, a commit without a `Change-Id`, a step that held a commit back, and a push that `main` lost again.
+Each mutant of the program must fail the test named for it.
+`vmTests.x86_64-linux.record-files` shows that the unit can read what it needs and that a row reaches the store.
+
 ### Login record
 
 `checks.x86_64-linux.login-record-parser` runs `flake.lib.sshLoginRecord`'s operators, the ones `journald/sshd-login` runs on every collecting NixOS host, in a sandboxed collector over recorded journal entries of sshd's `Accepted ` lines: RSA, Ed25519, an Ed25519 security key, an IPv6 source, a certificate, a password login and a garbled line.

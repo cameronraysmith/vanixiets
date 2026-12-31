@@ -304,18 +304,19 @@ Name each log in the pull request.
 
 ### `record-files`
 
-`record-files`, a medium test on Pyrite or Magnetite (`uid-range`), runs the programs whose files the collector ships into `devloop` in one systemd-nspawn container: `deploy-request-record` and `fleet-records`.
-Run it before merging a change to either program, to how the collector reads or sends record files, or to the columns of their tables.
+`record-files`, a medium test on Pyrite or Magnetite (`uid-range`), runs the programs whose files the collector ships into `devloop` in one systemd-nspawn container: `deploy-request-record`, `export-record` and `fleet-records`.
+Run it before merging a change to one of these programs, to how the collector reads or sends record files, or to the columns of their tables.
 
 What it establishes:
 - an ended request for a deploy reaches `deploy_request` without its reason, command, requester and session, and these stand neither in the shipped file nor in the collector's queue;
 - a line without the expected form fails the unit, and the next request passes;
 - the lines of commit titles reach `commit_title` with their scores as numbers, a commit scored again keeps one row, and another `rule_version` adds one;
+- `export-record.service`, under its restrictions, reads nixbot's schema, a clone and a compressed log, its row reaches the table `export`, and a second run writes nothing;
 - a second run of `fleet-records`, once the rows of the first have arrived, writes nothing but its `look`, so each time, text and null comes back from the store as it was written;
 - an episode that ended and returns has an empty `ended_at` again;
 - both hold across a file that was moved because it was full, and the receiver read each line of every file once;
 - the span in the evaluator's file reaches `look`, and without that file the unit does not fail but the last-success stamp stays old;
-- another account reads neither folder.
+- another account reads none of the three folders.
 
 The rules of the programs are held by their unit tests.
 It does not show the order of two versions of a row that wait while the store is down.
