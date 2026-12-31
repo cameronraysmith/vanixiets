@@ -177,6 +177,7 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `rejected` | A newer release. This one failed here before. | Merge a fix or a revert, and release it. |
 | `backward` | A release that contains what it runs. The server runs a newer commit than the release, usually after a hand deploy. | Release that commit or a newer one. |
 | `watcher`, `activating`, `deploying` | The end of a deploy that is under way. | Wait. A watcher ends by itself; the post says how to end one that does not. |
+| `no-watcher` | The rollback watcher, the program that would bring the server back. It did not start, and the server takes no release without it. It tries again every 5 minutes. | Read what the watcher said: on a Mac the lines before this one in the same log, on a server `journalctl -u fleet-converge-gate`. If the release already mends that, [deploy it by hand](#deploy-by-hand). |
 | `nixbot-busy`, `nixbot-unknown` | A quiet build service (magnetite only). | Wait. For `nixbot-unknown`, check that the build service runs. |
 | `laptop-active` | A locked screen or 30 idle minutes (pyrite only). | Lock pyrite's screen, or [deploy the release by hand](#deploy-by-hand). |
 | `laptop-battery` | Mains power (pyrite and the Macs). | Plug it in. |

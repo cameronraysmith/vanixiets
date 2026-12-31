@@ -28,7 +28,8 @@ Arguments:
 Options:
   -n, --dry-run            Report only; change nothing
       --only PR...         Queue these PRs and no other. If one of them is not
-                           open or not green, none is queued
+                           open or not green, none is queued. 12@<commit>
+                           queues #12 only while that commit is its head
   -R, --repo OWNER/NAME    The repository (default: the one you are in)
   -l, --limit N            Authorize at most N PRs this run (0 = no cap)
   -m, --merge-method M     rebase | merge | squash (default: rebase)
@@ -55,6 +56,7 @@ Examples:
   gh-queue-open-prs -n                 # report only
   gh-queue-open-prs                    # authorize every green PR
   gh-queue-open-prs --only 12 15       # queue #12 and #15, both green
+  gh-queue-open-prs --only 12@1a2b3c4d # queue #12 as it was read at 1a2b3c4d
   gh-queue-open-prs -R sciexp/vanixiets -n    # from any folder
   gh-queue-open-prs -l 20              # authorize at most one batch worth
   gh-queue-open-prs 2956               # authorize all green PRs except #2956
@@ -79,6 +81,7 @@ repo=""
 exclude_prs=()
 only=false
 only_prs=()
+declare -A read_heads=()
 require_override=()
 
 while [[ $# -gt 0 ]]; do
@@ -94,8 +97,9 @@ while [[ $# -gt 0 ]]; do
     --only)
       only=true
       shift
-      while [[ "${1:-}" =~ ^[0-9]+$ ]]; do
-        only_prs+=("$1")
+      while [[ "${1:-}" =~ ^([0-9]+)(@([0-9a-f]{7,40}))?$ ]]; do
+        only_prs+=("${BASH_REMATCH[1]}")
+        if [[ -n "${BASH_REMATCH[3]}" ]]; then read_heads[${BASH_REMATCH[1]}]=${BASH_REMATCH[3]}; fi
         shift
       done
       ;;
@@ -247,7 +251,7 @@ echo "Merge method:    $merge_method --auto"
 echo
 
 prs_json=$(gh pr list --state open --base "$base" --limit "$fetch_limit" \
-  --json number,title,isDraft,baseRefName,mergeable,autoMergeRequest,labels,statusCheckRollup)
+  --json number,title,isDraft,baseRefName,mergeable,autoMergeRequest,headRefOid,labels,statusCheckRollup)
 # gh --base filters server-side; stack members targeting other branches are
 # fetched separately so they are reported rather than silently dropped.
 stacked_json=$(gh pr list --state open --limit "$fetch_limit" \
@@ -323,12 +327,18 @@ if $allow_pending; then
   candidates+=("${pending[@]+"${pending[@]}"}")
 fi
 
+head_of() { jq -r --argjson pr "$1" '.[] | select(.number == $pr) | .headRefOid' <<<"$prs_json"; }
+
 if $only; then
   named=()
   refused=false
   for pr in "${only_prs[@]}"; do
     verdict=$(awk -F '\t' -v pr="$pr" '$1 == pr { print $2; exit }' <<<"$report")
-    if [[ " ${named[*]-} " == *" $pr "* ]]; then
+    head=$(head_of "$pr")
+    if [[ -n "$head" && "$head" != "${read_heads[$pr]-}"* ]]; then
+      echo "Refused: #$pr is at ${head:0:12} now, not at ${read_heads[$pr]}." >&2
+      refused=true
+    elif [[ " ${named[*]-} " == *" $pr "* ]]; then
       continue
     elif [[ " ${candidates[*]-} " == *" $pr "* ]]; then
       named+=("$pr")
@@ -360,6 +370,12 @@ echo "Authorizing: ${candidates[*]}"
 if $dry_run; then
   echo "[Dry run] Would enable auto-merge (--auto --$merge_method) on ${#candidates[@]} PR(s)."
   if $approve; then echo "[Dry run] Would also approve those PRs."; fi
+  as_seen=()
+  for pr in "${candidates[@]}"; do
+    head=$(head_of "$pr")
+    as_seen+=("$pr@${head:0:12}")
+  done
+  echo "To queue them only as they are now: gh-queue-open-prs -R $repo --only ${as_seen[*]}"
   exit 0
 fi
 
@@ -370,7 +386,9 @@ for pr in "${candidates[@]}"; do
     gh pr review "$pr" --approve || echo "Warning: failed to approve PR #$pr" >&2
   fi
   echo "Enqueueing PR #$pr..."
-  if gh pr merge "$pr" --auto "--$merge_method"; then
+  # GitHub refuses when a push came after the look above. After one that comes
+  # later still, the queue lets the PR go and switches auto-merge off.
+  if gh pr merge "$pr" --auto "--$merge_method" --match-head-commit "$(head_of "$pr")"; then
     authorized=$((authorized + 1))
   else
     echo "Warning: failed to enable auto-merge on PR #$pr" >&2

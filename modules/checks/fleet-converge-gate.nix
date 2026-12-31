@@ -35,6 +35,9 @@
 # gives up after submitWait without accepting.
 # The arm step run as on darwin, against a stand-in launchctl, records only
 # the stopped org.nixos.* jobs whose last exit was not 0.
+# A watcher that does not start, on either system, leaves no file, and the
+# gate accepts nothing and says so in one line. That is posted once after an
+# hour of its own, and not when a later try succeeds.
 # A refusal kept in the rendered refusal file is posted once at default
 # priority after an hour, not before, not again, and tried again after a
 # failed post; the file survives a restart that empties /run and /tmp, an
@@ -1207,7 +1210,7 @@ in
             # window between the record's read and comin's acceptance.
             mkdir "$TMPDIR/bin"
             printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemctl-calls"\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\n[ "$1" = list-units ] && [ -e "$TMPDIR/bus-down" ] && { cat "$TMPDIR/bus-down" >&2; exit 1; }\n[ "$1" = list-units ] && cat "$TMPDIR/watchers" 2>/dev/null\n[ "$1" = stop ] && rm -f "$TMPDIR/watchers"\nexit 0\n' >"$TMPDIR/bin/systemctl"
-            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\nsleep 1\n[ ! -e "$TMPDIR/comin-next.json" ] || mv "$TMPDIR/comin-next.json" "$TMPDIR/comin-state.json"\n' >"$TMPDIR/bin/systemd-run"
+            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\n[ ! -e "$TMPDIR/arm-fails" ] || exit 1\nsleep 1\n[ ! -e "$TMPDIR/comin-next.json" ] || mv "$TMPDIR/comin-next.json" "$TMPDIR/comin-state.json"\n' >"$TMPDIR/bin/systemd-run"
             chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
             export PATH=$TMPDIR/bin:$PATH
             export BUILDER_PATH=$PATH
@@ -1765,6 +1768,19 @@ in
               failed=1
             fi
 
+            # The watcher does not start: nothing accepted, nothing of it
+            # kept, and one line says so.
+            live
+            touch "$TMPDIR/arm-fails"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged" 2>&1)
+            status=$?
+            rm "$TMPDIR/arm-fails"
+            if [ "$status" != 0 ] || [ -e "$TMPDIR/events" ] || [ -e "$TMPDIR/arm/failed.json" ] || [[ $said == *Traceback* ]] \
+              || [ "$(grep -c "generation u-1 refused: no-watcher: the rollback watcher did not start (exit status 1)" <<<"$said")" != 1 ]; then
+              echo "live, the watcher does not start: exit $status: $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
+              failed=1
+            fi
+
             # Another activation holds its lock: refused at once, nothing armed.
             # Once it ended, its lock file stays and is free.
             live
@@ -2001,7 +2017,7 @@ in
             config = {"host": "argentum", "unsettled": d + "/unsettled", "verdicts": d, "record": d + "/record",
                       "profile": d + "/old", "currentSystem": d + "/old", "watchCommand": "watch"}
 
-            def case(name, returns, stays, unsettled=True, verdict=None, watchers=(), held=False, deploying=False, current="old"):
+            def case(name, returns, stays, unsettled=True, verdict=None, watchers=(), held=False, deploying=False, current="old", since=float("inf")):
                 calls.clear()
                 for f in ("unsettled", "u1.verdict", "record"):
                     if os.path.exists(f"{d}/{f}"):
@@ -2014,6 +2030,7 @@ in
                     until = gate.format_ts(datetime.now(timezone.utc) + timedelta(hours=1))
                     open(d + "/record", "w").write(json.dumps({"host": "argentum", "kind": "hold", "hold": "0123456789ab", "by": "ada",
                                                                "commit": "c", "until": until, "ts": until}) + "\n")
+                gate.started_at = lambda: since
                 gate.watchers_now = lambda: (list(watchers), None)
                 gate.comin_state = lambda _: {"deployer": {"is_deploying": deploying}}
                 gate.return_after_restart({**config, "currentSystem": f"{d}/{current}"})
@@ -2024,6 +2041,8 @@ in
 
             case("nothing armed", False, False, unsettled=False)
             case("restarted", True, True)
+            case("no restart, the release never ran", False, False, since=0)
+            case("no restart, the release runs", True, True, current="new", since=0)
             case("watched", False, True, watchers=["system/watch"])
             case("held", False, True, held=True)
             case("deploying", False, True, deploying=True)
@@ -2051,6 +2070,124 @@ in
               || { echo "darwin arm: the arm's failed jobs: $(cat "$TMPDIR/darwin/run/failed-at-arm.json" 2>/dev/null)"; failed=1; }
             [ "$(cat "$TMPDIR/darwin/armed" 2>/dev/null)" = "$TMPDIR/live/running-system $TMPDIR/live/start-up-system --arm u1 7200 300 {}" ] \
               || { echo "darwin arm: the watcher was not armed as the launchd job with both systems: $(cat "$TMPDIR/darwin/armed")"; failed=1; }
+            # A watcher that does not start leaves neither file.
+            cat >"$TMPDIR/darwin/unarmed.py" <<'EOF'
+            import importlib.util, json, os, sys
+
+            spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            d = sys.argv[2]
+            config = {**json.load(open(d + "/config.json")), "unsettled": d + "/run/unsettled"}
+            for watch, why in ((d + "/fails", "exit status 64"), (d + "/absent", "No such file")):
+                try:
+                    gate.arm({**config, "watchCommand": watch}, "u1", ["u1", "7200", "300", "{}"], "/release", darwin=True)
+                    sys.exit(f"darwin arm: {watch} counts as started")
+                except gate.NotArmed as e:
+                    if why not in str(e):
+                        sys.exit(f"darwin arm: {watch}: {e}")
+                left = [f for f in (config["failedAtArm"], config["unsettled"]) if os.path.exists(f)]
+                if left:
+                    sys.exit(f"darwin arm: a watcher that did not start leaves {left}")
+            EOF
+            printf '#!/bin/sh\nexit 64\n' >"$TMPDIR/darwin/fails"
+            chmod +x "$TMPDIR/darwin/fails"
+            PATH=$TMPDIR/darwin:$PATH PYTHONPATH=${self'.packages.fleet-converge-gate.modules} python3 "$TMPDIR/darwin/unarmed.py" "$source" "$TMPDIR/darwin" || failed=1
+
+            # The post of a watcher that does not start. Whole judgements of an
+            # acceptable generation, with the arm step of each system.
+            cat >"$TMPDIR/darwin/unarmed-post.py" <<'EOF'
+            import importlib.util, json, os, sys
+            from datetime import datetime, timedelta, timezone
+
+            spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            d = sys.argv[2]
+            os.makedirs(d + "/post", exist_ok=True)
+            os.environ["PATH"] = f"{d}/post:{os.environ['PATH']}"
+            refusal = d + "/post/refusal.json"
+            generation = {"uuid": "u-1", "deploy": "d" * 40, "message": "deploy: main " + "a" * 40 + "\n\nMain: " + "a" * 40}
+            posts, confirmed, refusals = [], [], []
+            gate.comin_state = lambda *_, **__: {}
+            gate.pending_generation = lambda _: generation
+            gate.host_facts = lambda *_: {}
+            gate.activation_runs = lambda _: False
+            gate.return_after_restart = gate.end_leftover_watcher = gate.finish_confirmation = lambda _: None
+            gate.watchers_now = lambda: ([], None)
+            gate.failed_now = lambda _: {}
+            gate.confirm = confirmed.append
+            gate.await_deployment_start = lambda *_: True
+            gate.send_post = lambda _, title, message, priority: posts.append((title, message, priority))
+            gate.decide = lambda *_: {"accept": not refusals, "refusals": list(refusals), "append": [], "log": [], "watchers": []}
+
+            def program(name, status):
+                with open(f"{d}/post/{name}", "w") as f:
+                    f.write(f"#!/bin/sh\nexit {status}\n")
+                os.chmod(f"{d}/post/{name}", 0o755)
+
+            def judged(starts, minutes=0):
+                """One judgement, MINUTES after the last."""
+                if minutes and os.path.exists(refusal):
+                    held = json.load(open(refusal))
+                    held["since"] = gate.format_ts(gate.parse_ts(held["since"]) - timedelta(minutes=minutes))
+                    json.dump(held, open(refusal, "w"))
+                for name in ("systemd-run", "watch"):
+                    program(name, 0 if starts else 64)
+                gate.judge_once(config, None)
+
+            def expect(what, got, wanted):
+                if got != wanted:
+                    sys.exit(f"{system}: {what}: {got}, not {wanted}")
+
+            for system in ("darwin", "nixos"):
+                gate.arm.__defaults__ = (system == "darwin",)
+                config = {**json.load(open(d + "/config.json")), "host": "fixture", "record": d + "/post/record", "activationWait": 7200, "confirmWindow": 300,
+                          "failedAtArm": d + "/post/failed.json", "refusal": refusal, "refusalPostAfter": 3600, "post": "", "watchCommand": "watch",
+                          "keyFile": "k", "keyJson": "j", **({"unsettled": d + "/post/unsettled"} if system == "darwin" else {})}
+                # One try that fails and the next that succeeds.
+                judged(False)
+                judged(True, 90)
+                expect("posts after one failed try", (len(posts), len(confirmed), os.path.exists(refusal)), (0, 1, False))
+                # An hour of failed tries.
+                judged(False)
+                judged(False, 30)
+                expect("posts within the hour", len(posts), 0)
+                judged(False, 31)
+                expect("posts after the hour", len(posts), 1)
+                title, message, priority = posts[0]
+                expect("the post", (title, priority, "no-watcher: the rollback watcher did not start (exit status 64)" in message, "every 5 minutes" in message),
+                       ("fixture refuses main " + "a" * 12, "default", True, True))
+                judged(False, 90)
+                expect("posts of the same failure", len(posts), 1)
+                judged(True)
+                # A hold that was refused, and posted, for longer.
+                refusals.append(("hold", "held"))
+                judged(True)
+                judged(True, 61)
+                refusals.clear()
+                judged(False)
+                expect("posts at the first failed try after a hold", len(posts), 2)
+                judged(False, 61)
+                expect("posts after a hold and an hour", len(posts), 3)
+                judged(True)
+                posts.clear()
+                confirmed.clear()
+            EOF
+            PYTHONPATH=${self'.packages.fleet-converge-gate.modules} python3 "$TMPDIR/darwin/unarmed-post.py" "$source" "$TMPDIR/darwin" >"$TMPDIR/unarmed-post.log" \
+              || { cat "$TMPDIR/unarmed-post.log"; failed=1; }
+            # Without the refusal, or without its own hour.
+            for mutant in 's/"accept": False, "refusals": \[refusal\]/"accept": True/' 's/ or (not_armed and not held.get("notArmed"))//'; do
+              sed "$mutant" "$source" >"$TMPDIR/darwin/mutant.py"
+              if cmp -s "$source" "$TMPDIR/darwin/mutant.py"; then
+                echo "watcher post: the mutant is the gate itself: $mutant"
+                failed=1
+              elif PYTHONPATH=${self'.packages.fleet-converge-gate.modules} python3 "$TMPDIR/darwin/unarmed-post.py" "$TMPDIR/darwin/mutant.py" "$TMPDIR/darwin" >/dev/null 2>&1; then
+                echo "watcher post: a mutant passes: $mutant"
+                failed=1
+              fi
+            done
+
             sed 's/parts\[0\] == "-" and //' "$source" >"$TMPDIR/darwin/mutant.py"
             if cmp -s "$source" "$TMPDIR/darwin/mutant.py"; then
               echo "darwin arm: the mutant is the gate itself"

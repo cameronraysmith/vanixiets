@@ -29,7 +29,9 @@
 # ConvergenceBehind: a host whose target release has no stored build fires and
 # says so, unless its own converged line names that release or a later one for
 # the system it runs, it waits for that release, or a hold stands under a
-# newer released one.
+# newer released one. The hold of an activation by hand counts like a converged
+# line, also with a commit of main that is no release but was pushed after the
+# target; one with an older commit still fires, however late it was written.
 #
 # CheckOutgrewItsClass: over fixture checks it returns exactly the checks
 # with a median over their limit or with a run over an hour, each with the
@@ -155,6 +157,12 @@ let
       "fb-waiting"
       "fb-held-under"
       "fb-pushed"
+      "fb-hand"
+      "fb-hand-landed"
+      "fb-hand-before"
+      "fb-hand-older"
+      "fb-hand-left"
+      "fb-hand-other"
     ];
     observeOnly = [ ];
   };
@@ -1623,6 +1631,28 @@ in
                 line("fb-pushed", 49.5, "activation", closure="/nix/store/pushed")
                 line("fb-pushed", 49.4, "release", release="b-pushed", by="sess-p")
                 behind_build(7100, "fb-pushed", "9", "eight-fb-pushed", 49)
+                # Activated by hand 2 h ago, each hold released at once.
+                for host, commit, session in (
+                    ("fb-hand", "a", "activate"),
+                    ("fb-hand-landed", "c", "activate"),
+                    ("fb-hand-before", "b", "activate"),
+                    ("fb-hand-older", "8", "activate"),
+                    ("fb-hand-left", "9", "activate"),
+                    ("fb-hand-other", "9", "hand"),
+                ):
+                    line(host, 2.2, "hold", commit=commit * 40, closure=f"/nix/store/{host}", hold=f"b-{host}", until=22, by="ada", session=session)
+                    line(host, 2.1, "activation", closure=f"/nix/store/{host}")
+                    line(host, 2, "release", release=f"b-{host}", by="ada")
+                line("fb-hand-left", 1, "activation", closure="/nix/store/eight-fb-hand-left")
+                # Neither is a release: one came to main before the target, one after.
+                sql(
+                    "admin",
+                    'INSERT INTO "main_event" ("project", "kind", "commit_sha", "pushed_at", "status", "ts") VALUES '
+                    + ", ".join(
+                        f"('cameronraysmith/vanixiets', 'judged', '{commit * 40}', '{at(pushed * HOUR)}', 'succeeded', '{at(pushed * HOUR)}')"
+                        for commit, pushed in (("8", 60), ("b", 50), ("9", 49), ("c", 3))
+                    ),
+                )
                 sql(
                     "admin",
                     'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "session", "ts") VALUES '
@@ -1638,11 +1668,19 @@ in
                         f"it runs /nix/store/eight-{host}; it should run main {'9' * 12} or newer, released 48.0 h ago; "
                         "no build of that version for this server is on record, so it may run it already",
                     ]
-                    for host in ("fb-earlier", "fb-left", "fb-old")
+                    for host in ("fb-earlier", "fb-hand-left", "fb-left", "fb-old")
+                ] + [
+                    [
+                        host,
+                        f"it runs /nix/store/{host}; it should run main {'9' * 12} or newer, released 48.0 h ago; "
+                        "no build of that version for this server is on record, so it may run it already",
+                    ]
+                    for host in ("fb-hand-before", "fb-hand-older", "fb-hand-other")
                 ] + [
                     [host, f"it runs /nix/store/{system}; it should run main {'9' * 12} or newer, released 48.0 h ago"]
                     for host, system in (("fb-pushed", "pushed"), ("fb-stranded", "eight-fb-stranded"))
                 ]
+                behind.sort()
                 got = sorted(rows(BEHIND))
                 print(f"ConvergenceBehind: {got}", flush=True)
                 assert got == behind, got
@@ -1657,8 +1695,12 @@ in
                     ("behindConvergedSystem", "d.kind IN ('activation', 'converged')", "d.kind = 'converged'"),
                     ("behindUnsaid", "WHEN tb.host IS NULL THEN", "WHEN false THEN"),
                     ("behindConvergedOnce", " AND c.closure = n.closure", ""),
-                    ("behindAnyConverged", ' AND r.position >= t.position)', ")"),
-                    ("behindTargetOnly", ' AND r.position >= t.position)', " AND r.position = t.position)"),
+                    ("behindAnyConverged", " AND r.position >= t.position UNION", " UNION"),
+                    ("behindTargetOnly", " AND r.position >= t.position UNION", " AND r.position = t.position UNION"),
+                    ("behindHandUnread", """ OR (c.kind = 'hold' AND c."session" = 'activate')""", ""),
+                    ("behindAnyHold", """ AND c."session" = 'activate'""", ""),
+                    ("behindAnyPush", " AND p.at >= a.at", ""),
+                    ("behindReleasesOnly", " AND p.at >= a.at", " AND false"),
                 ]:
                     rejects(name, BEHIND, old, new, lambda query: sorted(rows(query)), behind)
 
@@ -1692,6 +1734,7 @@ in
                 print("mutant behindFormerForgotten rejected", flush=True)
                 # The cases below read these tables with rows of their own.
                 sql("admin", """DELETE FROM "deploy_record" WHERE "host" LIKE 'fb-%'""")
+                sql("admin", 'DELETE FROM "main_event"')
 
             # Rows that reach every join of the rules no case above runs.
             release(5, "a", 90)

@@ -238,6 +238,42 @@ let
       ) reach
     );
 
+  # The files `fleet-deploy-watch --arm` reads on a Mac, under /etc.
+  watcherEtc = watcher: {
+    "fleet-deploy-watch/job.plist" = lib.generators.toPlist { escape = true; } watcher.job;
+    "fleet-deploy-watch/domain" = watcher.domain;
+    "fleet-deploy-watch/label" = watcher.job.Label;
+  };
+
+  # Judge of a Mac's rollback watcher ({ domain; job; }, or null): a root job in
+  # launchd's system domain that runs once. In a user's domain it can neither
+  # roll back nor create the directory the deployer confirms in (F84). Shared
+  # with flake.lib.fleetConvergence, whose gate starts the same job.
+  watcherProblems =
+    name: watcher:
+    let
+      job = if watcher == null then { } else watcher.job;
+      args = job.ProgramArguments or [ ];
+    in
+    if job == { } then
+      [ "${name}: the darwin rollback watcher's launchd job is not declared" ]
+    else
+      lib.optional (watcher.domain != "system")
+        "${name}: the rollback watcher is bootstrapped into ${watcher.domain}, not launchd's system domain"
+      ++ lib.optional (
+        (job.UserName or "root") != "root"
+      ) "${name}: the rollback watcher's job runs as ${job.UserName}, not root"
+      ++ lib.optional (
+        (job.KeepAlive or false) != false
+      ) "${name}: launchd restarts the rollback watcher's job (KeepAlive)"
+      ++ lib.optional (
+        !(
+          lib.length args == 2
+          && lib.hasSuffix "/bin/fleet-deploy-watch" (lib.head args)
+          && lib.last args == "--run"
+        )
+      ) "${name}: the rollback watcher's job does not run fleet-deploy-watch --run";
+
   # Per-host judge. `facts` is what the machine's configuration declares:
   #   users        name -> list of authorized_keys lines
   #   deployerUnit { keysUMask; tmpfiles } on the deployer host, else null
@@ -266,33 +302,7 @@ let
     lib.optional (
       primaryUser != null && !(facts.users ? ${primaryUser})
     ) "${name}'s primary user ${primaryUser} has no account on it"
-    # The darwin watcher must be a root job in launchd's system domain that
-    # runs once: in a user's domain it can neither roll back nor create the
-    # directory the deployer confirms in (F84).
-    ++ lib.optionals (isTarget && isDarwin) (
-      let
-        job = if facts.watcher == null then { } else facts.watcher.job;
-        args = job.ProgramArguments or [ ];
-      in
-      if job == { } then
-        [ "${name}: the darwin rollback watcher's launchd job is not declared" ]
-      else
-        lib.optional (facts.watcher.domain != "system")
-          "${name}: the rollback watcher is bootstrapped into ${facts.watcher.domain}, not launchd's system domain"
-        ++ lib.optional (
-          (job.UserName or "root") != "root"
-        ) "${name}: the rollback watcher's job runs as ${job.UserName}, not root"
-        ++ lib.optional (
-          (job.KeepAlive or false) != false
-        ) "${name}: launchd restarts the rollback watcher's job (KeepAlive)"
-        ++ lib.optional (
-          !(
-            lib.length args == 2
-            && lib.hasSuffix "/bin/fleet-deploy-watch" (lib.head args)
-            && lib.last args == "--run"
-          )
-        ) "${name}: the rollback watcher's job does not run fleet-deploy-watch --run"
-    )
+    ++ lib.optionals (isTarget && isDarwin) (watcherProblems name facts.watcher)
     # The deploy account carries exactly one line per declared key: a missing
     # key, a second copy, a line with other options and a deployer line with
     # an undeclared key each fail.
@@ -417,6 +427,8 @@ in
       hostProblems
       factsOf
       failures
+      watcherEtc
+      watcherProblems
       ;
     endpoint = {
       hostName = hosts.${deployerHost}.fqdn;

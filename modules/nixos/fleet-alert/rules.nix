@@ -1636,9 +1636,12 @@ in
         # no host has a target.
         # The target is the newest release whatever builds are stored. A host
         # is current when it runs an output of a build of main no older than
-        # the target's, or the system of its own converged line for the target
-        # or a later release; when the store has no build of the target only
-        # the second can hold, and the value says so.
+        # the target's, or a system that its own record gives for the target or
+        # a later commit of main; when the store has no build of the target only
+        # the second can hold, and the value says so. The record gives it in a
+        # converged line, or in the hold that vanixiets-activate writes on a Mac
+        # activated by hand, whose commit is always one of main: a release, or
+        # one pushed no earlier than the target.
         # Which builds are main's is read from ci_build: a push to main
         # reuses the build of its merge-queue batch, whose branch stays
         # gitea-mq/batch/<n>, or of the pull request, whose number the push
@@ -1660,12 +1663,15 @@ in
             ''releases AS (SELECT "commit", position, to_unixtime(ts) AS released FROM release),''
             ''target AS (SELECT host, attr, "commit", position, released FROM (SELECT k.host, k.attr, r."commit", r.position, r.released, row_number() OVER (PARTITION BY k.host ORDER BY r.position DESC) AS rn FROM cutoff AS k JOIN releases AS r ON r.released <= k.cut) AS ordered WHERE rn = 1),''
             ''target_build AS (SELECT t.host, t.attr, min(b.built) AS built FROM target AS t JOIN builds AS b ON b.attr = t.attr AND b.commit_sha = t."commit" GROUP BY t.host, t.attr),''
-            ''record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "until", "release", "commit", waiting, ts FROM deploy_record),''
+            ''record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "until", "release", "commit", "session", waiting, ts FROM deploy_record),''
             "running AS (SELECT host, closure FROM (SELECT d.host, d.closure, row_number() OVER (PARTITION BY d.host ORDER BY d.ts DESC) AS rn FROM record AS d JOIN h ON h.host = d.host WHERE d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')) AS newest WHERE rn = 1),"
             "held AS (SELECT DISTINCT o.host ${activeHolds}),"
             ''waiting AS (SELECT DISTINCT w.host FROM record AS w JOIN target AS t ON t.host = w.host JOIN releases AS r ON r."commit" = w."commit" AND r.position >= t.position WHERE w.kind = 'waiting'),''
+            ''own AS (SELECT DISTINCT c.host, c."commit" FROM running AS n JOIN record AS c ON c.host = n.host AND c.closure = n.closure WHERE c.kind = 'converged' OR (c.kind = 'hold' AND c."session" = 'activate')),''
+            ''pushed AS (SELECT CAST(commit_sha AS STRING) AS "commit", min(pushed_at) AS at FROM main_event WHERE ${projectIn convergence "project"} AND kind = 'judged' GROUP BY commit_sha),''
             "current AS (SELECT t.host FROM target_build AS t JOIN running AS n ON n.host = t.host JOIN builds AS b ON b.attr = t.attr AND b.outputs_out = n.closure AND b.built >= t.built"
-            ''UNION SELECT t.host FROM target AS t JOIN running AS n ON n.host = t.host JOIN record AS c ON c.host = t.host AND c.kind = 'converged' AND c.closure = n.closure JOIN releases AS r ON r."commit" = c."commit" AND r.position >= t.position)''
+            ''UNION SELECT t.host FROM target AS t JOIN own AS c ON c.host = t.host JOIN releases AS r ON r."commit" = c."commit" AND r.position >= t.position''
+            ''UNION SELECT t.host FROM target AS t JOIN own AS c ON c.host = t.host JOIN pushed AS p ON p."commit" = c."commit" JOIN pushed AS a ON a."commit" = t."commit" AND p.at >= a.at)''
             ''SELECT t.host AS host_name, concat('it runs ', coalesce(n.closure, 'a system it never recorded'), '; it should run main ', substr(t."commit", 1, 12), ' or newer, released ', CAST(round((to_unixtime(now()) - t.released) / 3600.0, 1) AS STRING), ' h ago', CASE WHEN tb.host IS NULL THEN '; no build of that version for this server is on record, so it may run it already' ELSE NULL END) AS value FROM target AS t LEFT JOIN target_build AS tb ON tb.host = t.host LEFT JOIN running AS n ON n.host = t.host LEFT JOIN current AS cu ON cu.host = t.host LEFT JOIN held AS hd ON hd.host = t.host LEFT JOIN waiting AS wt ON wt.host = t.host WHERE cu.host IS NULL AND hd.host IS NULL AND wt.host IS NULL''
           ];
           # release-record writes the table `release` every 15 min. Until then a

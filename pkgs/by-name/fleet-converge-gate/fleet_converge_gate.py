@@ -677,6 +677,8 @@ REFUSAL_HINTS = {
     "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one the release names; "
                    "otherwise find who changed {key_json}.",
     "machine-key-unknown": "Run `age-keygen -y {key_file} >/dev/null` as root on {host}, and read {key_json} on main.",
+    "no-watcher": "It tries again every 5 minutes, and takes no release without the watcher that would return it. "
+                  "What the watcher itself said stands before this in the log on a Mac, and in `journalctl -u fleet-converge-gate` on a server.",
     "nixbot-busy": "It converges once nixbot has no build and no step pending or running.",
 }
 
@@ -689,16 +691,21 @@ LAPTOP_CODES = {"laptop-active", "laptop-battery", "no-session"}
 # release: posted at once and at high priority, ahead of any other.
 URGENT_CODE = "other-files"
 
+# The one refusal that comes after an acceptance: the watcher did not start.
+NOT_ARMED_CODE = "no-watcher"
+
 
 def refusal_step(config, held, generation, result, now):
     """The refusal state after this judgement and the post it calls for.
 
     held is the state the last judgement left, {uuid, deploy, main, since,
-    posted}, or None. Returns (state, post): a state of None removes the
+    posted, notArmed}, or None. Returns (state, post): a state of None removes the
     file, and post is None or {title, message, priority}, due once per
     generation: at once for URGENT_CODE, otherwise after refusalPostAfter
     seconds of refusal. A
-    judgement whose every refusal is a LAPTOP_CODES one keeps no state.
+    judgement whose every refusal is a LAPTOP_CODES one keeps no state. The
+    first NOT_ARMED_CODE starts a refusal of its own, with its own hour and
+    post: the gate had accepted, which ended every refusal before it.
     """
     if generation is None:
         return held, None
@@ -707,9 +714,10 @@ def refusal_step(config, held, generation, result, now):
     codes = {code for code, _ in result["refusals"]}
     if codes and codes <= LAPTOP_CODES:
         return None, None
-    if held is None or held.get("uuid") != generation["uuid"]:
+    not_armed = NOT_ARMED_CODE in codes
+    if held is None or held.get("uuid") != generation["uuid"] or (not_armed and not held.get("notArmed")):
         main = main_of(generation.get("message"))
-        held = {"uuid": generation["uuid"], "deploy": generation["deploy"], "main": main, "since": format_ts(now), "posted": False}
+        held = {"uuid": generation["uuid"], "deploy": generation["deploy"], "main": main, "since": format_ts(now), "posted": False, "notArmed": not_armed}
     urgent = [refusal for refusal in result["refusals"] if refusal[0] == URGENT_CODE]
     lasted = (now - parse_ts(held["since"])).total_seconds()
     if held["posted"] or (not urgent and lasted <= config["refusalPostAfter"]):
@@ -981,7 +989,14 @@ def return_after_restart(config):
     release in the file `unsettled`, and one without a verdict and without a watcher was cut off.
     A watcher activates the start-up system again, outside this job, which
     that activation may load anew. The file goes once a verdict closed the
-    release; a failed return gives none, so the next run tries again."""
+    release; a failed return gives none, so the next run tries again.
+
+    A file written since the last start, on a Mac that runs the system it
+    starts from, names a release that never came to run, as a gate leaves that
+    ended while it started the watcher. There is nothing to return, so it goes.
+    So does the file of a release whose activation broke off half way since
+    that start with its watcher dead too, because the running system's link
+    still names the old system then; the next release sets that Mac right."""
     path = config["unsettled"]
     try:
         with open(path) as f:
@@ -1008,8 +1023,19 @@ def return_after_restart(config):
             return
     except (Unreadable, *COMIN_FAILURES):
         return
+    if os.path.getmtime(path) > started_at() and os.path.realpath(config["profile"]) == os.path.realpath(config["currentSystem"]):
+        os.remove(path)
+        log(config, [f"fleet-converge-gate: {config['host']}: the release of the watcher {watch_id} never came to run; nothing to return"])
+        return
     log(config, [f"fleet-converge-gate: {config['host']}: restarted before the release of the watcher {watch_id} was confirmed; activating the start-up system again"])
     subprocess.run([config.get("watchCommand", "fleet-deploy-watch"), "--return", watch_id, release], check=False)
+
+
+def started_at():
+    """When this Mac started, in seconds since the epoch; when that cannot be
+    read, a time after everything, so an interrupted release is returned."""
+    found = re.search(r"sec = (\d+)", run("sysctl", "-n", "kern.boottime", check=False).stdout)
+    return int(found.group(1)) if found else float("inf")
 
 
 def judge_once(config, handed):
@@ -1043,7 +1069,12 @@ def judge_once(config, handed):
         for line in result["append"]:
             append_held(config, line)
         if result["accept"]:
-            accept(config, generation)
+            try:
+                accept(config, generation)
+            except NotArmed as e:
+                refusal = (NOT_ARMED_CODE, f"the rollback watcher did not start ({e})")
+                log(config, [f"fleet-converge-gate: {config['host']} generation {generation['uuid']} refused: {': '.join(refusal)}"])
+                result = {**result, "accept": False, "refusals": [refusal]}
     track_refusal(config, generation, result, now)
     return 0
 
@@ -1132,6 +1163,8 @@ def deployed_already(state, uuid):
 
 
 def accept(config, generation):
+    """Arm the watcher and confirm GENERATION to comin; NotArmed when the
+    watcher does not start."""
     # comin deploys the confirmed generation only while it is the pending one,
     # so one that replaced it since is not taken; most are found here, before a
     # watcher is armed. A comin that does not answer is not accepted for.
@@ -1176,12 +1209,18 @@ def confirm(uuid):
     subprocess.run([*CONFIRM, named, COMIN_SOCKET, "protobuf.Comin/Confirm"], check=True, timeout=COMIN_TIMEOUT, stdout=subprocess.DEVNULL)
 
 
+class NotArmed(Exception):
+    """The rollback watcher did not start."""
+
+
 def arm(config, watch_id, args, release, darwin=sys.platform == "darwin"):
     """Record what has failed for fleet-converge-health, then arm the
     watcher, with the system the host runs and the one it starts from, both
     read here: a launchd job on darwin, a systemd transient unit otherwise.
     Only this generation's own watcher can run already, left by an acceptance
-    comin did not answer, and is replaced."""
+    comin did not answer, and is replaced. A watcher that does not start raises
+    NotArmed, and what was written for it goes, since no release runs that a
+    later run would have to return."""
     watch = config.get("watchCommand", "fleet-deploy-watch")
     if own_watcher(config, watch_id, watchers_now()[0] or []) is not None:
         disarm(config, watch_id, darwin)
@@ -1201,10 +1240,19 @@ def arm(config, watch_id, args, release, darwin=sys.platform == "darwin"):
         "FLEET_DEPLOY_WATCH_STARTUP": os.path.realpath(config["profile"]),
     }
     if darwin:
-        subprocess.run([watch, "--arm", *args], check=True, env={**os.environ, **systems, "FLEET_DEPLOY_WATCH_RELEASE": release or ""})
+        command = [watch, "--arm", *args]
+        environment = {**os.environ, **systems, "FLEET_DEPLOY_WATCH_RELEASE": release or ""}
     else:
         passed = [word for name, system in systems.items() for word in ("-E", f"{name}={system}")]
-        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", *passed, watch, *args], check=True)
+        command = ["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", *passed, watch, *args]
+        environment = None
+    try:
+        subprocess.run(command, check=True, env=environment)
+    except (OSError, subprocess.CalledProcessError) as e:
+        for name in ("failedAtArm", "unsettled"):
+            if config.get(name):
+                os.remove(config[name])
+        raise NotArmed(f"exit status {e.returncode}" if isinstance(e, subprocess.CalledProcessError) else str(e)) from e
 
 
 def disarm(config, watch_id, darwin=sys.platform == "darwin"):

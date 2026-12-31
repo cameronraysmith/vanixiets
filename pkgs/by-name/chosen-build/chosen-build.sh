@@ -34,9 +34,14 @@ point() {
   rm -f -- "$1.new" && ln -s -- "$2" "$1.new" && mv -T -- "$1.new" "$1"
 }
 
+# Makes the folder $1, which the program's own user has to enter: it starts the
+# program through a link there, and needs no list of the others. A unit's umask
+# would shut that user out.
+enterable() { mkdir -p -- "$1" && chmod 0711 -- "$1"; }
+
 keep() {
   local roots=$1 program=$2 path name old
-  mkdir -p -- "$roots"
+  enterable "$roots" || stop "the folder $roots could not be made"
   path=$(path_of "$program") || stop "$program leads to no build"
   name=$(sum_of "$path")
   point "$roots/$name" "$path" || stop "the build $name could not be kept"
@@ -64,7 +69,10 @@ found() {
 set_aside() {
   local database=$1 copies=$2 wanted=$3 copy file old
   [ -e "$database" ] || return 0
-  copy=$copies/$(date -u +%Y%m%dT%H%M%S)-before-${wanted:0:12}
+  # A second change to the same build within a second would find its name taken.
+  while copy=$copies/$(date -u +%Y%m%dT%H%M%S)-before-${wanted:0:12} && [ -e "$copy" ]; do
+    sleep 1
+  done
   rm -rf -- "$copy.new" && mkdir -p -- "$copy.new" || return 1
   for file in "$database" "$database-wal"; do
     [ ! -e "$file" ] || cp -a -- "$file" "$copy.new/" || return 1
@@ -106,6 +114,7 @@ change() {
 choose() {
   local link=$1 wanted=$2 program=$3
   [[ $wanted =~ ^[0-9a-f]{64}$ ]] || stop "'$wanted' is no SHA-256"
+  enterable "$(dirname -- "$link")" || stop "the folder of $link could not be made"
   if [ "$(name_of "$link")" = "$wanted" ] || change "$link" "$wanted" "${@:4}"; then
     echo "chosen-build: starts the build $wanted"
   elif [ -x "$link/$program" ]; then
