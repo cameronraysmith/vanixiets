@@ -59,14 +59,14 @@ symlinkJoin {
         builtins.readFile ../fleet-deploy-watch/switching.sh
         + builtins.readFile ./fleet-converge-signers.sh;
       meta = {
-        description = "Restart comin, once it deploys nothing, when the activated system starts it with something else";
+        description = "Restart comin after its configuration changed, once no deployment is running";
         license = lib.licenses.mit;
         mainProgram = "fleet-converge-signers";
       };
     };
   };
   meta = {
-    description = "Confirm or reject a converging host's new generation by the fleet deployer's health check";
+    description = "Check the health of a newly deployed generation, then confirm it or trigger its rollback";
     license = lib.licenses.mit;
     mainProgram = "fleet-converge-health";
   };
