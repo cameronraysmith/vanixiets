@@ -492,9 +492,12 @@ in
       # so the patched nix CLI on the service PATH and the nixbot package
       # itself are unchanged. nixbot runs the bare name from the service PATH
       # inside its bwrap sandbox, which is why the lock lives under /etc/nix.
-      # Reverting to the stock evaluator, the safety valve of CAM-111 design
-      # D9, replaces config.vanixiets.nixbot.ietsEvaluator on the one line
-      # below with options.services.nixbot.packages.nix-eval-jobs.default.
+      # Going back to the stock evaluator replaces
+      # config.vanixiets.nixbot.ietsEvaluator on the one line below with
+      # pkgs.nix-eval-jobs, the build that is nix-eval-jobs-stock on this host.
+      # The nixbot module's own default is linked against an older Nix, for
+      # which nix-eval-jobs does not compile. The stock build brings its own
+      # Nix, unpatched, to the service PATH.
       services.nixbot.packages.nix-eval-jobs = lib.mkIf config.services.nixEvalLock.enable (
         config.services.nixEvalLock.wrap config.vanixiets.nixbot.ietsEvaluator
       );
