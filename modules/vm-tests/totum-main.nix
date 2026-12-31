@@ -56,6 +56,9 @@ in
 
 
           class Answer(BaseHTTPRequestHandler):
+              def log_message(self, *_):
+                  pass
+
               def do_GET(self):
                   self.send_response(200)
                   self.end_headers()
@@ -71,7 +74,7 @@ in
       certificate = pkgs.runCommand "certificate" { nativeBuildInputs = [ pkgs.openssl ]; } ''
         mkdir $out
         openssl req -x509 -newkey ed25519 -nodes -days 3650 -subj /CN=${domain} \
-          -addext subjectAltName=DNS:${domain} -keyout $out/key -out $out/crt
+          -addext subjectAltName=DNS:${domain},DNS:files.${domain} -keyout $out/key -out $out/crt
       '';
     in
     {
@@ -136,11 +139,17 @@ in
                 "d /var/lib/posts 1777"
                 "f /var/lib/posts/all 0666"
               ];
-              services.nginx.virtualHosts.${domain} = {
-                enableACME = lib.mkForce false;
-                sslCertificate = "${certificate}/crt";
-                sslCertificateKey = "${certificate}/key";
-              };
+              services.nginx.virtualHosts =
+                lib.genAttrs
+                  [
+                    domain
+                    "files.${domain}"
+                  ]
+                  (_: {
+                    enableACME = lib.mkForce false;
+                    sslCertificate = "${certificate}/crt";
+                    sslCertificateKey = "${certificate}/key";
+                  });
               environment.systemPackages = [
                 pkgs.curl
                 pkgs.chosen-build
@@ -223,6 +232,16 @@ in
               with subtest("nginx hides the health page and answers no other name"):
                   machine.succeed("test $(curl -sk -o /dev/null -w '%{http_code}' --resolve ${domain}:443:127.0.0.1 https://${domain}/health) = 404")
                   machine.succeed("test $(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/) = 421")
+
+              with subtest("the files beside questions have a name of their own, which no log follows"):
+                  files = "curl -s --cacert ${certificate}/crt --resolve files.${domain}:443:127.0.0.1 https://files.${domain}"
+                  assert "pages of totum" in machine.succeed(f"{files}/")
+                  assert "one" in machine.succeed(f"{files}/told-to-nobody")
+                  machine.succeed(f"test $({files}/told-to-nobody -X PUT -d x -o /dev/null -w '%{{http_code}}') = 403")
+                  machine.succeed("curl -s --cacert ${certificate}/crt --resolve ${domain}:443:127.0.0.1 https://${domain}/told-in-the-log")
+                  logs = "(journalctl; cat /var/log/nginx/*)"
+                  machine.wait_until_succeeds(f"{logs} | grep told-in-the-log", timeout=30)
+                  machine.fail(f"{logs} | grep told-to-nobody")
 
               with subtest("a release that is not accepted changes neither build nor data"):
                   stage("${two}")

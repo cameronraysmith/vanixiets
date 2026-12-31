@@ -183,6 +183,7 @@ in
           TOTUM_DATABASE = "${stateDirectory}/totum.db";
           TOTUM_LISTEN = "127.0.0.1:${toString port}";
           TOTUM_ADDRESS = address;
+          TOTUM_SCORES_ADDRESS = "https://files.${domain}";
           TOTUM_SIGN_IN_SERVER = "https://${config.vanixiets.rauthy.main.domain}/auth/v1/";
           TOTUM_SIGN_IN_CLIENT = "totum";
           TOTUM_SIGN_IN_SECRET_FILE = "%d/client";
@@ -284,39 +285,57 @@ in
         restartTriggers = [ (toString build) ];
       };
 
-      config.services.nginx = {
-        enable = true;
-        virtualHosts.${domain} = {
-          enableACME = true;
-          forceSSL = true;
-          # It answers everybody.
-          locations."/health".return = "404";
-          locations."/" = {
-            proxyPass = "http://127.0.0.1:${toString port}";
-            recommendedProxySettings = false;
-            extraConfig = ''
-              # nginx hands a name it does not know to its first host.
-              if ($host != ${domain}) {
-                return 421;
-              }
-              proxy_http_version 1.1;
-              proxy_set_header Host $host;
-              proxy_set_header X-Forwarded-Proto $scheme;
-              proxy_set_header X-Forwarded-For $remote_addr;
-              # Nothing else that the client says about its way arrives.
-              proxy_set_header X-Real-IP $remote_addr;
-              proxy_set_header X-Forwarded-Host "";
-              proxy_set_header X-Forwarded-Server "";
-              proxy_set_header Forwarded "";
-              # An open page is one long answer, of which each part counts at
-              # once. totum sends something every 15 seconds.
-              proxy_buffering off;
-              proxy_read_timeout 60s;
-              gzip off;
-            '';
+      config.services.nginx =
+        let
+          # nginx hands a name it does not know to its first host.
+          onlyFor = host: "if ($host != ${host}) { return 421; }";
+          server = host: {
+            enableACME = true;
+            forceSSL = true;
+            locations."/" = {
+              proxyPass = "http://127.0.0.1:${toString port}";
+              recommendedProxySettings = false;
+              extraConfig = ''
+                ${onlyFor host}
+                proxy_http_version 1.1;
+                proxy_set_header Host $host;
+                proxy_set_header X-Forwarded-Proto $scheme;
+                proxy_set_header X-Forwarded-For $remote_addr;
+                # Nothing else that the client says about its way arrives.
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Forwarded-Host "";
+                proxy_set_header X-Forwarded-Server "";
+                proxy_set_header Forwarded "";
+                # An open page is one long answer, of which each part counts at
+                # once. totum sends something every 15 seconds.
+                proxy_buffering off;
+                proxy_read_timeout 60s;
+                gzip off;
+              '';
+            };
           };
+        in
+        {
+          enable = true;
+          virtualHosts.${domain} = lib.mkMerge [
+            (server domain)
+            stages.totumPages
+            # It answers everybody.
+            { locations."/health".return = "404"; }
+          ];
+          virtualHosts."files.${domain}" = lib.mkMerge [
+            (server "files.${domain}")
+            stages.totumFiles
+            {
+              # For a person who tries the name, and for the probe.
+              locations."= /".extraConfig = ''
+                ${onlyFor "files.${domain}"}
+                default_type text/plain;
+                return 200 "totum-files: here are only the files that pages of totum show.";
+              '';
+            }
+          ];
         };
-      };
 
       config.vanixiets.rauthy.main.clients.totum = {
         name = "totum";

@@ -143,6 +143,15 @@ in
           text = ''action="/sign-in"'';
         };
       };
+      # The files beside totum's questions, with a page of nginx's own.
+      "files.totum.scientistexperience.net" = {
+        host = "magnetite";
+        reach = "mesh";
+        visit = {
+          path = "/";
+          text = "totum-files:";
+        };
+      };
       "totum.scientistexperience.net" = {
         host = "magnetite";
         reach = "mesh";
