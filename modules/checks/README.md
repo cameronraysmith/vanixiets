@@ -389,7 +389,7 @@ The row gives the check's run count, its 30-day median, the median of its newest
 To apply a row marked ready, set the check's class to the one its median gives and remove `measured = false`.
 
 Because the two rules judge only days before the one they run on, their scans read only flushed rows.
-That matters because GreptimeDB 1.2.1 charges each scanned memtable row with its batch's whole key dictionary against the 512 MiB scan memory limit, and applies the field filters only to flushed rows.
+That matters because GreptimeDB applies field filters only to flushed rows; the scan returns every memtable row.
 On magnetite on 2026-12-05 `CheckOutgrewItsClass`'s query scanned 438,652 rows (the repository's rows in those 30 days were 513,877, of which 31,244 were runs) in about 0.1 s, and it returned 223 checks.
 The scan's output counted 28.9 MiB against the scan memory limit, and the largest operator's `peak_mem_used` was 785.9 KiB.
 The scan's count grows with the table, about 66 bytes a row.

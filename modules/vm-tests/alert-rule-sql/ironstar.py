@@ -36,10 +36,6 @@ with subtest("ironstar's rules tell its silence and its errors, and nothing befo
         f"{', '.join(k + ' STRING' for k in KEYS)}, PRIMARY KEY ({', '.join(KEYS)})) ENGINE = metric WITH ('on_physical_table' = 'totals')",
         "app",
     )
-    # Its rows lie in the physical table, whose region a plan's scan names. A
-    # region's number is its table's, shifted by 32 bits.
-    regions = {name: str(number << 32) for name, number in rows("SELECT table_name, CAST(table_id AS BIGINT) FROM information_schema.tables WHERE table_schema = 'app'", "app")}
-    SCANNED_AS[regions["http_server_request_duration_seconds_count"]] = regions["totals"]
     # The store judges by the time it is asked, minutes after NOW.
     HERE = int(store.succeed("date -u +%s").strip())
 

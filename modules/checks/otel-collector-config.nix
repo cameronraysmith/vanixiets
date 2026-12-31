@@ -1806,8 +1806,13 @@
               };
             };
           };
-        # R1.2's mutant.
-        conversionRemoved = onSettings { processors."transform/exphist".metric_statements = [ ]; };
+        # R1.2's mutant, with a store version to which the clause applies.
+        conversionRemoved =
+          i:
+          onSettings { processors."transform/exphist".metric_statements = [ ]; } i
+          // {
+            storeVersion = "1.2.1";
+          };
       };
 
       # The agent-session path's mutants (agent-session-telemetry design D3,

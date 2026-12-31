@@ -16,7 +16,7 @@ let
   flakeLib = config.flake.lib;
 in
 {
-  # GreptimeDB 1.2.1's default, set so fleet-alert's CheckOutgrewItsClass
+  # Set, not left to the store's default, so that fleet-alert's CheckOutgrewItsClass
   # can assert that yesterday's rows are flushed when its window opens.
   flake.lib.greptimedbAutoFlushInterval = "30m";
   flake.modules.nixos.greptimedb =
@@ -249,7 +249,7 @@ in
           }
           {
             assertion = isLoopback cfg.settings.grpc.bind_addr;
-            message = "services.greptimedb.settings.grpc.bind_addr must be in 127.0.0.0/8: GreptimeDB 1.2.1 has no switch to disable gRPC (design D4).";
+            message = "services.greptimedb.settings.grpc.bind_addr must be in 127.0.0.0/8: GreptimeDB has no switch to disable gRPC (design D4).";
           }
           {
             assertion = enabledProtocols == [ ];
@@ -280,7 +280,13 @@ in
           user_provider = "static_user_provider:file:/run/credentials/greptimedb.service/users";
           max_in_flight_write_bytes = "128MB";
           write_bytes_exhausted_policy = "wait";
-          max_concurrent_queries = 8;
+          # 0 means unlimited. The limit applies to region reads, and a query
+          # fails if a read waits longer than
+          # concurrent_query_limiter_timeout, so dashboard load could make alert
+          # rule queries fail. Queries that exhaust query.memory_pool_size fail
+          # immediately; StoreQueryFailing fires when alert rule queries fail
+          # for 3 min.
+          max_concurrent_queries = 0;
           runtime = {
             global_rt_size = 4;
             compact_rt_size = 2;
@@ -288,6 +294,9 @@ in
           http = {
             addr = "127.0.0.1:4000";
             enable_api_server = false;
+            # Terminates hanging queries (see query.parallelism). Must exceed
+            # the longest timeout of the automated clients, 90 s.
+            timeout = "120s";
           };
           grpc.bind_addr = "127.0.0.1:4001";
           mysql.enable = false;
@@ -297,7 +306,15 @@ in
           # The PromQL query API is registered only with prom_store (v1.2.1 src/frontend/src/server.rs:130-158).
           prom_store.enable = true;
           jaeger.enable = false;
-          query.memory_pool_size = "512MB";
+          query = {
+            memory_pool_size = "512MB";
+            # In 1.3.3 some queries with nested joins, such as PromQL's
+            # `a unless (b and c)`, hang with two or more partitions
+            # (apache/datafusion#28034). The default is one partition per CPU,
+            # and each partition of a sort or join reserves its own share of
+            # memory_pool_size.
+            parallelism = 1;
+          };
           storage.data_home = "/var/lib/greptimedb";
           region_engine = [
             {

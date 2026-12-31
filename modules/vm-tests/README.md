@@ -340,7 +340,7 @@ Together the two tests establish that:
 The container's loopback stands in for Magnetite's mesh address, and the test generates its own certificates.
 It therefore establishes nothing about the real address, the firewall opening on the mesh interfaces, the deployed certificates or the refusal over the mesh, which are observed at deployment.
 The set-up creates the tables of the collectors' own counters before the first case, as a running fleet's store has them.
-So neither test shows the store refusing a first metric write that meets another one with other labels, which GreptimeDB 1.2.1 does.
+So neither test shows the store refusing a first metric write that meets another one with other labels, which GreptimeDB does up to 1.3.3.
 
 `fleet-ingress-login-fingerprint-uncaptured`, a medium test not yet measured as a class, runs `loginRecord` alone with Electrum's `journald/sshd-login` operators missing the fingerprint capture.
 It passes only when `loginRecord` fails on Electrum's rows.
@@ -464,7 +464,7 @@ Run it before merging a change to `machines/nixos/magnetite/totum-stage.nix`, `n
 `alert-rule-sql`, a medium test, not yet measured, on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
 Run it before merging a change to any SQL alert rule, to `SecretValueEndsSoon` or `SecretValueEnded`, which it runs as PromQL over constants, or to the GreptimeDB package or its version.
-It takes every SQL rule from the rule table by its `language`, and fails one whose plan lets this store version return a group in several rows, each with part of its count.
+It executes every SQL rule of the rule table, selected by its `language`.
 It checks the answers of `CheckOutgrewItsClass`, `CheckHoldsUpTheRound`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `HandDeployUnfinished`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent`, `MergeQueueDeaf`, `IronstarSilent`, `IronstarFailing`, `IronstarStagingSilent` and through them totum's three; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
 Its script takes 9 to 14 s on Pyrite.
 

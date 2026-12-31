@@ -484,11 +484,8 @@ let
   evalRunKeys = map (column: column.name) tables.eval_run.columns;
 
   # The three questions devloop answers for the past week (design D8), run in
-  # devloop-ingest's documentedQueries case and at acceptance. GreptimeDB
-  # 1.2.1 plans SQL with DataFusion 53.1.0 (GreptimeTeam/greptimedb@v1.2.1:
-  # Cargo.toml:131, patched at :349 to GreptimeTeam/datafusion@bb531e75);
-  # percentile_cont is the exact, interpolating percentile
-  # (datafusion/functions-aggregate/src/percentile_cont.rs:92-116 there).
+  # devloop-ingest's documentedQueries case and at acceptance.
+  # percentile_cont is DataFusion's exact, interpolating percentile.
   # A timestamp cast to BIGINT is its microseconds.
   questions = {
     # Seconds from `batch formed` to `batch done` per batch; a bisected
