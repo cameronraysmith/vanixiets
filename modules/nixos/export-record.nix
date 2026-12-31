@@ -3,11 +3,12 @@
 # commit of the repository that nixbot builds.
 #
 # The program reads nixbot's database, the logs of its effects and its clone, so
-# it runs as nixbot. The unit hides the rest of nixbot's state. The file names
-# commits of a private repository, so only the collector's group may read it.
+# it runs as nixbot. The unit hides the rest of nixbot's state and nixbot's
+# secrets. The file names commits of a private repository, so only the
+# collector's group may read it.
 { config, ... }:
 let
-  inherit (config.flake.lib) fleetConvergence;
+  inherit (config.flake.lib) fleetConvergence nixbotSecretPaths;
   name = "export-record";
   state = "/var/lib/nixbot";
   logs = "${state}/logs/effects";
@@ -60,6 +61,7 @@ in
             logs
             clone
           ];
+          InaccessiblePaths = nixbotSecretPaths;
           LogsDirectory = name;
           LogsDirectoryMode = "0750";
           UMask = "0027";

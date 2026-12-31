@@ -312,6 +312,7 @@ What it establishes:
 - a line without the expected form fails the unit, and the next request passes;
 - the lines of commit titles reach `commit_title` with their scores as numbers, a commit scored again keeps one row, and another `rule_version` adds one;
 - `export-record.service`, under its restrictions, reads nixbot's schema, a clone and a compressed log, its row reaches the table `export`, and a second run writes nothing;
+- a command with that unit's settings cannot read nixbot's secrets, and can once the setting that hides them is left out;
 - a second run of `fleet-records`, once the rows of the first have arrived, writes nothing but its `look`, so each time, text and null comes back from the store as it was written;
 - an episode that ended and returns has an empty `ended_at` again;
 - both hold across a file that was moved because it was full, and the receiver read each line of every file once;

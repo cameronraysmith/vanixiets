@@ -358,6 +358,37 @@
                   store.succeed("systemctl start export-record.service")
                   assert len(store.succeed(f"cat {EXPORTS}").splitlines()) == 1
 
+              with subtest("nixbotSecrets"):
+                  # Made-up files where nixbot's account finds its real secrets.
+                  SECRETS = {
+                      "/run/secrets.d/1/vars/key.pem": "InaccessiblePaths=",
+                      # systemd hides another unit's credentials without a setting.
+                      "/run/credentials/nixbot.service/key": None,
+                      "/run/nixbot/netrc": "InaccessiblePaths=",
+                      f"{STATE}/session-key": "TemporaryFileSystem=",
+                  }
+                  for path in SECRETS:
+                      folder = path.rsplit("/", 1)[0]
+                      store.succeed(f"mkdir -p {folder} && chown nixbot {folder} && echo made-up > {path} && chown nixbot {path} && chmod 0400 {path}")
+                  store.succeed("ln -sfn /run/secrets.d/1 /run/secrets")
+                  UNIT = store.succeed("systemctl cat export-record.service")
+
+                  def reads(path, without=None):
+                      """Whether a command under the unit's settings, less one of them, reads the file."""
+                      lines = [line for line in UNIT.splitlines() if without is None or not line.startswith(without)]
+                      assert without is None or len(lines) < len(UNIT.splitlines()), without
+                      text = re.sub(r"(?m)^ExecStart=.*$", f"ExecStart=/run/current-system/sw/bin/cat {path}", "\n".join(lines))
+                      store.succeed(f"printf %s {shlex.quote(text)} > /run/systemd/system/reads-as-export-record.service", "systemctl daemon-reload")
+                      return store.execute("systemctl start reads-as-export-record.service")[0] == 0
+
+                  assert reads(f"{STATE}/logs/effects/{effect}.zst")
+                  for path, setting in (SECRETS | {"/run/secrets/vars/key.pem": "InaccessiblePaths="}).items():
+                      assert not reads(path), path
+                      if setting is None:
+                          continue
+                      assert reads(path, without=setting), f"{path} stays hidden without {setting}"
+                      print(f"mutant without {setting} rejected: it reads {path}", flush=True)
+
               with subtest("secondRun"):
                   closure = store.succeed("readlink -f /run/current-system").strip()
                   sql(

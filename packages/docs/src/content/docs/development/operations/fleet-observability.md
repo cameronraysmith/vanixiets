@@ -1540,7 +1540,7 @@ Each run appends the pushes that its file lacks.
 The first run, and a run after an outage, therefore record everything that nixbot still holds, which is 90 days.
 Two kinds of push are left out: the oldest one in nixbot's database, and one that was removed from `main` before it was published.
 
-The unit runs under nixbot's account. Of nixbot's files it can read only the logs of the steps and that clone.
+The unit runs under nixbot's account. Of nixbot's state directory it sees only the logs of the steps and that clone, and `InaccessiblePaths` hides nixbot's secrets and forge token from it.
 Its file, `/var/log/export-record/exports.jsonl`, names commits of a private repository, so only the collector's group may read it.
 If `FAILED export-record.service on magnetite` is posted, `journalctl -u export-record` on magnetite has the error. The next successful run records what is missing.
 
