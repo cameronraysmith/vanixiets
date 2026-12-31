@@ -22,7 +22,7 @@ writeShellApplication {
   ];
   text = builtins.readFile ./web-reach-probe.sh;
   meta = {
-    description = "Write what a visitor gets from each web service, and a stranger from each mesh-only one, as Prometheus text";
+    description = "Probe each web service as a visitor, and each mesh-only one from outside the mesh, and write Prometheus metrics";
     license = lib.licenses.mit;
     mainProgram = "web-reach-probe";
   };
