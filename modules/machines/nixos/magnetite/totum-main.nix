@@ -31,7 +31,7 @@ let
   inherit (config.flake.modules.nixos) start-up-system totum-copy;
   # What a release changes. Null until there is a first build: nothing starts
   # then, and there is no nightly copy.
-  released = "ec76a71b05b834650d6e69f72b9e2ca0fbffffeea3833849f5690eb9ceb110d7";
+  released = "e690dddd7a157c2cfe257844ec5be0731bb0573a4698f5fcad74a0ab1257a19f";
 
   name = "totum-main";
   domain = "totum.scientistexperience.net";
