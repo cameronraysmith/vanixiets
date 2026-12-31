@@ -12,7 +12,7 @@ Stibnite is the primary aarch64-darwin builder, and rosegold and argentum are op
 No dispatcher sends work to rosegold or argentum yet; their builder side is in place, and each dispatcher excludes them.
 Before that service, only stibnite was declared as a darwin build target, and before that nothing was, which left darwin derivations without a build target at all rather than with a slow one.
 
-## Two mechanisms, two callers
+## Remote builder or remote store
 
 The two ways to reach another machine's store are not interchangeable, and treating one as a synonym for the other is the mistake this page exists to prevent.
 
@@ -58,7 +58,7 @@ Every dispatcher's store URI sets `connect-timeout=5`, well below the plugin's 3
 After its connection retries Nix marks that builder disabled for the rest of the build hook's lifetime and reconsiders the remaining builders, or builds locally where it can.
 Work that only the missing builder could take fails as `missing system features` rather than degrading to some other route.
 
-## What the builder entries claim, and why
+## Builder settings
 
 `systems` is `aarch64-darwin` alone on every darwin builder.
 `nix config show extra-platforms` on stibnite reports `aarch64-darwin` and nothing else, so advertising `x86_64-darwin` would route derivations the machine refuses to build.
@@ -77,7 +77,7 @@ Stibnite's `supportedFeatures` is `apple-virt` and `big-parallel`, and rosegold'
 Stibnite is the only machine whose `apple-virt` has been confirmed.
 `benchmark` is dropped because timings taken on a laptop under interactive load are not measurements, and `nixos-test` is dropped because it is a Linux sandbox capability that nix lists unconditionally.
 
-## One build identity per machine
+## Authentication between machines
 
 Building on another machine needs no ssh login and no account on the builder.
 Each builder runs `nix-grpc-daemon` in front of its nix daemon and requires mutual TLS against the instance CA, the shared `clan.core.vars` generator `nix-grpc-ca`, whose private key is never deployed.
@@ -90,7 +90,7 @@ That membership is store-root-equivalent on the builder: a trusted dispatcher ca
 The `nix-builders-wiring` check pins each builder's CA, certificate and CN rules, and that the build accounts (`builder`, `nixbuild`) and the `nix-remote-build` keys of the retired ssh transport stay gone.
 No login key authorizes building on another machine.
 
-## What an operator must do
+## Adding a builder or dispatcher
 
 Adding a builder or a dispatcher is an entry under `roles.builder.machines` or `roles.dispatcher.machines` in `modules/clan/inventory/services/nix-builders.nix`; a builder's entry names its systems, features, job share and its `address`, read from the host registry.
 The `nix-builders-wiring` check lists the builders and dispatchers and every entry each dispatcher schedules, so the same change updates its lists and expected entries.
@@ -101,7 +101,7 @@ The CA, generator `nix-grpc-ca`, is generated once and shared by every machine; 
 Deploy every builder and every dispatcher the change touches: `clan machines update magnetite` or `clan machines update pyrite` for the NixOS ends, and `just activate` on stibnite, rosegold and argentum for the darwin ends.
 A dispatcher's deploy installs its build-machine entries, the `grpc://` store plugin and the links to its certificate, key and CA under `/run/nix-grpc-store`, and a builder's installs `nix-grpc-daemon` with its certificate and the CN rules that name the dispatchers.
 
-## What CI asks of the darwin builders
+## Darwin builds in CI
 
 nixbot on magnetite builds `checks.aarch64-darwin` alongside `checks.x86_64-linux`, and requires both.
 `nixbot.toml` sets `attribute = "checks"`, and `modules/nixos/nixbot.nix` sets both `buildSystems` and `evalSystems` to `[ "x86_64-linux" "aarch64-darwin" ]`.

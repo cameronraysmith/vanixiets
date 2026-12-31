@@ -8,7 +8,7 @@ This runbook covers an ironstar server that a host runs through `flake.modules.n
 magnetite runs `main`, the real one, at `ironstar.scientistexperience.net`, and `stage`, which follows a link and has made-up data, at `ironstar.sciexp.internal`.
 Both answer the members of the mesh only.
 
-## The first administrator
+## Creating the first administrator
 
 A new server knows nobody, and nobody can give a right until the settings name one account.
 
@@ -22,14 +22,14 @@ A new server knows nobody, and nobody can give a right until the settings name o
 
 Everybody else signs in once and sends you the number, because `/people` lists numbers and no names.
 
-## The state
+## Data directory
 
 `/var/lib/ironstar-<name>` holds the database `ironstar.db` and the folder `tables`.
 The database is open in the server, and no other program may open it while the server runs, `sqlite3` included: both would write as if they were alone.
 To look into it, make a copy and open that.
 Nothing in `tables` may be deleted or changed by hand, because the table `__manifest` there lists the others and the database names them.
 
-## The copies
+## Backups
 
 Each night at 02:00 UTC `ironstar-<name>-copy.service` fills `/var/lib/ironstar-<name>/backups`:
 
@@ -46,7 +46,7 @@ To make one now, as root:
 systemctl start ironstar-<name>-copy
 ```
 
-## Restore a copy
+## Restore a backup
 
 As root on the host:
 
@@ -71,7 +71,7 @@ If it says that the folder `before-restore` is there, an earlier restore was cut
 That folder holds the database, and the tables if they were to be replaced, from before.
 Move it to another directory, then restore its `ironstar.db`, or the copy, with the same command.
 
-## What remains to be done
+## After a restore
 
 Everything is as it was when the copy was made, except that nobody is signed in: the command ends all sessions, because whoever signed out since then would otherwise be signed in again.
 
@@ -81,13 +81,13 @@ Everything is as it was when the copy was made, except that nobody is signed in:
    Delete the folder once the restored state is right.
    The next restore that succeeds replaces it.
 
-## Go back
+## Undo a restore
 
 ```bash
 ironstar-<name> restore /var/lib/ironstar-<name>/replaced/ironstar.db
 ```
 
-## A release with a new version
+## Upgrading
 
 Before a new version gets the data, the service copies them to `/var/lib/ironstar-<name>/versions/kept/<form>` and tries the version on a second copy.
 The form is a number in the database, which rises when an older version could not work with the data any more.
@@ -106,7 +106,7 @@ After a release that goes back to the version before, one of two things happens:
   What was entered since the new version took over is lost with that.
   To keep it, release the newer version again instead.
 
-## A trial copy that follows a link
+## Staging instance
 
 An instance with `followsLink` runs the build that a link leads to, and has neither copies nor the command `ironstar-<name>`.
 `ironstar-<name>-follow.timer` starts the server three minutes after the timer itself was started, and looks for a new build every five minutes.

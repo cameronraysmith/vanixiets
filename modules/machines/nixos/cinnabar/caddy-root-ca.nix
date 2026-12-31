@@ -1,6 +1,6 @@
 # caddy's local root on cinnabar as clan vars (CAM-87 design D10): the root
 # and key caddy generated on 2026-01-27, imported once by the operator with
-# `clan vars set` (runbook "caddy's root"), never generated. The script only
+# `clan vars set` (runbook "Caddy's root certificate"), never generated. The script only
 # fails, and a generator without `validation` whose files exist counts as
 # current. No clan command therefore mints a root that the fleet's clients and the
 # operator's phone would not trust. caddy loads its local root from these

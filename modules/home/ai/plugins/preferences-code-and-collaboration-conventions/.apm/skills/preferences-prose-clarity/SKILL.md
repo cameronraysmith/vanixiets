@@ -63,6 +63,7 @@ Inside a running exchange, where the reader has the situation in front of them, 
 - **A figure, a quotation or a source stands in the text only as it was found**, never invented or filled in from memory.
 - **The text agrees with itself**: no recommendation goes past a limit it states.
 - **Certainty matches the evidence.** Keep a hedge that carries information ("n = 3", "not checked"), cut one that carries none, and never pile them up.
+- **A title, a button or a link has the word its reader already looks for**, such as Contents, Glossary or Details, and says nothing of the page or its writers, as "These pages" does.
 - **Write American English** in prose, names, messages and pages: `license`, `color`, `behavior`, `canceled`, `organize`.
   A quotation, a name that others own and a dated record keep their spelling, and so does an existing interface until it is renamed on purpose.
 

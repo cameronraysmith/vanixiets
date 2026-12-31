@@ -11,7 +11,7 @@ Each primitive is explained in three tiers (intuitive, computational, and formal
 Understanding these primitives is essential for working with Nix at scale because they explain why the module system supports complex patterns like conditional imports, priority overrides, and recursive submodules while maintaining predictable semantics.
 The algebraic foundations are the reason NixOS configurations compose reliably.
 
-### Where this fits
+### Related concepts
 
 The Nix module system primitives explained here are the basis for the pages listed below.
 After mastering these concepts, see:

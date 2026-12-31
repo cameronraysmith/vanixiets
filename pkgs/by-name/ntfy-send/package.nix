@@ -21,7 +21,7 @@
 # --cacert names the store copy, so ntfy-send verifies ntfy's certificate and
 # posts nothing to a server that cannot present a chain to that root. The file
 # may hold two roots while a rotation overlaps them (the fleet observability
-# runbook, "caddy's root").
+# runbook, "Caddy's root certificate").
 #
 # NTFY_TOKEN_FILE, when set and non-empty, names a file holding an ntfy access
 # token, such as the `alerter` token that fleet-* topics require. The script

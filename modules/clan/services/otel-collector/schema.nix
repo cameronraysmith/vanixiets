@@ -247,6 +247,51 @@
       "smartctl_device_temperature"
     ];
 
+    # What passes of a web app's spans. The apps mean to send no text that a
+    # person wrote (the crate ironstar-telemetry of sciexp/ironstar), and this
+    # holds where an app fails to: any other field, every event and the message
+    # of a status are dropped, since an error's text can repeat what was sent.
+    # An allowed field, or the span's name, that holds such a text still
+    # passes. A statement that fails drops the spans with it.
+    appSpans = {
+      keep = [
+        "aggregate_type"
+        "app.answer.stream"
+        "app.command"
+        "app.command.kind"
+        "app.events.written"
+        "app.outcome"
+        "app.query"
+        "app.refused.by"
+        "app.requests.open"
+        "app.way"
+        "busy_ns"
+        "command_type"
+        "error.type"
+        "event_count"
+        "http.request.method"
+        "http.response.status_code"
+        "http.route"
+        "idle_ns"
+        "request_id"
+        "rows"
+        "succeeded"
+      ];
+      processors = {
+        "filter/app-span-events" = {
+          error_mode = "propagate";
+          traces.spanevent = [ "true" ];
+        };
+        "transform/app-span-fields" = {
+          error_mode = "propagate";
+          trace_statements = [
+            "keep_keys(span.attributes, ${builtins.toJSON config.flake.lib.otelCollectorSchema.appSpans.keep})"
+            "set(span.status.message, \"\")"
+          ];
+        };
+      };
+    };
+
     # Darwin node_exporter series kept besides smartctlKeep, which the
     # probe's textfile writes under the same names (ADR-004:93, :95-96),
     # the probe's memory series, which the darwin memory scraper lacks, and

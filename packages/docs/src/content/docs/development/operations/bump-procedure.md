@@ -12,7 +12,7 @@ A bump is done when every pin was derived by a tool (none written by hand), the 
 - [ ] Find the release source in the derivation: its `src` fetcher (GitHub release, npm tarball, crates.io and so on), its `meta.changelog`, and the `# source:` comment if there is one.
 - [ ] Read the release notes or changelog for every version between the current pin and the target. When the major version changes, or the minor version changes below 1.0, expect breaking changes and list them.
 
-## 2. Realize a version
+## 2. Prepare the version update
 
 - [ ] Check whether the package is pinned. A pinned package has `pkgs/by-name/<package>/pin.json`, which declares its version, the hash of every artifact and the companion files that move with it, and realize-pin derives all of them; the rest of this step for a pinned package is the realization below.
   - Renovate, which runs hourly on magnetite, proposes the new releases of the pinned packages a person raises in one pull request a week, and each of the others in one of its own, on the branch `renovate/<package>` and titled `chore(deps): update <package> to <version>`. Their commit already ran realize-pin, so review it with steps 4 to 6 rather than opening a second change.
@@ -48,14 +48,14 @@ xsra is deliberately not automated, because its `Cargo.lock` is regenerated agai
 - [ ] Smoke-test the built binary: `--version`, `--help`, and one command that needs no network or credentials.
 - [ ] For hosts that are aarch64-darwin, instantiate their configurations without building them: `nix eval .#darwinConfigurations.<host>.config.system.build.toplevel.drvPath`.
 
-## 5. Recheck what the derivation carries
+## 5. Recheck patches and consumers
 
 - [ ] For each patch or repair, check whether the new release still needs it. Drop the repairs upstream has fixed, keep or adapt the rest, and record which applies to each.
 - [ ] Update comments that cite a version or an upstream behavior the release changed.
 - [ ] For each breaking change from step 1 that affects a consumer from step 2 (renamed binaries, settings keys, environment variables, directory layouts, removed commands or APIs), adapt the consumer in the same commit or record why it is unaffected.
 - [ ] If the package ships skills that a module delivers, compare the delivered tree with upstream at the release tag. If local skills cite the package's behavior, recheck those claims against the new version.
 
-## 6. Review and route
+## 6. Review and commit
 
 - [ ] Have the diff reviewed against the evidence (build logs, check results, the changelog), not against the author's summary.
 - [ ] Run `prek` on the changed files.

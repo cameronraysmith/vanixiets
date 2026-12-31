@@ -174,7 +174,7 @@ This path follows the AMDiRE layer structure from context through requirements t
 4. [Architecture Index](/development/architecture/) - Solution space
 5. [Traceability Index](/development/traceability/) - Requirements tracing
 
-## Path 13: Decision archaeology
+## Path 13: Decision history
 
 For users wanting to understand why specific technical decisions were made.
 This path covers all decisions in chronological order and related decisions in thematic clusters.

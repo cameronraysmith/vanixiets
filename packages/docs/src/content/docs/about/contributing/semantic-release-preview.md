@@ -61,7 +61,7 @@ A failed pull request state lookup also fails the run.
 The effect log also carries semantic-release's own output, which includes `Published release <version> on <channel> channel` even under `--dry-run` (semantic-release 25.0.9 `index.js`, line 221).
 The forecast publishes nothing: the `RELEASE-PLAN` lines and the `release-plan` check run are its authoritative output.
 
-### How it forecasts, and what it trusts
+### How the forecast works
 
 The pull request contributes commits only; every file the forecast executes or reads comes from `main`.
 

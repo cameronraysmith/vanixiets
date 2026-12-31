@@ -24,13 +24,13 @@ They get no security updates by this way meanwhile, and the next release grows.
 |---|---|
 | put merged work on the servers | [Release](#release) |
 | have it on a server now | [Deploy by hand](#deploy-by-hand) |
-| answer a post | [What each post means](#what-each-post-means) |
+| answer a post | [What each alert means](#what-each-alert-means) |
 | know why a server does not move | [A server that does not take a release](#a-server-that-does-not-take-a-release) |
-| undo something | [Take a release back](#take-a-release-back) |
-| leave one server alone | [Take one server out](#take-one-server-out) |
+| undo something | [Roll back a release](#roll-back-a-release) |
+| leave one server alone | [Exclude a server from releases](#exclude-a-server-from-releases) |
 | change a key | [Replace a machine key](#replace-a-machine-key), [Change the release keys](#change-the-release-keys) |
-| start or stop a server following releases | [Enrol a server](#enrol-a-server) |
-| the same for a Mac | [Enrol a Mac](#enrol-a-mac) |
+| start or stop a server following releases | [Enroll a server](#enroll-a-server) |
+| the same for a Mac | [Enroll a Mac](#enroll-a-mac) |
 
 ## Release
 
@@ -66,7 +66,7 @@ gh api repos/sciexp/vanixiets/commits/deploy --jq .commit.message
 
 The `Main:` line names the released commit.
 
-### When each server takes it
+### When each server takes a release
 
 | Server | Takes the release |
 |---|---|
@@ -126,7 +126,7 @@ If two servers must agree on a setting or a shared secret, do one of these:
 - Use two releases. The first makes both accept the old and the new value. The second drops the old one, once both run the first.
 - Use one release, and [deploy it by hand](#deploy-by-hand) to both, one right after the other.
 
-## What each post means
+## What each alert means
 
 These come on the ntfy topic `fleet-alerts`, which your phone follows:
 
@@ -134,7 +134,7 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 |---|---|---|
 | `<server> rejected main …` (high) | The release failed its check there. The server is back on its earlier system and never takes that commit again. | Read the reason in the post. Merge a fix or a revert, and release it. If the reason says `switch inhibitor`, see [A release that needs a restart](#a-release-that-needs-a-restart). |
 | `<server> is NOT back from main …` (urgent) | The release failed its check there, and the server is not back on its earlier system, or only in part. The post says what it runs and what a restart starts. | If the post says that a restart starts the earlier system, restart the server. Otherwise deploy to it by hand. Read the rollback watcher's log there for the reason. |
-| `<Mac> has not finished activating main …` (high) | The Mac began to activate the release two hours ago and has not ended, usually because an installer that Homebrew started hangs. Nothing was returned, and nobody watches it any more. | On the Mac, end the installer that still runs. Then activate the Mac by hand, as [Enrol a Mac](#enrol-a-mac) says. |
+| `<Mac> has not finished activating main …` (high) | The Mac began to activate the release two hours ago and has not ended, usually because an installer that Homebrew started hangs. Nothing was returned, and nobody watches it any more. | On the Mac, end the installer that still runs. Then activate the Mac by hand, as [Enroll a Mac](#enroll-a-mac) says. |
 | `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. With high priority and the word `other-files` it comes at once: the release is not what it says. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
@@ -184,14 +184,14 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `laptop-battery` | Mains power (pyrite and the Macs). | Plug it in. |
 | `no-session` | A login at the Mac's desktop. The log names whose home needs it. | That person logs in there. |
 | `record` | A deploy record it can read. | See [A server started from an older generation](#a-server-started-from-an-older-generation). |
-| `observe-only` | Nothing. It only watches releases for now. | See [Enrol a server](#enrol-a-server) or [Enrol a Mac](#enrol-a-mac). |
+| `observe-only` | Nothing. It only watches releases for now. | See [Enroll a server](#enroll-a-server) or [Enroll a Mac](#enroll-a-mac). |
 
 `deploy-proposed` is the servers' only record that a commit was green.
 Only the App may write that branch, and GitHub's rule forbids moving it back or deleting it: keep that rule.
 Every commit proposed there counts, not only the newest.
 If that branch or `main` is ever started anew, sign the release again.
 
-### No word, only `ConvergenceBehind`
+### No reason given, only `ConvergenceBehind`
 
 `ConvergenceBehind` names the server, and the log on it has no `refused:` for the release. Two things look like this:
 
@@ -234,7 +234,7 @@ The hold of a [repair by hand](/development/operations/break-glass-recovery/#rep
 1. Ask that person whether the run still goes on, in the terminal it was started from. If it does, leave it alone: it would switch the server beside the next deploy.
 2. Only once you know that it has ended, release the hold. The post holds the command, to run as root on the server. If it says that the record holds an unusual id or server name, it gives none: paste nothing from it, and first find out who wrote that line in `/var/log/deploy-record.jsonl` there.
 
-## Take a release back
+## Roll back a release
 
 **On every server.** Revert the change in a pull request, merge it and release it.
 A release only goes forward, so the revert is a new release.
@@ -274,7 +274,7 @@ So a repair of the health check cannot arrive by a release that the faulty check
 
 The check asks the binary cache under its own name, `fleet-converge-health`. That it gets an answer does not show that Nix, which asks under another name, gets one.
 
-## Take one server out
+## Exclude a server from releases
 
 **For up to three days**, hold it at what you want it to run:
 
@@ -282,7 +282,7 @@ The check asks the binary cache under its own name, `fleet-converge-health`. Tha
 just host repair <server> <commit>
 ```
 
-**For longer**, undo its enrolment as described in [Enrol a server](#enrol-a-server).
+**For longer**, undo its enrollment as described in [Enroll a server](#enroll-a-server).
 A pyrite that is switched off needs nothing: the others do not wait for it.
 
 ## A release that needs a restart
@@ -351,7 +351,7 @@ Then fetch, and run `just host update-ask` for pyrite, cinnabar and magnetite wi
 
 A release signed with a key a server does not know yet is refused there and does no harm. The next one signed with a known key brings the server on.
 
-## Enrol a server
+## Enroll a server
 
 pyrite, cinnabar and magnetite follow releases.
 These steps bring back a server that was taken out.
@@ -369,7 +369,7 @@ It then fetches and builds each release and changes nothing, and `/var/log/fleet
 Merge, release, and [deploy the release by hand](#deploy-by-hand). Until that deploy it goes on following releases.
 To stop every server at once, release nothing.
 
-## Enrol a Mac
+## Enroll a Mac
 
 argentum, rosegold and stibnite take releases.
 These steps bring back a Mac that was taken out.
@@ -398,7 +398,7 @@ Then the Mac checks itself and goes back to its earlier system as a server does,
 **When it sleeps.** A Mac takes the newest release after it wakes, and skips those in between.
 Nothing keeps it awake while it fetches and evaluates a release, so a Mac whose lid is closed can fall asleep in the middle of that.
 It has changed nothing by then, and the evaluation goes on when it wakes.
-If the evaluation fails, for example because the network was not back yet, comin does not repeat it until comin starts again or a newer release comes; see [No word, only `ConvergenceBehind`](#no-word-only-convergencebehind).
+If the evaluation fails, for example because the network was not back yet, comin does not repeat it until comin starts again or a newer release comes; see [No reason given, only `ConvergenceBehind`](#no-reason-given-only-convergencebehind).
 Once it has begun to take the release, it holds itself awake until the release is confirmed or undone.
 
 **What it cannot take.** macOS denies comin a new file in `/etc/pam.d`, and probably also the removal of one.

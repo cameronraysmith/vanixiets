@@ -38,6 +38,7 @@ nix build .#vmTests.x86_64-linux.kanidm-backup-restore        # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy-backup-restore        # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.service-files-backup-restore # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ironstar                     # Pyrite or Magnetite, uid-range
@@ -134,6 +135,11 @@ The test does not establish R2, the real secrets, the nightly timers, whether ha
 `postgresql-backup-restore`, a small test on Pyrite or Magnetite (`uid-range`), backs up and restores PostgreSQL through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container (21.57 s of script on Pyrite on 2026-12-03).
 `postgresql-backup-restore-prepare-starts-no-dumps` runs the same script on the job with no prepare step and passes only when "sentinel missing" is the first failure, in the subtest "the restored data equals the recorded data" (20.71 s on Pyrite on 2026-12-03).
 What it establishes: the header of `modules/vm-tests/postgresql-backup-restore.nix`.
+
+### `service-files-backup-restore`
+
+`service-files-backup-restore`, a medium test on Pyrite (`kvm`), backs up the files of Gitea, Synapse and Omnigent through `flake.modules.nixos.service-files-backup` in one QEMU VM with a ZFS dataset, loses them and restores them.
+What it establishes: the header of `modules/vm-tests/service-files-backup-restore.nix`.
 
 ### `rauthy`
 

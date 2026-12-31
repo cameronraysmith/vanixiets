@@ -66,7 +66,7 @@ Every module in the infrastructure is a deferred module that delays evaluation u
 This foundation explains why the deferred module composition works: deferredModule values merge by concatenating their modules, so several files can contribute to one namespace, and auto-discovery works because import-tree simply adds modules to the imports list without changing evaluation semantics.
 Per option, the definitions form a list that the priority filter narrows and the option type's merge folds.
 The result is independent of module order only for commutative merges; list, `lines` and module merges follow definition order.
-modules/README.md, "Where order is written", lists where the repository writes that order.
+modules/README.md, "Ordering", lists where the repository writes that order.
 Importing a module twice applies it once only when the module has a stable key.
 A file import is keyed by its path, and an anonymous module needs a `key` attribute.
 For this reason, modules exported through flake.lib.exportAs (modules/lib/export-as.nix) carry the key `vanixiets/<key>`.

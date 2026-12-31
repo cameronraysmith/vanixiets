@@ -1065,7 +1065,8 @@ in
         # for each service that writes its own copy, the time of the last run
         # that uploaded a complete copy of it and whose prune and check
         # succeeded, under the label `part`, and postgresql-backup-metric
-        # publishes the times to the textfile collector every minute, seeding
+        # publishes the times, with that of restic-backups-service-files under
+        # `service-files`, to the textfile collector every minute, seeding
         # each with its first run's time, so a part that is never copied ages
         # too. So the alert names the part, and the others are current. 36 h is
         # one missed night plus margin for the 15 min randomized delay and a
@@ -1081,7 +1082,7 @@ in
           expr = "time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600";
           for = "10m";
           severity = "warning";
-          annotations.summary = "The last complete off-host copy of the part named below is over 36 h old; a part of this host without this alert has a newer one. For part postgresql check restic-backups-postgresql's journal and timer, for any other part <part>-backup-check's journal first (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
+          annotations.summary = "The last complete off-host copy of the part named below is over 36 h old; a part of this host without this alert has a newer one. For part postgresql check restic-backups-postgresql's journal and timer, for part service-files restic-backups-service-files', for any other part <part>-backup-check's journal first (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
         }
         # omnigraph-probe (flake.modules.nixos.omnigraph-probe) writes
         # omnigraph-server's readiness every minute: 0 while /readyz answers

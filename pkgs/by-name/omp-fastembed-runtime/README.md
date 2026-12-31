@@ -4,7 +4,7 @@ This is the runtime directory omp installs on first use of local embeddings, bui
 The omp home module links it at `passthru.homeTarget`, `~/.omp/cache/fastembed-runtime/<versionKey>`, where omp finds it installed and so neither reaches the npm registry nor installs anything.
 On other systems the package is null and omp installs the runtime itself.
 
-## Contract with omp
+## Compatibility with omp
 
 omp decides the runtime: its key, the `package.json` it writes and the packages it probes before installing.
 `package.json` here must be byte for byte the manifest omp writes, and `passthru.versionKey` the key omp derives from it.
@@ -12,7 +12,7 @@ Renovate is told not to update `package.json`, because a newer fastembed than om
 
 `checks.x86_64-linux.omp-fastembed-runtime` holds this to the omp the home installs by running omp's own embed worker against the package, so after an omp update it fails when omp wants a different runtime, and prints the key and manifest omp wrote.
 
-## Following omp to a new runtime
+## Updating
 
 1. Replace `package.json` with the manifest the check prints.
 2. Run `bun install --lockfile-only` in this directory to regenerate `bun.lock`.
@@ -20,7 +20,7 @@ Renovate is told not to update `package.json`, because a newer fastembed than om
 
 `versionKey` follows from `package.json`, and the install's name carries the lock's hash, so no other edit is needed unless omp changes how it forms the key.
 
-## Verification
+## Tests
 
 ```sh
 nix build .#checks.x86_64-linux.omp-fastembed-runtime

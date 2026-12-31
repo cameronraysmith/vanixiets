@@ -261,7 +261,7 @@ Flake-parts provides the namespace organization and evaluation strategy that mak
 For each option, the module system collects the definitions into a list, keeps those at the highest priority present, and folds them with the option type's merge function.
 The result is independent of module order only when that merge is commutative, as for types that require all definitions to be equal (`types.bool`, `types.str`), `types.boolByOr`, enums, and `attrsOf` of these; list, `lines` and module merges concatenate in definition order.
 Importing a module twice equals importing it once only when the module has a `key`, which `collectModules` deduplicates; modules exported through `flake.lib.exportAs` (`modules/lib/export-as.nix`) carry the key `vanixiets/<key>` for this reason.
-The fixpoint computation lets cross-module references resolve to the same final configuration whichever module reads them, and `modules/README.md` ("Where order is written") lists the places where the repository writes an order explicitly.
+The fixpoint computation lets cross-module references resolve to the same final configuration whichever module reads them, and `modules/README.md` ("Ordering") lists the places where the repository writes an order explicitly.
 
 **Feature-based organization**: The deferred module composition pattern's aspect-based organization eliminates the duplication problem that plagued the nixos-unified architecture.
 When we define AI tooling once in `modules/home/ai/`, every machine configuration can import that aggregate and receive the entire suite of tools consistently.

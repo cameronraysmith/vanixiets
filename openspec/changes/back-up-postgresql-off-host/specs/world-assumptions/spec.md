@@ -291,10 +291,15 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | database instance | — | the program on a host that keeps the service data of that host's services, PostgreSQL on magnetite | shared |
 | parked service | — | a service turned off on its host while its service data is kept on disk for a later revival | shared |
 | backup run | — | one nightly pass on a host that takes a copy of each unparked service's service data and stores it as an off-host copy | shared |
-| off-host copy | — | a copy of service data held in backup storage, which survives the loss of the host and its disk | shared |
+| off-host copy | — | a copy of service data, of identity data or of service files held in backup storage, which survives the loss of the host and its disk | shared |
 | backup storage | — | the dedicated bucket at the fleet's object storage provider that holds off-host copies, reached by a credential that reaches nothing else | shared |
 | recovery point | — | the age of the newest off-host copy from which a service's data can be restored, and so the most recent work a loss of the host can cost | world-only |
 | restore | — | putting a service's data back from an off-host copy, replacing what the database instance holds for that service | shared |
+| service files | — | what a service must keep across restarts and rebuilds in files outside the database instance: the repository server's repositories and large files, the chat server's media, the agent server's artifacts, and the keys beside them | shared |
+| repository server | — | the service on magnetite that keeps repositories for the fleet's people, Gitea, as distinct from the forge, which others host | shared |
+| chat server | — | the service on magnetite through which the fleet's people exchange messages, Synapse | shared |
+| agent server | — | the service on magnetite that agents and their owners reach to run and follow agent work, Omnigent | shared |
+| custodian key | — | one of the two root keys or the recovery key, which alone open what is encrypted for the operator and not for a host | shared |
 | local rollback | — | returning a host's disk to one of its own recent snapshots, which lives on that disk and is lost with it | shared |
 | identity data | — | what the identity provider knows and must keep: the fleet's people, their credentials, the groups they belong to and the applications registered with it | shared |
 
@@ -389,8 +394,8 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 **Evidence**: `services.gitea.repositoryRoot` and `lfs` under `/var/lib/gitea`; synapse's `media_store_path` and `signing_key_path` under `/var/lib/matrix-synapse`; niks3's bucket `sciexp-nix-cache`.
 
 #### Scenario: a full-service restore is expected
-- **WHEN** a restore of magnetite is expected to bring gitea or matrix-synapse back in full from the off-host copies of this capability
-- **THEN** this assumption shows the expectation is unmet: `database-backup` covers service data only, and the file state needs its own backup
+- **WHEN** a restore of magnetite is expected to bring gitea or matrix-synapse back in full from the off-host copies of their service data
+- **THEN** this assumption shows the expectation is unmet: their service files have to be restored from their own off-host copy too
 
 ### Requirement: A741 — Kanidm restores a backup only with the release series that wrote it, and says so in words
 

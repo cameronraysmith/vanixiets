@@ -6,7 +6,7 @@ description: CI-local parity matrix and test infrastructure reference
 This reference documents the relationship between CI and local test commands, enabling developers to reproduce CI behavior locally.
 CI is [nixbot](https://github.com/Mic92/nixbot) on magnetite; see [CI Jobs](/reference/ci-jobs/) for the full job reference.
 
-## CI-local execution parity matrix
+## CI jobs and their local commands
 
 All local commands run from the repository root.
 

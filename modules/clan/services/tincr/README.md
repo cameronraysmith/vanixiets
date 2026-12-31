@@ -91,7 +91,7 @@ This service, the capability `fleet-mesh-interface`, guarantees less than a read
 - tincr is trusted for each link's confidentiality and integrity (SPTPS with the configured `crypto`).
 - No direct path is guaranteed between members behind NAT: tincr punches UDP holes where both routers allow it and relays through a peer otherwise.
 
-## Negative controls
+## Tests
 
 `vanixiets.tincr.addresses`, `vanixiets.tincr.publicKeys`, `vanixiets.tincr.devices` and `vanixiets.tincr.crypto` (each peer's `crypto`, keyed by name) are internal options holding what the host files are rendered from, so evaluation overrides reach the assertions and the rendering through the same values.
 `addressCollision` forces two peers onto one address and `keyCollision` gives two peers one public key; each fails evaluation with the assertion naming them; a `pq` peer with a device declared leaves the device's host file without `SPTPSCipher` and `SPTPSKex` (`openspec/changes/migrate-mesh-to-tincr/tasks.md` 3.4).

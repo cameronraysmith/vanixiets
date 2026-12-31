@@ -16,7 +16,7 @@ Runs without a guard search at the same time, each with several threads, so give
 The package and its checks exist on x86_64-linux only.
 On a Mac, use Veil through a Lake project that requires `https://github.com/verse-lab/veil` at the tag of the version in `pin.json`, with that Lean version in its `lean-toolchain`.
 
-## A model as a check
+## Checking a model in Nix
 
 On x86_64-linux:
 
@@ -85,7 +85,7 @@ These words are refused in comments too.
 A model is a program: Lean runs what the file says while it reads it.
 Read a model from outside before you check it.
 
-## A large model
+## Large models
 
 A model whose runs take long has two lists of runs beside its steps, and a check for each:
 
@@ -116,7 +116,7 @@ Both have to be among the checks, because the large one does not build the short
 A request that changes a step waits until the large runs are made again on the new steps.
 Any other request finds their result in the cache, which proves that they were made on exactly these steps.
 
-## What is left out
+## Limitations
 
 - Runs without the word `interpreted`: Veil translates those to C and compiles them in a Lake project with its own sources, which the package does not hold.
 - The prover zipperposition, which the library lean-auto can call and Veil does not.
@@ -127,7 +127,7 @@ Compiled Lean libraries load only in the release that compiled them, and each re
 nixpkgs has one Lean, which is usually another one, so `lean.nix` takes the release build of the Lean project.
 When nixpkgs' `lean4` has the version in `pin.json`, it can take its place.
 
-## A new release
+## Updating
 
 ```bash
 nix run .#realize-pin -- veil <version>

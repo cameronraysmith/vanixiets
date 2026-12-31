@@ -3,7 +3,7 @@
 Two commands that run one command with one sops identity chosen, so that using the root key or the classical operator key is always a named act, and that refuse to run a deploy while either key is in reach.
 The root-key home module (`modules/home/security/root-key.nix`) installs them in the home of every account whose attachment carries `rootKey`, built with that home's `vanixiets.rootKey.identityFile`.
 
-## The commands
+## Commands
 
 `with-root-key [--alone] <command> [args...]` runs the command with `SOPS_AGE_KEY_FILE` set to the root identity file.
 That file must hold exactly one `AGE-PLUGIN-YUBIKEY-1` stub; besides it, only comment lines and empty lines are allowed, so a file that also holds a deployer key or any other identity is refused.
@@ -54,7 +54,7 @@ Both commands also put a directory of guards first on `PATH`, so a deploy starte
 The temporary directory, with the guards and the converted key, is removed when the command exits, also when it fails or the wrapper receives a hangup, interrupt or terminate signal.
 A SIGKILL or a machine crash leaves the directory until the system clears its temporary files.
 
-## Refused forms
+## Refused commands
 
 Deploys and uploads do not run with a root or operator key in reach.
 The exceptions are the three forms in the next section, which decrypt a machine key only the root keys and the recovery key open.
@@ -71,7 +71,7 @@ A command is judged by the name it is given and by the name of the file it resol
 Because `just activate` and `just host update-ask` run `nix run` through `PATH`, the `nix` guard refuses them.
 A bare flake reference with no `#` is refused even when its default app is harmless; name the app with `#`.
 
-## The install, upload and update `with-root-key` runs
+## Deploys allowed with `with-root-key`
 
 `with-root-key` runs three deploys.
 The first is `clan machines install <machine>` followed by nothing but the options the OpenTofu provisioner in `modules/terranix/hetzner.nix` and `gcp.nix` passes, `--update-hardware-config <value>`, `--target-host <value>`, `-i <file>` and `--yes` (the first two also as `--option=value`).

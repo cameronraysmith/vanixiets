@@ -10,7 +10,7 @@ Its plugins package the agent skills maintained under `modules/home/ai/plugins/`
 Consuming the marketplace requires only apm and does not depend on Nix or on any other part of this repository's infrastructure.
 The behavior described below was verified against apm 0.28.0, and the pinning details in particular are version-dependent.
 
-## Routes
+## Installation methods
 
 The 20 plugin groups hold 108 first-party skills in 16 skill groups plus four `agent-context-*` instructions groups, and five of the skill groups declare remote dependencies that add 95 skills from other repositories.
 Which of these a consumer receives depends on the route.
@@ -73,7 +73,7 @@ Do not pin with a 40-character commit SHA.
 `apm update` treats a full SHA as a revision pin and rewrites it to the repository's newest annotated tag, which may reference a tree that predates the plugins directory and leave the install broken.
 If immutable pinning is required, hand-edit `apm.yml` to the SHA, refrain from running `apm update`, and re-materialize the install with `apm install`.
 
-## Staying current
+## Updating
 
 `apm outdated` previews what would move.
 `apm update -y` bumps `#main` pins to the current upstream tip and converges to a no-op once nothing has changed.

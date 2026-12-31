@@ -24,7 +24,7 @@ Home Manager's `ai-capabilities` aggregate pairs it with the matching upstream s
 Both the human `ai` aggregate and dedicated Omnigent workers import that capability group; the lighter human `agents` aggregate is unchanged.
 There is no system daemon or activation-time installer.
 
-## Verification
+## Tests
 
 ```sh
 nix build .#checks.aarch64-darwin.package-playwright-cli-test-smoke

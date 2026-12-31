@@ -15,7 +15,7 @@ Each program's header says what it refuses.
 The last four stand alone.
 The first is the one a person runs for a whole re-encryption; the plan it follows is `plan.json`.
 
-## One re-encryption with `replace-keys-and-reencrypt`
+## Re-encrypting with `replace-keys-and-reencrypt`
 
 It is run by a person, in a terminal, in a workspace made at the prepared change:
 
@@ -29,7 +29,7 @@ Nothing else is asked until the comparison, which asks for the recovery key.
 `--expect` names the commit the workspace was made at, or at least its first 12 characters.
 The command refuses to start unless the commit under the working copy is that one, which in a jj workspace is the parent of the working-copy commit (`jj log -r @-`), and unless that commit has the content of the prepared change.
 
-### Its directory
+### State directory
 
 The command keeps what it needs between runs in one directory, `~/.local/state/vanixiets-reencryption` unless another is named after `--expect COMMIT`:
 
@@ -50,13 +50,13 @@ On a Mac it also marks the directory as left out of Time Machine (`tmutil addexc
 On Linux there is nothing to mark, and it says so.
 The re-encryption refuses to start, naming that command, when the directory is missing, when it or `public` belongs to another account or can be written by one, and on a Mac when Time Machine does not leave it out (`tmutil isexcluded`).
 
-### Before it
+### Requirements
 
 `public` holds one file per key that is made where it is used: the six home keys made in their accounts on the Macs.
 The command refuses to start without them.
 It makes every other key of the plan itself.
 
-### Its steps
+### Steps
 
 Each step is named before it runs and followed by `ok <step>` and what it did.
 
@@ -86,7 +86,7 @@ The key goes to `age-keygen -y` on standard input and, as `SOPS_AGE_KEY`, to eac
 It is never in the command's own environment or in a file.
 While those processes run, root and every process of the same account can read it there, which is what holds for the operator key under `with-operator-key` for the whole run.
 
-### After it
+### After the run
 
 The command exits 0 only when the comparison has passed, and ends with a summary: what it made, what it rotated, the comparison's result and what follows.
 Nothing outside the machine has been changed by then.
@@ -173,7 +173,7 @@ Runs for several machines follow one another on the same working copy with the s
 A file that two of the machines read is rotated by each of those two machines' runs in turn, and each run's comparison opens the version at COMMIT with that run's own current key.
 A squash into the prepared change between two runs rewrites its commit, so the next run names the new one.
 
-## Removing a leaf from several files
+## Removing a secret from several files
 
 ```sh
 with-operator-key unset-leaf ssh-signing-key secrets/home-manager/users/{crs58,raquel,janettesmith,christophersmith,runner}/secrets.yaml

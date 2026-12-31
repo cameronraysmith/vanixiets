@@ -173,32 +173,34 @@ in
               name: app:
               lib.nameValuePair "otlp/app-${name}" { protocols.http.endpoint = "127.0.0.1:${toString app.port}"; }
             ) apps;
-            processors = lib.mapAttrs' (
-              name: app:
-              lib.nameValuePair "resource/app-${name}" {
-                attributes = [
-                  {
-                    key = "vanixiets.database";
-                    value = "app";
-                    action = "upsert";
-                  }
-                  {
-                    key = "deployment.environment.name";
-                    value = app.environment;
-                    action = "upsert";
-                  }
-                  {
-                    key = "service.version";
-                    from_attribute = "vanixiets.build";
-                    action = "upsert";
-                  }
-                  {
-                    key = "vanixiets.build";
-                    action = "delete";
-                  }
-                ];
-              }
-            ) apps;
+            processors =
+              lib.mapAttrs' (
+                name: app:
+                lib.nameValuePair "resource/app-${name}" {
+                  attributes = [
+                    {
+                      key = "vanixiets.database";
+                      value = "app";
+                      action = "upsert";
+                    }
+                    {
+                      key = "deployment.environment.name";
+                      value = app.environment;
+                      action = "upsert";
+                    }
+                    {
+                      key = "service.version";
+                      from_attribute = "vanixiets.build";
+                      action = "upsert";
+                    }
+                    {
+                      key = "vanixiets.build";
+                      action = "delete";
+                    }
+                  ];
+                }
+              ) apps
+              // schema.appSpans.processors;
             exporters."otlp_http/app_span" = storeExporter {
               "x-greptime-db-name" = "app";
               "x-greptime-trace-table-name" = "span";
@@ -221,7 +223,8 @@ in
                   "memory_limiter"
                   "resource/app-${name}"
                   "resource/strip-database"
-                ];
+                ]
+                ++ lib.attrNames schema.appSpans.processors;
                 exporters = [ "otlp_http/app_span" ];
               };
             }) apps;

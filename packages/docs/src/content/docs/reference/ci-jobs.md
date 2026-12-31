@@ -11,7 +11,7 @@ The public repository is written from there.
 nixbot builds the same checks there under their own names, for each publication and each pull request.
 None of the effects is enabled in `modules/effects/vanixiets/effects.nix`, so none runs and no `nixbot/effects` is reported.
 The effects below are described as they are while they are enabled.
-The repository has no GitHub Actions workflows; what nixbot does not run is under [Run by hand](#run-by-hand).
+The repository has no GitHub Actions workflows; what nixbot does not run is under [Manual jobs](#manual-jobs).
 See [CI/CD Setup](/about/contributing/ci-cd-setup/) for the gating and secrets model.
 
 ## Overview
@@ -242,8 +242,8 @@ Local equivalent: `nix run .#publish-evidence -- event --out <dir>` with nixbot'
 
 Renovate runs on magnetite every hour at 17 minutes past, as the GitHub App `sciexp-renovate`.
 It serves `sciexp/ironstar` and this repository.
-It opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
-The flake inputs that track a branch are raised from `sciexp/orbifold`; see [who raises which](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
+It opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-automatically).
+The flake inputs that track a branch are raised from `sciexp/orbifold`; see [who raises which](/about/contributing/ci-cd-setup/#which-updates-merge-automatically).
 
 Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request a week for new pins, and for each other package one on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
 The others open at any hour, once a release that has a date is three days old.
@@ -261,7 +261,7 @@ See [CI/CD Setup](/about/contributing/ci-cd-setup/#package-pins) for the pin rul
 | `checks.x86_64-linux.pin-contract` | Every package pin evaluates against the pin type, with valid and malformed fixtures | `nix build .#checks.x86_64-linux.pin-contract` |
 | `checks.x86_64-linux.realize-pin-tests` | realize-pin's strict basedpyright run and its offline tests with fake capabilities | `nix build .#checks.x86_64-linux.realize-pin-tests` |
 
-## Run by hand
+## Manual jobs
 
 A person runs the k3d integration tests and pushes the container images; CI does neither.
 

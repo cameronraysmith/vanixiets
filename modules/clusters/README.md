@@ -67,13 +67,13 @@ What healthy means for a part is written as a Chainsaw test in `modules/kubernet
 
 All four cluster tests also exist as `vmTests.aarch64-darwin.<name>`, whose machines are aarch64-linux and whose driver runs QEMU on the Mac; building one needs an aarch64-linux builder.
 `cluster-local` ran 252.08 s and 236.97 s there on 2026-12-24, on a Mac with 18 cores and little else running; no check on the gate evaluates them.
-How to run them at a desk: §Clusters on the computer one sits at.
+How to run them at a desk: §Running clusters locally.
 
 To move nixkube, run `nix run .#regenerate-nixkube -- <commit>`, which writes `nixkube.yaml` and nixkube's entries in `modules/kubernetes/images.json`, each with one hash per processor; without a commit it writes them again from the one they came from.
 No check and no test compares them with nixkube's source: only a run of that command without a commit that changes neither file shows that they are what the commit gives.
 A pull request that moves nixkube names the log of such a run.
 
-## Clusters on the computer one sits at
+## Running clusters locally
 
 `just cluster test <name>` runs `cluster-<name>` for this computer, `aarch64-darwin` on a Mac and `x86_64-linux` on Linux with `kvm`, where it waits for the build lock if the host has one. `<name>` is `local`, `from-git`, `from-git-cilium` or `from-git-stream`. It shows the cases as they pass, keeps the whole output under `logs/cluster/`, and runs a test that has passed with the same inputs only when given `--again`.
 On a Mac the driver runs with the priority of an ordinary program instead of nix-daemon's Background class. With every core of an 18-core Mac kept busy by ordinary programs on 2026-12-24, `cluster-local` reached its 900 s limit before Flux had started without this, and passed in 458 s with it.

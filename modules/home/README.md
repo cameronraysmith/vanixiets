@@ -27,7 +27,7 @@ A module exported under an aggregate and under its own name (`jq` in `terminal` 
 That function gives the module the key `vanixiets/<name>`, so a home importing both names applies it once.
 The key is set on the module itself, because an extra import level would move its definitions in every list option (the module system collects imports breadth-first).
 
-## Contract
+## Conventions
 
 One aggregate, one capability, one secret posture.
 If part of an aggregate needs a sops secret and part does not, split it, so that a user who lacks the secret can still import the secret-free part.
@@ -117,7 +117,7 @@ The backup taken before a Mac's profile is first adopted is manual too, and so i
 A workspace is declared only under the id Zen stores it with; one stored without braces is left undeclared, because the vendored writer adds braces and would add a second workspace.
 Declaring a workspace also replaces its stored theme (gradient colours, opacity, texture) with the vendored module's defaults and re-sorts the session's tabs by their `index`, and a person's record cannot yet declare a workspace theme.
 
-## Selectable development capabilities
+## Development modules
 
 `flake.modules.homeManager.repository-acquisition` supplies `ghq`, `ghq-sync`, `dependency-sources` and direct `zoxide` lookup without enabling interactive shell hooks.
 It uses `programs.zoxide.package` directly when the program module is disabled; when that module is enabled, it owns both installation and shell integration.
@@ -173,7 +173,7 @@ Workers explicitly enable OpenSpec's existing configuration and both schema bund
 Mergify installation is not authenticated workflow readiness: credential-adapter review and publication authorization remain separate.
 `pandoc`, `typst` and `worktrunk` are likewise exported from `tools` and `ai` with stable identities; `users/claude-sandbox` selects them with the Git, Jujutsu, GitHub, Linear, ghq, jq, ripgrep and fd modules rather than importing `development`, whose radicle module needs a sops secret and a systemd user unit.
 
-## Hazards
+## Common pitfalls
 
 Adding a file activates it on the next evaluation; there is no registration step.
 An untracked file is invisible to `nix flake check`, so run `git add` before evaluating.
@@ -216,7 +216,7 @@ The third produces one user's entry for another system from a host that can eval
 The fourth shows one user's versioned package names, for the case where a relocation could change a version rather than a name.
 The fifth builds the `claude-sandbox` profile, which runs in a hosted agent sandbox.
 
-## Children
+## Directory structure
 
 - `agents/`: agent CLIs (apm, droid, gemini-cli, claudebox, claude-monitor, golem, hindsight, ouroboros); secret-free like `herdr/`, because the harness supplies credentials at run time, whereas `ai/` reads sops secrets.
   Distinct from the `agents-md` module under `modules/`, which generates the per-harness context files (`AGENTS.md`, `CLAUDE.md`, and others).

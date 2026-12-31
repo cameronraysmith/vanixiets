@@ -545,6 +545,11 @@
             lib.hasPrefix "traces/app-" name
             && pipelines.${name}.receivers == [ "otlp/app-${app}" ]
             && pipelines.${name}.exporters == [ "otlp_http/app_span" ]
+            && lib.all (
+              guard:
+              builtins.elem guard pipelines.${name}.processors
+              && p.${guard} == i.schema.appSpans.processors.${guard}
+            ) (lib.attrNames i.schema.appSpans.processors)
             && (e."otlp_http/app_span".headers."x-greptime-db-name" or null) == "app";
           tracesPipelineNames = builtins.filter (name: lib.hasPrefix "traces" name && !isAppTraces name) (
             builtins.attrNames pipelines
