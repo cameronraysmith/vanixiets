@@ -144,15 +144,19 @@ A vetted commit SHALL be offered to every converging host at once. No host SHALL
 - **WHEN** pyrite converges to a vetted commit and fails its health check
 - **THEN** pyrite returns to its previous configuration, its rejection is announced at high priority, and cinnabar and magnetite converge to that commit under their own rules
 
-### Requirement: The build host does not change configuration under running builds
+### Requirement: A release does not cut off the build host's work
 
-magnetite, where the build service runs, SHALL NOT change configuration by convergence while the build service has builds pending or running.
+A release that magnetite takes by itself SHALL NOT interrupt a running effect of the build service, and SHALL NOT restart what a running build needs unless it has waited an hour for the builds to end. A release that restarts nothing of that kind SHALL NOT wait for builds.
 
-**Discharged by**: `fleet-convergence-interface` requirement `The gate on magnetite refuses while nixbot has builds pending or running`.
+**Discharged by**: `fleet-convergence-interface` requirement `The gate on magnetite holds a release only for the nixbot work it would cut off`.
 
-#### Scenario: a merge queue batch is building
-- **WHEN** a vetted commit appears while the build service is building the next batch
-- **THEN** magnetite keeps its configuration until the build service has nothing pending or running, and then converges
+#### Scenario: a weekly update fills the queue
+- **WHEN** a release that changes only the dashboards appears while twenty builds wait for their turn
+- **THEN** magnetite takes it as soon as no effect is under way
+
+#### Scenario: a release that restarts the build service
+- **WHEN** a release that restarts nixbot appears while a build runs
+- **THEN** magnetite keeps its configuration until no build runs or an hour has passed, and the builds that were cut off run again
 
 ### Requirement: A host that fails its health check after converging returns to its previous configuration
 

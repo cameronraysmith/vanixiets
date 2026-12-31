@@ -466,13 +466,56 @@ The `fleet-converge-gate` package SHALL state, as data that evaluation reads, th
 - **WHEN** the gate check runs a mutant gate that states `machine-key` among its values while its judge refuses a record holding a `machine-key` waiting line
 - **THEN** the check fails
 
-### Requirement: The gate on magnetite refuses while nixbot has builds pending or running
+### Requirement: The gate on magnetite holds a release only for the nixbot work it would cut off
 
-On magnetite, the gate SHALL refuse unless nixbot's loopback metrics endpoint answers with `nixbot_queue_depth` equal to 0.
+On magnetite, the gate SHALL judge nixbot's work after every other rule, from nixbot's loopback metrics endpoint and from the units that the generation's own `switch-to-configuration dry-activate` says it would stop, restart, reload or start. It SHALL NOT run that program for a generation that another rule refuses, and it SHALL read the endpoint after the program has ended:
 
-#### Scenario: nixbot's queue over fixtures
-- **WHEN** the gate check judges magnetite with `nixbot_queue_depth` 2, with it 0, and with the endpoint unanswered or the series missing
-- **THEN** it refuses the first, accepts the second and refuses the third
+1. It SHALL refuse with `nixbot-step` while an effect run or a work item of the kinds `effect`, `effects`, `event-restart` or `scheduled` is pending or running (`nixbot_effects`, `nixbot_work_queue`), whatever the switch would touch.
+2. Otherwise it SHALL accept when the switch would touch none of `flake.lib.fleetConvergence.buildNeeds`. The gate reads the lines of the dry activation that begin with `would `. One of these that it does not know, and an output without the line `would activate the configuration...`, SHALL count as a touched unit of that list; a line that begins otherwise, as those of the difference between the two systems do, says nothing.
+3. Otherwise it SHALL refuse with `nixbot-busy` while a build is `evaluating` or `building` (`nixbot_builds`), for at most one hour from its first such refusal of that generation, and accept after it. Pending builds SHALL NOT hold a release.
+4. It SHALL refuse with `nixbot-unknown` when the endpoint does not answer, a series named here is missing, or the dry activation fails. This refusal SHALL NOT end by itself.
+
+`buildNeeds` SHALL name these units of magnetite: `nixbot.service`, `nix-daemon.service`, `nix-daemon.socket`, `postgresql.service`, `niks3.service`, `nginx.service`, `gitea-mq.service`, `dnsmasq.service`, `nftables.service`, the tincr daemon's unit and `sshd.service`. Evaluation SHALL fail when magnetite's configuration has no unit of one of these names, and when a unit that one of nixbot's units requires, wants or binds to is neither in the list nor in a second list that gives a reason for leaving it out.
+
+**Reason**: nixbot takes its unfinished builds up again after a restart (`nixbot/recovery.py` at the locked revision), those that ran included, and never runs an effect again. So a cut effect is lost work, or half a publication, and a cut build only time. A build that fetches or a remote builder's connection can also fail when the name service, the network or the store's daemon restarts under it, and a failed build is not taken up again; that is what the wait for running builds protects. The hour bounds it, because evaluations run one after the other, and a long queue always has a build running.
+
+#### Scenario: a release that touches nothing a build needs
+- **WHEN** the gate check judges magnetite with 13 builds pending and one evaluating, no effect pending or running, and a dry activation that names `perses.service` alone
+- **THEN** the gate accepts
+
+#### Scenario: an effect under way
+- **WHEN** the gate check judges the same generation with one effect running, and again with one `effect` work item pending
+- **THEN** the gate refuses both with `nixbot-step`
+
+#### Scenario: a release that restarts something a build needs
+- **WHEN** the gate check judges, for each unit of `buildNeeds`, a dry activation that names it, with one build running, with builds pending alone, and with one build running and a first refusal 61 minutes old
+- **THEN** the gate refuses the first with `nixbot-busy` and accepts the other two
+
+#### Scenario: nixbot or the dry activation does not answer
+- **WHEN** the gate check judges magnetite with the endpoint unanswered, with each named series missing, and with a dry activation that fails
+- **THEN** the gate refuses each with `nixbot-unknown`, also after an hour
+
+#### Scenario: a dry activation prints an unknown line
+- **WHEN** the gate check judges a dry activation that names `perses.service` alone and prints an unknown line that begins with `would `, with one build running, again when the first refusal is 61 minutes old, and once with an unknown line that begins otherwise
+- **THEN** the gate refuses the first with `nixbot-busy` and accepts the other two
+
+#### Scenario: a generation that another rule refuses
+- **WHEN** the gate check judges a generation whose `Main:` commit a rejected line names, and whose `switch-to-configuration` would leave a file behind
+- **THEN** the gate refuses it, and the file does not exist
+
+#### Scenario: builds outlive a restart of nixbot
+- **WHEN** a machine test restarts nixbot while one build runs and one is pending
+- **THEN** both builds end with a verdict, without a new push
+
+### Requirement: Why a host waits is a metric
+
+At every run the gate SHALL write, for the host's textfile collector, at most one series `vanixiets_converge_waiting_since_timestamp_seconds{code="<refusal>",commit="<12 digits>"}`: the Unix time at which the wait for that code began, and the pending generation's `Main:` commit. It SHALL write none when it accepts, when no generation is pending, and when the host has converged. The gate SHALL write no deploy record line for it. The codes SHALL be one list in `flake.lib`, which the gate check compares with the gate's own, and the dashboard's words for them SHALL cover every code of that list. On a host without a textfile collector the dashboard SHALL say that the reason is not known.
+
+**Reason**: the store can then say why a machine does not have a release yet. A new kind or value in the deploy record would make the whole record unreadable to an older gate, so a host that returns to its previous system would refuse everything, and `ConvergenceBehind` takes a waiting line for an excuse without an end.
+
+#### Scenario: a reason that changes
+- **WHEN** the gate check judges one generation three times, refusing with `nixbot-step`, then with `nixbot-busy`, and then accepting
+- **THEN** the file holds one series for each refusal in turn and none at the end, and the deploy record has gained no `waiting` line
 
 ### Requirement: The gate refuses a rejected commit
 
