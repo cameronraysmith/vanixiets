@@ -294,8 +294,8 @@ class Run:
     def start_over(self, lost=()):
         made = " ".join(shlex.quote(str(self.half(k["name"]))) for k in self.keys if k.get("stored") or k["name"] in lost)
         return (
-            "To start over: `jj restore --from @-` in this workspace, which puts every file back as the commit under "
-            f"it has it, then `rm -f {made} {shlex.quote(str(self.pub))}/*.new {shlex.quote(str(self.pub))}/table.tsv "
+            "To start over: `jj restore --from @-` in this workspace, which restores every file from the parent "
+            f"commit, then `rm -f {made} {shlex.quote(str(self.pub))}/*.new {shlex.quote(str(self.pub))}/table.tsv "
             f"{shlex.quote(str(self.pub))}/replacements.tsv`, then the same command. The keys in {self.private} are kept."
         )
 
@@ -334,7 +334,7 @@ def plan_problems(run):
     for key in stored_for_new_keys(run):
         late = sorted(set(key["storedReaders"]) & set(names) - made_first)
         if any("outside" in k or k.get("stored") for k in run.keys if k["name"] in late):
-            return f"{key['name']} is read by {', '.join(late)}, which this command makes no earlier than it"
+            return f"{key['name']} has {', '.join(late)} as a reader, which this command does not create before {key['name']}"
     return None
 
 
@@ -350,7 +350,7 @@ def public_directory(run):
         if owner.st_uid != os.getuid() or owner.st_mode & 0o022:
             raise Stop(
                 f"{folder} belongs to another account or another account can write to it, so a public half in it may "
-                f"not be the one that was made. Make it yours alone to write: chmod go-w {shlex.quote(str(folder))}"
+                f"not be the one that was made. Make it writable only by you: chmod go-w {shlex.quote(str(folder))}"
             )
     if sys.platform == "darwin":
         for folder in (run.state, run.private):
@@ -369,7 +369,7 @@ def public_directory(run):
     if unfinished:
         raise Stop(
             f"{pub} holds a `.new` file for {', '.join(unfinished)}: the step that makes that key stopped before its "
-            "private half was stored, so nobody holds it. Run that step again"
+            "private half was stored, so that private half is lost. Run that step again"
         )
     missing = sorted(n for n in run.names if n not in here and n not in present)
     if missing:
@@ -416,8 +416,8 @@ def no_scratch_file(run):
     if left:
         raise Stop(
             f"an interrupted run left {', '.join(left)}. Each is a scratch copy: the file beside one in the tree is "
-            "whole, and the next snapshot of the working copy would take the copy for a new file; one among the "
-            f"private halves holds a key that was never given a public half. Remove them: {' ; '.join(removal)}"
+            "unchanged, and the next jj snapshot of the working copy would add the copy as a new file; one among the "
+            f"private halves contains a key whose public half was never written. Remove them: {' ; '.join(removal)}"
         )
 
 
@@ -489,8 +489,8 @@ def leaves_are_gone(run, parent):
             held.append(f"{file} in the working copy")
     if held:
         raise Stop(
-            f"the leaf {rule['leaf']} is to be gone before the re-encryption, and is still in {'; '.join(held)}. "
-            f"Remove it in a change under this one: with-operator-key unset-leaf {rule['leaf']} {' '.join(rule['files'])}"
+            f"the entry {rule['leaf']} must be removed from the encrypted files before the re-encryption, but it is still in {'; '.join(held)}. "
+            f"Remove it in an ancestor of this change: with-operator-key unset-leaf {rule['leaf']} {' '.join(rule['files'])}"
         )
 
 
@@ -535,7 +535,7 @@ def identity_opens_what_is_read(run):
         opened = tool("sops", "decrypt", str(stored))
         if opened.returncode != 0:
             raise Stop(
-                f"no identity in reach opens {key['stored']}, which is read for the earlier identity of {key['name']}: "
+                f"no available identity can decrypt {key['stored']}, which contains the earlier identity of {key['name']}: "
                 f"{said(opened)}. Run this under with-operator-key"
             )
 
@@ -735,8 +735,8 @@ def held_outside(run, key):
             f"{run.half(name)} is there and {run.private / name} is not, so the private half of {name} is no longer "
             f"where this command wrote it. If you stored it as this command printed and then removed {run.private}, "
             "the re-encryption is finished and this command has nothing left to do. If it was lost before you stored "
-            "it, nobody holds that key, and files may be encrypted to it; the root keys and the recovery key still "
-            f"open them. {run.start_over(lost=[name])}"
+            "it, that key is lost, and files may be encrypted to it; the root keys and the recovery key can still "
+            f"decrypt them. {run.start_over(lost=[name])}"
         )
     try:
         same = public_half_of_file(file) == apply_public_halves.public_half(run.half(name))
@@ -1038,8 +1038,8 @@ def machine_start_checks(run):
     if git(run.root, "diff", "--quiet", commit, head, "--", *ours).returncode != 0:
         raise Stop(
             f"the commit under the working copy, {head[:12]}, differs from {commit[:12]} in a file this run writes. "
-            "The change that holds the replacement would not hold what is under the working copy. Make the prepared "
-            "change hold every change to those files, or rebuild the working copy's parent on it"
+            "The change with the replaced key would then lack those differences. Add every change to those files to the "
+            "prepared change, or rebase the working copy's parent onto it"
         )
     try:
         for file, what, form in apply_public_halves.places(key):
@@ -1070,15 +1070,15 @@ def stored_contents(run, key):
         opened = tool("sops", "decrypt", str(run.root / stored))
         if opened.returncode != 0:
             raise Stop(
-                f"an earlier run stored the new key of {name}, which this run does not hold, and no identity in reach "
-                f"opens {stored}: {said(opened)}. Run the same command under with-root-key, which asks for one touch: "
+                f"an earlier run stored the new key of {name}, which this run does not have in memory, and no available identity "
+                f"can decrypt {stored}: {said(opened)}. Run the same command under with-root-key, which asks for one touch: "
                 f"{run.resume.replace(' | ', ' | with-root-key ', 1)}"
             )
         plain = opened.stdout
     shown = tool("age-keygen", "-y", stdin=plain)
     halves = shown.stdout.decode(errors="replace").split() if shown.returncode == 0 else []
     if halves != [apply_public_halves.public_half(run.half(name)), key["old"]]:
-        raise Stop(f"{stored} does not hold the new identity of {name} followed by its current one, and no other")
+        raise Stop(f"{stored} must contain exactly the new identity of {name} followed by its current one")
     return IDENTITY.findall(plain.decode(errors="replace"))[0], plain
 
 

@@ -38,7 +38,7 @@ class Stop(Exception):
 def leaves(path):
     document = yaml.safe_load(path.read_text())
     if not isinstance(document, dict) or "sops" not in document:
-        raise Stop(f"{path}: not a sops file with leaves at its top")
+        raise Stop(f"{path}: not a sops file with top-level entries")
     return [key for key in document if key != "sops"]
 
 
@@ -64,7 +64,7 @@ def unset(path, leaf):
         if done.returncode != 0:
             raise Stop(f"{path}: sops unset failed: {done.stderr.decode(errors='replace').strip()}")
         if leaves(copy) != [key for key in before if key != leaf]:
-            raise Stop(f"{path}: after sops unset the leaves are not the earlier ones without {leaf}")
+            raise Stop(f"{path}: after sops unset the top-level entries are not the original ones without {leaf}")
         if reencrypt_all.readers(copy) != reencrypt_all.readers(path):
             raise Stop(f"{path}: after sops unset the readers differ")
         kept, earlier = values(copy), values(path)
