@@ -24,6 +24,11 @@ A commit on `deploy` that is no release is judged again on every run, because
 a signer can be added, and printed only the first time; DIR/refused remembers
 the printed ones.
 
+A run first asks only for the heads of `deploy` and main. While both are those
+of the last recorded run, and that run is under 15 minutes old, it does no more
+and appends nothing, so it can be started every minute; DIR/recorded holds
+those heads.
+
 Without a `deploy` branch a run appends nothing and exits 0. It reads the
 remote anonymously and keeps a clone without files in DIR, which can be
 deleted: the next run makes it again. A run that cannot read the remote says
@@ -43,6 +48,7 @@ from datetime import datetime, timezone
 from deploy_branch import DEPLOY, Refusal, fetch_branch, git, main_of, out, require_verified
 
 TOLERATED_SECONDS = 3600
+RECORD_SECONDS = 15 * 60
 
 
 def utc(seconds):
@@ -85,8 +91,12 @@ def unreleased(released):
 
 
 def record(remote, allowed_signers, state, releases, heads):
-    if not out("ls-remote", "--heads", remote, f"refs/heads/{DEPLOY}"):
+    seen = out("ls-remote", "--heads", remote, f"refs/heads/{DEPLOY}", "refs/heads/main")
+    if f"refs/heads/{DEPLOY}" not in seen:
         print(f"release-record: {remote} has no {DEPLOY} branch; nothing was released yet")
+        return
+    recorded = pathlib.Path(state, "recorded")
+    if recorded.exists() and recorded.read_text() == seen and time.time() - recorded.stat().st_mtime < RECORD_SECONDS:
         return
     open_clone(remote, state)
     head = fetch_branch(DEPLOY)
@@ -114,6 +124,7 @@ def record(remote, allowed_signers, state, releases, heads):
         append(releases, release=commit, commit=main, position=position, ts=utc(int(out("log", "-1", "--format=%ct", commit))))
         print(f"release-record: recorded release {commit} of main {main}")
     append(heads, head=head, **(unreleased(released) if released else {}), ts=utc(time.time()))
+    recorded.write_text(seen)
 
 
 def main():

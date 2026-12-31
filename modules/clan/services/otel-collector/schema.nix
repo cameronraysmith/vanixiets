@@ -664,7 +664,8 @@
           primaryKey = [ "release" ];
           timeIndex = "ts";
         };
-        # The head of `deploy` at each run of release-record.service, by
+        # The head of `deploy` whenever it or main has moved, and otherwise
+        # about every 15 min, as release-record.service reads it, by
         # magnetite's clock, with the number of merges to main beyond the
         # newest release and the oldest one's commit time.
         deploy_head = {

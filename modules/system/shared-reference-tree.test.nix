@@ -15,7 +15,7 @@
 # letter case of either, are not judged. The settings are read as one attribute
 # set, as a list of them, and as programs.git.iniContent; a configuration with
 # no programs.git lacks every include it must have.
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -29,7 +29,7 @@
         name = "shared-reference-tree";
         testFile = pkgs.writeText "shared-reference-tree.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
             tree = import ${./shared-reference-tree.nix} { inherit lib; };
             gaps = tree.flake.lib.sharedReferenceTreeTransportGaps;
             # The root a host declares, through the NixOS or darwin options module.

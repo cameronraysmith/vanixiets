@@ -100,8 +100,9 @@
 
     # nixbot's production evaluator, changed by a bump at magnetite's next
     # deploy; a bump is merged only after `just eval-identity` passes on it.
+    # A released tag: its main branch carries what no release has yet.
     # No follows: its build is substituted from cache.numtide.com.
-    iets.url = "github:numtide/iets";
+    iets.url = "github:numtide/iets/v0.5.1";
 
     gitea-mq.url = "github:Mic92/gitea-mq";
     gitea-mq.inputs.nixpkgs.follows = "nixpkgs";

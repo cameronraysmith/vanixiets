@@ -52,6 +52,10 @@ done
 repo=$(vanixiets-root)
 [ -n "$rev" ] || rev=$(git -C "$repo" rev-parse HEAD)
 rev=$(git -C "$repo" rev-parse --verify "$rev^{commit}")
+# iets takes a commit only of a git+file reference; the flake may lie in a
+# subdirectory of its repository.
+folder=$(git -C "$repo" rev-parse --show-prefix)
+flake="git+file://$(git -C "$repo" rev-parse --show-toplevel)?rev=$rev${folder:+&dir=${folder%/}}"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -70,10 +74,10 @@ case $evaluators in
       Linux) attr="nixosConfigurations.$host.config.services.nixEvalLock" ;;
       *) echo "nix-eval-jobs-identity: no host configuration class for $(uname -s)" >&2; exit 2 ;;
     esac
-    stock_only=$("$NIX_STOCK" eval "$repo?rev=$rev#$attr.stockPackage" --apply 'p: p == null') || exit 2
+    stock_only=$("$NIX_STOCK" eval "$flake#$attr.stockPackage" --apply 'p: p == null') || exit 2
     [ "$stock_only" = false ] || no_iets "$attr at ${rev:0:12}"
     for p in package stockPackage; do
-      "$NIX_STOCK" build --out-link "$tmp/$p" "$repo?rev=$rev#$attr.$p" || exit 2
+      "$NIX_STOCK" build --out-link "$tmp/$p" "$flake#$attr.$p" || exit 2
     done
     iets_bin=$tmp/package/bin/nix-eval-jobs
     stock_bin=$tmp/stockPackage/bin/nix-eval-jobs-stock
@@ -101,7 +105,7 @@ project() {
 
 failed=0
 for sys in "${systems[@]}"; do
-  ref="$repo?rev=$rev#checks.$sys"
+  ref="$flake#checks.$sys"
   for evaluator in stock iets; do
     case $evaluator in
       stock) bin=$stock_bin ;;

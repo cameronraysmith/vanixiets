@@ -45,6 +45,8 @@ let
         "other-key"
         "joined"
         "moved-address"
+        "unchanged"
+        "main-moves"
       ];
     };
     first-parents-recorded = {
@@ -78,6 +80,7 @@ let
         "again"
         "all-released"
         "moved-address"
+        "main-moves"
       ];
     };
     author-time = {
@@ -93,6 +96,8 @@ let
         "other-key"
         "joined"
         "moved-address"
+        "unchanged"
+        "main-moves"
       ];
     };
     head-once = {
@@ -104,6 +109,7 @@ let
         "again"
         "all-released"
         "moved-address"
+        "main-moves"
       ];
     };
     side-commits-counted = {
@@ -118,6 +124,7 @@ let
         "names-no-main"
         "other-key"
         "moved-address"
+        "main-moves"
       ];
     };
     known-release-forgotten = {
@@ -128,6 +135,7 @@ let
       fails = [
         "again"
         "all-released"
+        "main-moves"
       ];
     };
     printed-every-run = {
@@ -143,6 +151,33 @@ let
         "nothing was released yet\")\n        sys.exit(1)"
       ];
       fails = [ "no-branch" ];
+    };
+    recorded-every-run = {
+      program = [
+        "recorded.read_text() == seen"
+        "False"
+      ];
+      fails = [
+        "unchanged"
+        "main-moves"
+      ];
+    };
+    main-unwatched = {
+      program = [
+        ", \"refs/heads/main\")\n    if f\"refs"
+        ")\n    if f\"refs"
+      ];
+      fails = [ "main-moves" ];
+    };
+    recorded-once = {
+      program = [
+        "< RECORD_SECONDS"
+        "< 10**9"
+      ];
+      fails = [
+        "again"
+        "all-released"
+      ];
     };
     outage-fails = {
       program = [
@@ -253,6 +288,8 @@ in
               said=$("$prog" --remote "file://''${remote:-$dir/origin.git}" --allowed-signers allowed --state "$dir/state" \
                 --releases "$dir/releases.jsonl" --heads "$dir/heads.jsonl" 2>&1) || status=$?
             }
+            # The last recorded run was long enough ago for another.
+            due() { touch -d '16 minutes ago' "$dir/state/recorded"; }
             row() { echo "$1 $2 $3 2026-12-01T0$4:00:00.000000Z"; }
             # holds CASE HEADS ROW...: the run passed and the files hold
             # exactly these release rows and heads, each head as
@@ -274,7 +311,7 @@ in
               deploy "$unsigned"
               run
               holds unsigned-head "$unsigned:2:03" "$(row "$r1" "$m1" 1 4)" "$(row "$r2" "$m2" 2 5)"
-              deploy "$unsigned"
+              due
               run
               [ "$status:$said" = 0: ] || fail printed-again "exit $status: $said"
               deploy "$r2"
@@ -304,6 +341,17 @@ in
               deploy "$joined"
               run
               holds joined "$joined:0:" "$(row "$r1" "$m1" 1 4)" "$(row "$r2" "$m2" 2 5)" "$(row "$joined" "$m4" 4 7)"
+
+              # Nothing moves for less than 15 minutes, then main does.
+              fresh
+              git -C "$dir/origin.git" update-ref refs/heads/main "$m3"
+              deploy "$r1"
+              run
+              run
+              holds unchanged "$r1:2:02" "$(row "$r1" "$m1" 1 4)"
+              git -C "$dir/origin.git" update-ref refs/heads/main "$m4"
+              run
+              holds main-moves "$r1:2:02 $r1:3:02" "$(row "$r1" "$m1" 1 4)"
 
               # The repository goes to another address, and another one stands
               # at the old.
