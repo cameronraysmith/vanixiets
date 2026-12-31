@@ -64,6 +64,7 @@ nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.renovate-token               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.nixbot-restart               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.mglru-off                    # Pyrite, kvm
 nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
@@ -101,6 +102,12 @@ What it establishes: the header of `modules/vm-tests/fleet-deployer.nix`, and al
 Its stand-ins and waits are shortened (`lockWait` 15, `settle` 1, a deploy step that ends with its switch unit) and `confirmWindow` stays 20, and it ran 141.82 s of script on Pyrite on 2026-12-02.
 
 It establishes nothing about clan, the forge, niks3, ntfy or darwin.
+
+### `nixbot-restart`
+
+`nixbot-restart`, a large test on Pyrite (`kvm`), restarts nixbot in one QEMU VM while one build runs, one is evaluated and one is pending, and requires a successful verdict of all three.
+Run it before a move of nixbot's pin lands: a release on magnetite may cut builds off after ten minutes because of what it shows (`nixbotBusyEnds` in `modules/lib/fleet-convergence.nix`).
+What it establishes: the header of `modules/vm-tests/nixbot-restart.nix`.
 
 ### `omnigraph-seed`
 

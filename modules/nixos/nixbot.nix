@@ -105,7 +105,8 @@ in
   # the effects of a merge without a word. The effects-claim patch writes the
   # mark and the effects in one transaction, so that the build taken up again
   # asks once more. It applies after the failed-discovery patch, whose lines it
-  # builds on.
+  # builds on. vmTests.x86_64-linux.nixbot-restart restarts nixbot at that
+  # moment.
   #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'

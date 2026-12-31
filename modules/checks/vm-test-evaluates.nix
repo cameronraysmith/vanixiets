@@ -72,6 +72,10 @@
           class = "small";
           measured = false;
         };
+        vm-test-evaluates-nixbot-restart = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-ntfy-restart = {
           class = "medium";
           measured = false;
