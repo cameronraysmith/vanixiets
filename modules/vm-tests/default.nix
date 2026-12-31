@@ -121,15 +121,17 @@ in
               entry =
                 config.testSizes.vmTests.${name}
                   or (throw "vmTests.${system}.${name} has no testSizes.vmTests entry; declare its size class beside its definition");
-              forbidden = forbiddenOptions test;
+              # The options are read from the extended test, the one that is
+              # built: reading `test.config` as well would evaluate its machines
+              # a second time.
+              limited = test.extend {
+                modules = [ { globalTimeout = testSizeLimits.${entry.class}; } ];
+              };
+              forbidden = forbiddenOptions limited;
             in
             lib.throwIf (forbidden != [ ])
               "vmTests.${system}.${name} has ${lib.concatStringsSep ", " forbidden}; a committed test keeps its script linted and type-checked, carries no debug hook or SSH backdoor, and reads a pipe to its end (grep TEXT >/dev/null, sed -n 1p)"
-              (
-                (if isDarwin then asOrdinaryProgram else lib.id) (
-                  test.extend { modules = [ { globalTimeout = testSizeLimits.${entry.class}; } ]; }
-                )
-              )
+              ((if isDarwin then asOrdinaryProgram else lib.id) limited)
           );
         };
       }
