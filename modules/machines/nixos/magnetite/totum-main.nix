@@ -120,16 +120,27 @@ in
         text = ''
           wanted=${toString build}
           runs() { [ "$(chosen-build name ${link}/bin/totum)" = "$wanted" ]; }
+          # systemd ignores a start request for a unit that is still activating, so
+          # a superseded job has to exit before the timer of the newer release
+          # fires. In ExecCondition, exit code 1 skips the unit and 255 fails it.
+          # In ExecStartPre, systemd would continue with the ExecStart of the
+          # reloaded unit, which belongs to the newer release.
+          newest() { [ "$(cat ${named})" = "$wanted" ]; }
           until runs || chosen-build accepted "$wanted"; do
+            newest || exit 1
             if [ "$SECONDS" -gt 1200 ]; then
               echo "after 20 min the host does not start from the release with the build ''${wanted:0:12}"
-              exit 1
+              exit 255
             fi
             sleep 5
           done
-          runs || systemctl restart ${name}.service
+          runs || systemctl restart ${name}.service || exit 255
+          newest || exit 1
         '';
       };
+      # The build of the active release, so that a running job can detect that it
+      # is superseded.
+      named = "/etc/${release}";
       token = config.services.observability-notify.tokenFile;
     in
     {
@@ -238,6 +249,8 @@ in
 
       config.vanixiets.secrets.rauthy-main-client-totum.files.secret.restartUnits = [ "${name}.service" ];
 
+      config.environment.etc.${release}.text = toString build;
+
       # Two minutes after a switch with another build, and after each start of the
       # host, it brings that build and looks whether it answers. If not it fails, and
       # observability-notify tells it; else it tells of a new one once.
@@ -254,7 +267,7 @@ in
           stages.hardening
           // {
             Type = "oneshot";
-            ExecStartPre = "+${lib.getExe bring}";
+            ExecCondition = "+${lib.getExe bring}";
             TimeoutStartSec = "25min";
             DynamicUser = true;
             StateDirectory = release;
