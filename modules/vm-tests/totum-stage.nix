@@ -2,6 +2,7 @@
 # stand-in for totum. The unit starts once the build server's link is there,
 # only cinnabar's address gets an answer, and the program can open a connection
 # to port 443 of the sign-in server's address and to no other port of loopback.
+# The files beside questions have a name of their own, which no log follows.
 #
 # VLAN 2 stands in for the tincr mesh. It does not establish: totum itself, a
 # sign-in, or cinnabar's Caddy, which vmTests.x86_64-linux.books covers.
@@ -54,6 +55,8 @@ in
             sys.exit()
         assert sys.argv[1:] == ["serve"], sys.argv
         assert os.environ["TOTUM_STAGE"] == "1"
+        files = "files.totum.${books.zone}"
+        assert os.environ["TOTUM_SCORES_ADDRESS"] == f"https://{files}"
         assert pathlib.Path(os.environ["TOTUM_SIGN_IN_SECRET_FILE"]).read_text()
         database = pathlib.Path(os.environ["TOTUM_DATABASE"])
         database.touch()
@@ -62,9 +65,14 @@ in
 
 
         class Answer(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
             def do_GET(self):
                 said = "ready"
-                if self.path == "/health":
+                if self.headers["Host"] == files:
+                    said = "a file"
+                elif self.path == "/health":
                     database.with_name("asked").touch()
                 elif self.path != "/":
                     port, address = self.path[1:].split("/")
@@ -73,6 +81,13 @@ in
                         said = "open"
                     except OSError as error:
                         said = type(error).__name__
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(said.encode())
+
+            def do_PUT(self):
+                length = int(self.headers["Content-Length"])
+                said = str(len(self.rfile.read(length)))
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(said.encode())
@@ -157,6 +172,19 @@ in
             with subtest("another address than cinnabar's is refused"):
                 member.wait_until_succeeds(f"curl -s --max-time 2 -o /dev/null -w '%{{http_code}}' {site}/' | grep -x 403", timeout=30)
 
+            with subtest("the pages take a file of 64 MiB, and the files' own name only gives some"):
+                files = site.replace("Host: totum", "Host: files.totum")
+                cinnabar.succeed("truncate -s 64M /tmp/file")
+                assert cinnabar.succeed(f"curl -sSf -T /tmp/file {site}/agent/file'") == str(64 << 20)
+                assert cinnabar.succeed(f"curl -sSf {files}/told-to-nobody'") == "a file"
+                put = f"curl -s -o /dev/null -w '%{{http_code}}' -X PUT -d x {files}/told-to-nobody'"
+                assert cinnabar.succeed(put) == "403"
+                assert "403" in member.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {files}/'")
+                cinnabar.succeed(f"curl -sSf {site}/1/told-in-the-log'")
+                logs = "(journalctl; cat /var/log/nginx/*) | grep -v grep"
+                magnetite.wait_until_succeeds(f"{logs} | grep told-in-the-log", timeout=30)
+                magnetite.fail(f"{logs} | grep told-to-nobody")
+
             with subtest("the program reaches the sign-in server and no other port of loopback"):
                 magnetite.succeed(
                     "systemd-run --unit=other python3 -m http.server --bind 127.0.0.1 9000",
@@ -180,12 +208,17 @@ in
 
             with subtest("a copy of the data has its name only once it is whole, and old ones go"):
                 magnetite.succeed(
+                    f"mkdir -p {state}/scores && echo slides >{state}/scores/one && touch {state}/scores/two.new",
+                    f"touch -d '9 days ago' {state}/scores {state}/scores/one && chown -R totum-stage {state}/scores",
                     "systemctl start totum-stage-copy.service",
                     f"touch -d '4 days ago' {state}/copies/totum_1.db {state}/copies/totum_2.db.new",
                     "sleep 1",
                     "systemctl start totum-stage-copy.service",
                 )
-                copies = magnetite.succeed(f"ls {state}/copies").split()
+                assert magnetite.succeed(f"ls {state}/copies/scores").split() == ["one"]
+                # The backup refuses an old folder.
+                magnetite.succeed(f"find {state}/copies/scores -maxdepth 0 -mmin -5 | grep .")
+                copies = magnetite.succeed(f"ls {state}/copies | grep -v scores").split()
                 assert len(copies) == 2, copies
                 assert all(re.fullmatch(r"totum_[0-9]{10}\.db", copy) for copy in copies), copies
           '';

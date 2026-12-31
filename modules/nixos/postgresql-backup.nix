@@ -165,7 +165,8 @@ let
       title = unit;
       inherit (totum) directory;
       file = "totum_[0-9]+[.]db";
-      also = [ ];
+      # The files beside questions, whose names are in the database.
+      also = [ "scores" ];
       after = "${unit}-copy.service";
       tools = pkgs: [
         pkgs.chosen-build

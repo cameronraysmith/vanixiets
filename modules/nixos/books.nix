@@ -271,6 +271,18 @@ in
             '';
           };
         }
+        # The files beside questions of totum's stage. Whoever has an address
+        # there can read the file, so no log gets one.
+        // {
+          "files.totum.${books.zone}" = {
+            listenAddresses = [ cinnabar.address ];
+            logFormat = "output discard";
+            extraConfig = ''
+              tls internal
+              reverse_proxy ${upstream}
+            '';
+          };
+        }
         # The stages. magnetite serves each by its name on the same port.
         //
           lib.genAttrs

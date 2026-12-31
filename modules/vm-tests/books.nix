@@ -139,7 +139,10 @@ in
               users.groups.nixbot = { };
               # Stands in for the apps' own servers on the same port.
               services.nginx.virtualHosts."ironstar.${books.zone}" = {
-                serverAliases = [ "totum.${books.zone}" ];
+                serverAliases = [
+                  "totum.${books.zone}"
+                  "files.totum.${books.zone}"
+                ];
                 listen = [
                   {
                     addr = "[::]";
@@ -277,6 +280,13 @@ in
                     for path in ("/health", "/health/ready", "/health/live"):
                         assert get(f"{app}.{zone}", path) == ("404", ""), (app, path)
 
+            with subtest("nobody can read in a log which files beside totum's questions were asked for"):
+                assert get(f"files.totum.{zone}", "/told-to-nobody") == ("200", f"files.totum.{zone}")
+                assert get(f"totum.{zone}", "/told-in-the-log")[0] == "200"
+                cinnabar.wait_until_succeeds("grep -r told-in-the-log /var/log/caddy", timeout=30)
+                cinnabar.fail("grep -r told-to-nobody /var/log/caddy")
+                cinnabar.fail("journalctl -u caddy | grep told-to-nobody")
+
             with subtest("a link inside a book is refused"):
                 for path in ("/file-link.html", "/folder-link/", "/folder-link/index.html"):
                     status, body = get(f"docs.alpha.{zone}", path)
@@ -309,7 +319,7 @@ in
                     assert get(name)[0] == "000", name
                 made = cinnabar.succeed(f"ls {certificates}").split()
                 assert sorted(made) == sorted(
-                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"portal.{zone}", f"ironstar.{zone}", f"totum.{zone}", "listed.test"]
+                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"portal.{zone}", f"ironstar.{zone}", f"totum.{zone}", f"files.totum.{zone}", "listed.test"]
                 ), made
 
             with subtest("the book of a request has a name of its own, for two weeks"):

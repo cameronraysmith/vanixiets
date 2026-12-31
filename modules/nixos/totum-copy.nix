@@ -1,6 +1,8 @@
 # The nightly copy of a totum's data, `vanixiets.totumCopies.<unit>`, made by
 # <unit>-copy.service in time for the host's backup (./postgresql-backup.nix).
-# The running server makes it, so it is one moment of the database.
+# The running server makes it, so it is one moment of the database. The files
+# beside questions come after it, as `scores`: they are only ever added, so the
+# folder has each one that the copy names.
 { config, ... }:
 let
   inherit (config.flake.lib) stages;
@@ -56,12 +58,19 @@ in
           # a server that starts from doing so.
           requisite = [ "${unit}.service" ];
           after = [ "${unit}.service" ];
+          path = [ pkgs.findutils ];
           script = ''
             mkdir -p ${totum.directory}
             new=${totum.directory}/totum_$(date +%s).db
             ${totum.program} copy /var/lib/${unit}/totum.db "$new.new"
             mv "$new.new" "$new"
-            ${lib.getExe pkgs.findutils} ${totum.directory} -maxdepth 1 -type f -name 'totum_*' -mmin +4320 -delete
+            files=${totum.directory}/scores
+            rm -rf "$files.new"
+            mkdir -p /var/lib/${unit}/scores "$files.new"
+            # Links, so they take no room. One that is being written ends in .new.
+            find /var/lib/${unit}/scores -maxdepth 1 -type f ! -name '*.new' -exec ln -t "$files.new" {} +
+            rm -rf "$files" && mv "$files.new" "$files"
+            find ${totum.directory} -maxdepth 1 -type f -name 'totum_*' -mmin +4320 -delete
           '';
           serviceConfig = stages.hardening // {
             Type = "oneshot";
