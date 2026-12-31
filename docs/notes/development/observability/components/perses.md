@@ -54,7 +54,8 @@ The human gate of 2026-10-15 accepted the recommended answer of every ADR-002 an
   - `kanidm-client-secret`, from the generator `kanidm-oauth2-perses`, as `client_secret_file`.
   - `encryption-key`, from the generator `perses-encryption-key`, 32 bytes, as `security.encryption_key_file`.
   - `perses-password`, from ADR-007's `greptimedb-users`, as the GlobalSecret's `basicAuth.passwordFile`, with `restartUnits = [ "perses.service" ]`.
-- Known interface limit: GreptimeDB serves no Prometheus `/metadata` route at 1.2.1, so the query editor shows no PromQL metric help until the 1.3 line (ADR-002 Consequences).
+- Known interface limit: completion in the query editor shows no metric types, and Explore's Finder shows "Failed to fetch metadata" for a metric, because `allowedEndpoints` of `greptimedb-promql` does not contain `/api/v1/metadata`.
+  Help text would be missing even with that path: GreptimeDB 1.3.3 does not store the description of an OTLP metric and returns an empty `help` (ADR-002 Consequences).
 - Known interface limit: any admitted reader can send arbitrary PromQL and SQL reads through the two datasources' query paths under `perses:ro`, which ADR-008 accepts because every admitted human is in one read zone and content is excluded at the collector (ADR-002 Consequences).
 - Known interface limit: `perses` is not in the collector's `systemdUnits`, so `SystemdUnitFailed` and the services panels of `host-health` do not show it (design D8).
 
@@ -147,6 +148,7 @@ Not yet observed:
 - Darwin panels for stibnite: CAM-72 adds a committed chart for any darwin metric whose name differs (design "Later slices").
 - Perses upgrades: `nix run .#update-perses-bin`, then `perses-lint`, `perses-config` and the container test before merging.
   No check opens the page Explore, whose tabs need plugins that no view uses, so run a query there in the tabs Table and Graph and open Finder after the deployment.
-- PromQL metric help in the query editor: arrives when GreptimeDB serves `/metadata`, which first ships in the 1.3 line (ADR-002 Consequences).
+- Metric types in the query editor: need `GET ^/api/v1/metadata$` in `allowedEndpoints` of `greptimedb-promql`.
+- Metric help in the query editor, and any metadata in Finder, which ignores entries without help text: need a store that keeps the descriptions of OTLP metrics (ADR-002 Consequences).
 - Admission of Janette to `perses_users`: when she chooses (ADR-008 Q2).
 - Automating the Kanidm login regulator, and per-person read partitions: not adopted (ADR-002 Q4; ADR-008 Q1).
