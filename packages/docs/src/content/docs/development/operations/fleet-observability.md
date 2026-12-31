@@ -1489,11 +1489,6 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
   `release.commit` is the `main` commit released, `position` the number of `deploy`'s own commits it holds, a later release always having more, and `ts` its commit time, which the signing workstation's clock set; order releases by `position`, since that clock can be wrong.
   A commit that verifies against no steering key has a row in `deploy_head` when it was the head, and none in `release`.
   `deploy_head.unreleased` is the number of commits on `main`'s first-parent line beyond the newest release's, null while there is no release, and `unreleased_since` the commit time of the oldest of them, null when there is none.
-- `export` links a change's landing to its deployment. The servers follow this public repository, and the changes land in the repository whose directory is published here.
-  So `batch_event.sha` names a commit of the one and `deploy_record.commit` a commit of the other: join `deploy_record.commit` to `export.public_commit`, and `export.source_commit` to `batch_event.sha`.
-  `project` is the directory's name, here `vanixiets`; `changed` is whether a commit of the push touched that directory; and `ts` is when the step that published it ended.
-  A push whose own step failed, or held the commit back, gets the public commit and the time of the next step that published, so several rows can name one `public_commit`. A push that changed nothing here names the public commit that was there already.
-  A host takes only released commits, so many a `public_commit` is in no `deploy_record` row; a deploy of a later one contains it.
 - `ci_build.branch` is `main` for a pull request's build too, where it is the base branch; a build of a push to `main` has no `pr_number`.
 - `scheduled_run.status` is `succeeded` or `failed`; a run has a row once it ends. The query reads the runs that started in the last 2 days, so an outage of the collector longer than that loses the runs before. A failed run's error text stays in nixbot, because it may hold anything.
 - `commit_title.score` is how idiomatic a model finds the commit's subject, from 0 to 3 with two decimals: the median of three answers to the question that `just commits propose` in `sciexp/orbifold` asks before a pull request opens, which refuses a title below 1.8. The subject itself is not stored; `git show <commit>` has it.
@@ -1522,10 +1517,32 @@ A row that arrives again with the same key and time replaces the stored one, bec
 
 `deploy_request` is a copy of the deployer's own record on cinnabar, which `deploy-request-record.service` makes after each request. The reason, the command, the requester and the session stay in `/var/lib/fleet-deployer/requests.jsonl` there. `ts` is when the request began and `finished_at` when it ended. A release of a hold and a request that names no machine have no row. A line without the expected form is counted, and the unit fails once for it.
 
-`export-record.service` on magnetite writes `export` every 5 min: it takes the pushes and the steps `publish-vanixiets` from nixbot's database, the line `PUBLISHED member=vanixiets here=<commit> there=<public commit> state=<state>` from each step's log, and the order of the commits from nixbot's clone.
-It appends each push that its file lacks, so a run after an outage, and the first run, record everything that nixbot still holds, 90 days. A push that `main` lost again before it was published gets no row, nor does the first push that nixbot knows.
-The unit runs as nixbot's account, sees of nixbot's state only the logs and that clone, and writes only `/var/log/export-record/exports.jsonl`, which the collector's group alone may read, because the file names commits of a private repository.
-After `FAILED export-record.service on magnetite`, `journalctl -u export-record` names what it could not read; the next run that can read it records what is missing.
+`export` links the merge of a change to its deployment.
+Changes are merged in the private repository `sciexp/orbifold`, and its directory `platform/vanixiets` is then published as this repository, which the servers follow.
+So `batch_event.sha` names a commit of the private repository, and `deploy_record.commit` one of the public repository.
+To go from a deployment to the merge, join `deploy_record.commit` to `export.public_commit`, and `export.source_commit` to `batch_event.sha`.
+
+- `project` is the name of the published directory, here `vanixiets`.
+- `changed` is true when a commit of the push touched that directory. Otherwise `public_commit` is the commit that was public before.
+- `ts` is when the publishing step ended.
+- Several rows can have the same `public_commit`. When the step of a push fails or holds the commit back, the row gets the commit and time of the next step that publishes.
+- A host takes only released commits, so `deploy_record` does not name every `public_commit`. The deployment of a later public commit contains the earlier ones; `ts` orders them.
+
+`export-record.service` on magnetite writes this table every 5 min.
+It reads the pushes and the steps `publish-vanixiets` from nixbot's database, and the order of the commits from nixbot's clone.
+The public commit comes from this line in the log of the step:
+
+```text
+PUBLISHED member=vanixiets here=<commit> there=<public commit> state=<state>
+```
+
+Each run appends the pushes that its file lacks.
+The first run, and a run after an outage, therefore record everything that nixbot still holds, which is 90 days.
+Two kinds of push are left out: the oldest one in nixbot's database, and one that was removed from `main` before it was published.
+
+The unit runs under nixbot's account. Of nixbot's files it can read only the logs of the steps and that clone.
+Its file, `/var/log/export-record/exports.jsonl`, names commits of a private repository, so only the collector's group may read it.
+If `FAILED export-record.service on magnetite` is posted, `journalctl -u export-record` on magnetite has the error. The next successful run records what is missing.
 
 `episode`, `deploy`, `rule_change` and `look` are made from the other tables by `fleet-records.service` on magnetite, which every 5 min reads the last 90 days and writes the rows that are missing or have changed. A row that is written again keeps its key and time. A null means that something is not known.
 In `look`, the rows with `source = 'alerts'` and `subject = 'evaluator'` come from the evaluator's file `/var/lib/fleet-alert/evaluated`: `complete` for an hour or part of an hour in which every rule was evaluated, `failed` for a gap.

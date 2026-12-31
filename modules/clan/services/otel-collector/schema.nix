@@ -746,13 +746,13 @@
           primaryKey = [ "head" ];
           timeIndex = "ts";
         };
-        # One row per push to the main of the repository that nixbot builds
-        # and member whose directory it publishes, from the line
-        # export-record.service appends on magnetite. source_commit is that
-        # main after the push, batch_event's sha; public_commit the commit of
-        # the member's public repository that holds the push, deploy_record's
-        # commit; changed whether the push touched the member's directory; and
-        # ts the end of the step that published it.
+        # Which public commit each push to main became, from the lines that
+        # export-record.service appends on magnetite. project is the published
+        # directory's name. source_commit is main after the push, the same as
+        # batch_event's sha. public_commit is the commit of the public
+        # repository that contains the push, the same as deploy_record's
+        # commit. changed is whether the push touched the directory, and ts the
+        # end of the step that published it.
         export = {
           columns = [
             (column "project" "string")

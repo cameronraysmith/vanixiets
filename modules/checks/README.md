@@ -121,8 +121,16 @@ The rules that read the two tables are bounded for the store's 512 MiB per query
 
 ### Exports
 
-`checks.x86_64-linux.export-record` runs `export-record`, which records for the telemetry store which public commit each push to `main` became, against a PostgreSQL with nixbot's schema, a repository made in the check, and logs compressed as nixbot's are.
-Its tests are a push that changed the published directory and one that did not, two pushes published together, a commit without a `Change-Id`, a step that held a commit back, and a push that `main` lost again.
+`checks.x86_64-linux.export-record` tests `export-record`, which records in the telemetry store which public commit each push to `main` became.
+It runs the program against a PostgreSQL with nixbot's schema, a repository made in the check, and compressed logs like nixbot's.
+The tests cover:
+
+- a push that changed the published directory, and one that did not;
+- two pushes published together;
+- a commit without a `Change-Id`;
+- a step that held a commit back;
+- a push that was removed from `main` again.
+
 Each mutant of the program must fail the test named for it.
 `vmTests.x86_64-linux.record-files` shows that the unit can read what it needs and that a row reaches the store.
 

@@ -1,9 +1,10 @@
-# Which public commit each push to the repository that nixbot builds became, for
-# devloop.export. A host's deploy record names the public commit, and the merge
-# queue the other one. The program needs nixbot's database, the logs of its
-# effects and its clone, so it runs as nixbot, sees nothing else of nixbot's
-# state, and may write only its own file. That file names commits of a private
-# repository, so only the collector's group may read it.
+# Records in devloop.export which public commit each push to main became. A
+# host's deploy record names the public commit, and the merge queue names the
+# commit of the repository that nixbot builds.
+#
+# The program reads nixbot's database, the logs of its effects and its clone, so
+# it runs as nixbot. The unit hides the rest of nixbot's state. The file names
+# commits of a private repository, so only the collector's group may read it.
 { config, ... }:
 let
   inherit (config.flake.lib) fleetConvergence;
