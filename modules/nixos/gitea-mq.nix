@@ -41,10 +41,10 @@
 # filters them. Owners match whole and without regard to case, and an empty
 # list serves every installation. Of a listed owner the queue serves every
 # repository the App is installed on, whether github.repos names it or not, so
-# the App is installed on the repositories below alone. One it is not yet
-# installed on waits without disturbing the others and is taken up on GitHub's
-# installation event. An owner missing from the list stops the
-# queue for its repositories while the service stays up, so the assertions
+# which repositories it serves is set at GitHub, in the App's installation.
+# One it is not yet installed on waits without disturbing the others and is
+# taken up on GitHub's installation event. An owner missing from the list stops
+# the queue for its repositories while the service stays up, so the assertions
 # below refuse an empty list and a listed repository of an unlisted owner.
 {
   flake.modules.nixos.gitea-mq =
