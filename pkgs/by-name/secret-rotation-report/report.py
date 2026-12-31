@@ -471,7 +471,7 @@ def values_of(tree, registry, entry_id, entry, github, grants=None):
             interval = registry["classes"][entry["class"]].get("intervalDays")
             dated.update(grant_date(grants, probe, interval))
     if not dated.get("date") and "unknown" not in dated:
-        dated["unknown"] = "held outside the tree with no committed public half"
+        dated["unknown"] = "stored outside the repository with no committed public half"
     return [{"id": entry_id, "hosts": [], "files": [], "expires": None, **dated}]
 
 
@@ -590,7 +590,7 @@ def grant_date(grants, probe, interval):
     readable = [r for r in live if not r["sealed"] and r.get("authorizedAt")]
     if not readable:
         if any(r["sealed"] for r in live):
-            return {"unknown": f"the grant's row in {where} is sealed, so its sign-in time cannot be read"}
+            return {"unknown": f"the grant's row in {where} is encrypted, so its sign-in time cannot be read"}
         return {"unknown": f"no live {GRANT_PROVIDER} row with authorizedAt in {where}"}
     latest = max(readable, key=lambda r: r["authorizedAt"])
     signed_in = from_millis(latest["authorizedAt"])
@@ -655,10 +655,10 @@ def classify(value, entry, cls, destroyed, as_of):
             reasons.append(f"its issuer ends it on {ends}")
     if due is not None and due <= as_of:
         if held_by_removed:
-            reasons.insert(0, "held by a removed reader")
+            reasons.insert(0, "readable by a reader that was removed since")
         return "due", due, reasons
     if held_by_removed:
-        return "due", "now", ["held by a removed reader"]
+        return "due", "now", ["readable by a reader that was removed since"]
     if last is None and (interval or lead):
         return "unknown", None, [value.get("unknown") or "no date could be read"]
     if due is None:
@@ -1142,8 +1142,8 @@ def render(report):
         for pair in report["splitReencryptions"]:
             out.append(
                 f"{pair['file']}: {pair['removedIn'][:12]} only removed readers of a retired type and "
-                f"{pair['reencryptedIn'][:12]} then renewed the data key; unlisted, the pair reads as a "
-                "replacement and gives a false replaced"
+                f"{pair['reencryptedIn'][:12]} then renewed the data key; unless the pair is declared as a "
+                "re-encryption, it is counted as a replacement and the value is dated wrongly"
             )
     if report["batches"]:
         out.append("")
