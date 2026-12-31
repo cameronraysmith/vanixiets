@@ -200,7 +200,7 @@
 # promtoolRehearsal decides which jobs it leaves out on which host.
 # Nor can it run SQL: vmTests.x86_64-linux.devloop-ingest's burnRule and
 # ietsHealthRule cases run PullRequestQueueWaitBurn's and
-# IetsEvaluationUnhealthy's queries on GreptimeDB 1.2.1,
+# IetsEvaluationUnhealthy's queries on the packaged GreptimeDB,
 # and its convergenceRule case ConvergenceBehind's;
 # vmTests.x86_64-linux.alert-rule-sql runs CheckOutgrewItsClass's,
 # ChecksReadyToClassify's and the other convergence and release rules'.

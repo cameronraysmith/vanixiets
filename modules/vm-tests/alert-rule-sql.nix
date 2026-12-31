@@ -1,5 +1,5 @@
 # vmTests.x86_64-linux.alert-rule-sql: the SQL of fleet-alert rules over
-# fixture rows, answered by GreptimeDB 1.2.1 with the store module's query
+# fixture rows, answered by the packaged GreptimeDB with the store module's query
 # limits, read as the evaluator's read-only `regulator` account. It needs
 # only the store and the tables the rules read, not devloop-ingest's
 # collection path.
@@ -37,7 +37,7 @@
 # with a median over their limit or with a run over an hour, each with the
 # conditions it met, and not an unmeasured check for its three runs alone;
 # each mutant changes the answer. Its EXPLAIN ANALYZE over the flushed rows
-# prints the scan's output bytes and the largest operator's peak memory.
+# prints the scan's output bytes.
 #
 # CheckHoldsUpTheRound: it returns one row with the checks whose median went
 # over 5 or 15 minutes yesterday and those that ran 45 minutes and more, and not
@@ -92,13 +92,12 @@
 # counted over a start under a new id and under the same one, without refusals,
 # health checks or what was counted before. Each mutant changes an answer.
 #
-# Every SQL rule of the table, over the fixtures' names and thresholds: the
-# store's plan for it reads no table in PerSeries partitions, which this
-# store version takes for whole groups where they are parts. A control query
-# must come back split and show that marker, one grouped by a cast must do
-# neither, and SshLoginRecordSilent with an uncast, ordered key must be
-# refused. A new SQL rule is included without an edit here; a plan that does
-# not show each table it reads fails too, and needs rows for its joins.
+# Every SQL rule of the table executes without an error, with the fixtures'
+# names and thresholds. New SQL rules are included automatically.
+#
+# GROUP BY with ORDER BY on login_event's leading primary key column, over
+# 4,000 rows of one host, returns one row per host with the full count when the
+# query runs in four partitions. GreptimeDB 1.2.1 returned partial groups there.
 { self, lib, ... }:
 let
   inherit (self.lib) devloopCollection otelCollectorSchema;
@@ -434,10 +433,6 @@ let
       };
     in
     sqlRulesOver withLaptop ++ sqlRulesOver (switched withLaptop);
-
-  # The partitions the store scans and aggregates in, which it otherwise takes
-  # from the CPU count; with one, no query can split a group.
-  queryParallelism = 4;
 in
 {
   perSystem =
@@ -472,7 +467,6 @@ in
               services.greptimedb = {
                 databases = { inherit (otelCollectorSchema.databases) app devloop fleet; };
                 tables.devloop = lib.attrValues devloopCollection.ddl;
-                settings.query.parallelism = queryParallelism;
               };
               environment.etc = {
                 "alert-rule-sql/users".text = ''
@@ -515,9 +509,11 @@ in
             assert ${builtins.toJSON deployed.database} == "devloop", "ConvergenceHeldOrWaiting is not on devloop"
 
 
-            def sql(user, query, db="devloop"):
+            def sql(user, query, db="devloop", partitions=None):
+                hints = [] if partitions is None else ["-H", f"x-greptime-hints: query_parallelism={partitions}"]
                 cmd = [
                     "curl", "-sS", "-o", "/tmp/answer", "-w", "%{http_code}", "-u", f"{user}:{PASSWORDS[user]}",
+                    *hints,
                     "--data-urlencode", f"sql={query}", f"http://127.0.0.1:4000/v1/sql?db={db}",
                 ]
                 status = store.succeed(shlex.join(cmd)).strip()
@@ -526,8 +522,8 @@ in
                 return json.loads(answer)["output"][0]
 
 
-            def rows(query, db="devloop"):
-                return sql("regulator", query, db)["records"]["rows"]
+            def rows(query, db="devloop", partitions=None):
+                return sql("regulator", query, db, partitions)["records"]["rows"]
 
 
             store.wait_for_unit("greptimedb-schema.service", timeout=120)
@@ -777,9 +773,7 @@ in
                 scans = [part for part in plan.splitlines() if "SeqScan:" in part]
                 assert len(scans) == 1 and '"mem_ranges":0' in scans[0], scans
                 scanned = scans[0].split("output_bytes: ", 1)[1].split(",", 1)[0]
-                peaks = [part.split(",", 1)[0] for part in plan.split("peak_mem_used: ")[1:]]
-                assert peaks, plan
-                print(f"CheckOutgrewItsClass: the scan output {scanned} from {len(SIZE_ROWS)} rows; peak_mem_used by operator: {', '.join(peaks)}", flush=True)
+                print(f"CheckOutgrewItsClass: the scan output {scanned} from {len(SIZE_ROWS)} rows", flush=True)
 
             COMMIT = {n: f"{n}" * 40 for n in "abcdef"}
             RECORD = []
@@ -1506,87 +1500,28 @@ in
                 assert hosts_and_values(DISK["store"]["fireNow"]) == [("magnetite", 1798000000.0)]
 
             SQL_RULES = json.loads(${builtins.toJSON (builtins.toJSON sqlRules)})
-            PER_SERIES = '"distribution":"PerSeries"'
-            # The region a plan shows for one that the query names, where they differ.
-            SCANNED_AS = {}
 
             ${builtins.readFile ./alert-rule-sql/ironstar.py}
 
-
-            def plan_of(query, db="devloop"):
-                """The store's plan as run, with a section for each table read; EXPLAIN alone omits those."""
-                return "\n".join(row[-1] for row in rows("EXPLAIN ANALYZE " + query, db))
-
-
-            def scans_of(plan):
-                return [line.strip().split(" metrics=", 1)[0] for line in plan.splitlines() if re.search(r"Scan: region=\d+\(", line)]
-
-
-            def refuse_split_groups(alert, db, query):
-                plan = plan_of(query, db)
-                scans = scans_of(plan)
-                read = Counter(SCANNED_AS.get(r, r) for peers in re.findall(r"peers=\[([^\]]*)\]", plan) for r in re.findall(r"(\d+)\(", peers))
-                shown = Counter(r for scan in scans for r in re.findall(r"region=(\d+)\(", scan))
-                assert read and not read - shown, (
-                    f"{alert}: the plan does not show every table the rule reads (regions read {dict(read)}, shown {dict(shown)}), "
-                    f"so its scans cannot be judged; give the tables fixture rows that reach each of its joins:\n{plan}"
-                )
-                split = [scan for scan in scans if PER_SERIES in scan]
-                assert not split, (
-                    f"{alert}: this store version can return a group of this rule in several rows, each with part of its count, because "
-                    "a query in it sorts by its table's leading primary-key columns, which is unsafe with GROUP BY or DISTINCT. Remove that "
-                    "ORDER BY (the evaluator ignores row order), or group by CAST(<column> AS STRING) AS <alias> and order by the "
-                    "alias; see 'Reaching the SQL API' under 'Querying devloop' in "
-                    "packages/docs/src/content/docs/development/operations/fleet-observability.md. "
-                    f"The scans the store reads in PerSeries partitions: {split}"
-                )
-                return scans
-
-
-            # Several of the store's 1,024-row read batches: it deals batches,
-            # not rows, to the partitions.
-            CONTROL_LOGINS = 4000
-            for start in range(0, CONTROL_LOGINS, 1000):
-                sql(
-                    "admin",
-                    'INSERT INTO "login_event" ("host", "pid", "received_at", "ts") VALUES '
-                    + ", ".join(f"('control', {pid}, '{at(3 * DAY)}', '{at(3 * DAY)}')" for pid in range(start, start + 1000)),
-                )
-
-            with subtest("the store splits the groups of a query ordered by a leading key column, and its plan says so"):
-                control = "SELECT host, count(*) FROM login_event GROUP BY host ORDER BY host"
-                whole = "SELECT CAST(host AS STRING) AS h, count(*) FROM login_event GROUP BY h ORDER BY h"
-                PARTITIONS = ${toString queryParallelism}
-                whole_plan = plan_of(whole)
-                assert re.search(rf"partitioning=Hash\(.*\], {PARTITIONS}\)", whole_plan), (
-                    f"the store does not run a query in the {PARTITIONS} partitions this test sets with query.parallelism, so the control "
-                    "query may have nothing to split over, and neither its answer nor this failure says anything about how the store "
-                    "plans it. Keep the guard, and find the setting's name in this store version's configuration reference; without it "
-                    f"the store uses one partition per CPU:\n{whole_plan}"
-                )
-                right = rows(whole)
-                got = rows(control)
-                plan = plan_of(control)
-                print(f"control: {len(got)} rows for {len(right)} hosts: {got}\n{plan}", flush=True)
-                counts = dict(right)
-                assert len(counts) == len(right) and counts["control"] == CONTROL_LOGINS, right
-                assert len(got) > len(right), (
-                    "the store returned whole groups for the control query, so this guard no longer shows anything. If the store was "
-                    "upgraded to a version that answers this query rightly (GreptimeDB 1.3.0 carries the upstream fix), remove the guard, "
-                    "its control and its mutant, and the ORDER BY constraint in modules/nixos/fleet-alert/rules.nix's header, in "
-                    "modules/vm-tests/README.md's section on this test and in fleet-observability.md; otherwise re-derive the guard: find a "
-                    "query this version splits and what its plan shows. "
-                    f"Answer: {got}"
-                )
-                parts: Counter[str] = Counter()
-                for host, count in got:
-                    parts[host] += count
-                assert parts == counts, (got, right)
-                assert any(PER_SERIES in scan for scan in scans_of(plan)), (
-                    f"the store split the control query's groups, but its plan does not show {PER_SERIES}, so the guard cannot see the "
-                    f"shape; re-derive the marker from this plan:\n{plan}"
-                )
-                refuse_split_groups("the query grouped by a cast", "devloop", whole)
+            with subtest("GROUP BY with ORDER BY on a leading primary key column returns no partial groups"):
+                # Insert several 1,024-row read batches, because GreptimeDB
+                # distributes batches, not rows, across partitions.
+                for start in range(0, 4000, 1000):
+                    sql(
+                        "admin",
+                        'INSERT INTO "login_event" ("host", "pid", "received_at", "ts") VALUES '
+                        + ", ".join(f"('fx-many', {pid}, '{at(3 * DAY)}', '{at(3 * DAY)}')" for pid in range(start, start + 1000)),
+                    )
+                counts = Counter(host for [host] in rows("SELECT host FROM login_event"))
+                assert counts["fx-many"] == 4000 and len(counts) > 1, counts
+                whole = sorted([host, count] for host, count in counts.items())
+                # A single partition, the store module's setting, cannot split a
+                # group, so override it for this query.
+                query = "SELECT host, count(*) FROM login_event GROUP BY host ORDER BY host"
+                grouped = rows(query, partitions=4)
+                assert grouped == whole, f"the store returned {grouped}, not {whole}"
+                plan = "\n".join(row[-1] for row in rows("EXPLAIN ANALYZE " + query, partitions=4))
+                assert re.search(r"partitioning=Hash\(.*\], 4\)", plan), f"the query did not run in four partitions:\n{plan}"
 
             def behind_build(build, host, commit, output, hours_ago, project="cameronraysmith/vanixiets", prefix=""):
                 """One host's machine check in a landed build on a merge-queue batch branch."""
@@ -2241,22 +2176,9 @@ in
                 ):
                     rejects(name, TEXTS, old, new, lambda query: sorted(rows(query)), texts)
 
-            with subtest("no SQL rule's plan reads a table in partitions that split its groups"):
+            with subtest("every SQL rule executes without an error"):
                 for rule in SQL_RULES:
-                    scans = refuse_split_groups(rule["alert"], rule["database"], rule["expr"])
-                    print(f"{rule['alert']}: {len(scans)} scans, none PerSeries: {scans}", flush=True)
-
-            with subtest("a rule whose plan can split its groups is refused"):
-                old = "SELECT DISTINCT CAST(host AS STRING) AS host FROM login_event WHERE received_at >= now() - INTERVAL '24 hours' AND coalesce(CAST(method AS STRING), ''') NOT IN ('tern', 'tern-unparsed')"
-                assert old in SILENT, "mutant orderedKey found nothing to replace"
-                mutated = SILENT.replace(old, old.replace("CAST(host AS STRING) AS host", "host") + " ORDER BY host LIMIT 1000")
-                refusal = ""
-                try:
-                    refuse_split_groups("SshLoginRecordSilent", "devloop", mutated)
-                except AssertionError as e:
-                    refusal = str(e)
-                assert "group of this rule in several rows" in refusal, f"mutant orderedKey was not refused for its split groups: {refusal!r}"
-                print(f"mutant orderedKey rejected: {refusal}", flush=True)
+                    print(f"{rule['alert']}: {len(rows(rule['expr'], rule['database']))} rows", flush=True)
           '';
         };
       };

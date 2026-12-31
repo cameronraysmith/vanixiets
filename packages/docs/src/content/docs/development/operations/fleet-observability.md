@@ -724,6 +724,248 @@ sudo NTFY_TOKEN_FILE=/run/secrets/vars/shared/ntfy-alerter/token "$(command -v n
 `ntfy-send` reads the token from that file and passes it to curl on standard input, so it never appears on a command line.
 Use `fleet-acceptance` for tests; it is a `fleet-*` topic that nobody subscribes to by default.
 
+## Updating the store
+
+A new version of GreptimeDB can write files that the previous version cannot read, and magnetite deploys every signed release automatically.
+Therefore set a deployment hold on magnetite, stop the store, back it up, and only then let magnetite deploy the release.
+Between steps 4 and 5 the dashboards are empty and alerts that query the store do not work. The collectors queue incoming data and send it afterwards.
+
+`vmTests.x86_64-linux.greptimedb-rollback` runs the upgrade, a rollback on the existing files and a rollback from the backup, with the versions it names and every kind of table in the store.
+It must pass on the commit to be released.
+When packaging another version, first set `former` in `modules/vm-tests/greptimedb-rollback.nix` to the version being replaced.
+
+In this section, *magnetite* is a root shell on magnetite, and *checkout* is a shell in a checkout of the repository on a workstation.
+Start `bash` in both, because the commands use its syntax, and keep both open.
+If the shell on magnetite is lost, `. /root/store-update` restores its variables in a new `bash`; if a variable was saved twice, the later value applies.
+"The test" is the VM test above.
+
+### 1. Hold magnetite
+
+Before the release is signed, on magnetite:
+
+```bash
+running=$(jq -rs 'map(select(.kind == "converged")) | last | .commit' /var/log/deploy-record.jsonl)
+hold=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+deploy-record-append "$(jq -cn --arg id "$hold" --arg commit "$running" '{host: "magnetite", kind: "hold", hold: $id, by: "root on magnetite", session: "store-update", commit: $commit, until: (now + 72 * 3600 | todate)}')"
+declare -p hold >> /root/store-update
+tail -n 1 /var/log/deploy-record.jsonl
+```
+
+The last line shows the hold. It expires after 72 hours. magnetite then deploys the release without a backup, so finish before that.
+
+Tested: the commands on a separate deploy record, for which `fleet-converge-gate` then refused the release with `hold`. Not tested on magnetite.
+
+### 2. Sign the release
+
+The holder of a release key runs `just release <commit>` ([Releasing to the servers](/development/operations/releasing/#release)).
+The other servers deploy the release immediately. magnetite builds it and refuses to deploy it.
+
+Not tested on magnetite with a hold set.
+
+### 3. Prepare
+
+The store is still running. On magnetite:
+
+```bash
+tail -n 1 /var/log/fleet-converge-gate.log
+old=$(readlink -f /run/current-system)
+new=$(comin status --json | jq -er '.builder.generation | select(.build_status == "built") | .out_path')
+busy() {
+  curl -sSf http://127.0.0.1:9180/metrics | awk '
+    /^nixbot_builds[{]/ && /status="(evaluating|building)"/ && $NF > 0 { print }
+    /^nixbot_effects[{]/ && /status="(pending|running)"/ && $NF > 0 { print }
+    /^nixbot_work_queue[{]/ && /kind="(effects?|event-restart|scheduled)"/ && /status="(pending|running)"/ && $NF > 0 { print }
+    /^# TYPE nixbot_(builds|effects|work_queue) / { known++ }
+    END { print (known == 3 ? "end of the list" : "nixbot state unknown") }'
+}
+PATH=${new:?magnetite has not built the release}/sw/bin:$PATH
+{ declare -p hold old new PATH; declare -f busy; } > /root/store-update
+greptimedb-store-copy status
+zfs list -o name,used,available zroot/root/greptimedb
+busy
+```
+
+Continue when the last log line names the signed commit of `main` and says `refused: hold` with no other reason, and `busy` prints only `end of the list`.
+While a hold is active, the gate does not query nixbot, so the log does not show whether nixbot is busy. `busy` lists nixbot's running builds and its pending or running effects, such as a publication after a merge.
+If it lists any, wait and run it again: after the hold, magnetite waits for effects to finish, and up to ten minutes for builds, which is the maximum downtime in step 4.
+Do not add pull requests to the merge queue from here until step 5 is complete.
+`status` shows the store's objects and size, no objects in the backup, and no snapshot.
+The dataset needs 4 GiB available, because the snapshot retains the files that the store deletes until step 7.
+
+In the checkout, record the row counts per host and hour for the ten days up to one hour ago. The CI tables have no host, so their rows are counted per repository:
+
+```bash
+to=$(($(date +%s) - 3600))
+held() {
+  local table column host
+  while read -r table column host; do
+    just obs sql fleet --table "SELECT '$table' AS item, coalesce(CAST(\"$host\" AS STRING), '-') AS host, to_char(date_trunc('hour', \"$column\"), '%Y-%m-%dT%H') AS hour, count(*) AS n FROM $table WHERE \"$column\" BETWEEN to_timestamp($((to - 864000))) AND to_timestamp($to) GROUP BY 1, 2, 3" </dev/null ||
+      echo "$table failed"
+  done <<'TABLES'
+fleet.system_memory_usage_bytes greptime_timestamp host_name
+fleet.systemd_unit_state greptime_timestamp host_name
+app.span timestamp service_name
+agent.agent_span timestamp resource_attributes.host.name
+agent.session_event ts host_name
+devloop.ci_build finished_at project
+devloop.ci_attribute finished_at project
+devloop.deploy_record ts host
+TABLES
+}
+before=$(mktemp)
+held > "$before"
+awk '$2 == "failed" { print } $4 ~ /^[0-9]+$/ { n[$1] += $4 } END { for (table in n) print table, n[table] }' "$before"
+```
+
+The output has eight rows, one per table, each with a count greater than 0. If a table failed, run the last two commands again.
+
+Tested: `status` in the test, `held` against magnetite's store, and `busy` with synthetic metrics. The other commands were not tested on magnetite.
+
+### 4. Stop the store and back it up
+
+The downtime starts here and must not exceed ten minutes: if magnetite has not accepted the release in step 5 by then, abort as described below.
+The alert `StoreQueryFailing` fires after three minutes, which is expected.
+
+The limit is a third of the time after which the first telemetry would be lost.
+The smallest collector queue holds the spans of agent sessions: 12 MiB on magnetite, and another 44 MiB on each sending host once that is full.
+At the highest rate observed, 17 MB in ten minutes, both are full after about half an hour; usually the rate is below 1 MB in ten minutes.
+Host metrics amount to about 0.8 MB per minute, so their 480 MiB queue lasts ten hours.
+
+On magnetite:
+
+```bash
+date
+systemctl stop greptimedb.service
+greptimedb-store-copy make
+```
+
+The last line is `copied <n> objects in <s> s`.
+`make` creates the snapshot `zroot/root/greptimedb@store-copy` and copies the store's prefix in the bucket, `projects/vanixiets/observability/store/`, to `store-copy/` beside it.
+These are server-side copies in R2, one request per object, so no data passes through magnetite.
+The tool uses the store's own S3 credentials, from the EnvironmentFile of `greptimedb.service`. They need list, read, write and delete permission for the bucket `sciexp`.
+
+If it fails, run it again; it resumes the copy.
+If it reports that the store ran in the meantime, stop the store and run it again.
+Until step 5, do not start `greptimedb.service`, `greptimedb-schema.service` or `perses.service`: the last two also start the store.
+
+**To abort**, check that the hold is active and that `readlink -f /run/current-system` still prints `$old`. Interrupt the backup if it is running, then run `systemctl start greptimedb.service` and `greptimedb-store-copy forget`.
+This restores the initial state. To retry later, start at step 3; if the hold expires before that, set a new one first.
+
+Tested: in the test, with RustFS as the S3 server. In R2, a copy of 300 objects with the store's key, deleted afterwards, ran at 24 objects per second, so a backup of 2,160 objects takes about two minutes.
+
+### 5. Release the hold
+
+On magnetite, release the hold and start the gate immediately instead of waiting up to a minute for its timer:
+
+```bash
+deploy-record-append "{\"host\":\"magnetite\",\"kind\":\"release\",\"release\":\"$hold\",\"by\":\"root on magnetite\"}"
+systemctl start fleet-converge-gate.service
+tail -n 1 /var/log/fleet-converge-gate.log
+```
+
+The line ends with `accepted`. switch-to-configuration starts the stopped store.
+If it shows `nixbot-step`, `nixbot-busy` or another refusal, repeat the last two commands until the ten minutes are over. Then set the hold again as in step 1 and abort as in step 4.
+If magnetite accepted the release before the new hold took effect, `/run/current-system` changes within two minutes: in that case continue here and keep the backup.
+
+About a minute after the switch, the last line of `/var/log/deploy-record.jsonl` has the kind `converged`.
+The kind `rejected` means that magnetite rolled back to the previous system automatically; it does not deploy that commit again. The previous version then runs on the files of the new one, without data loss: verify it as in step 6, and keep a hold until there is a release that reverts or fixes the new version.
+
+Tested: releasing the hold as in step 1, and in the test that switch-to-configuration starts the stopped store. Not tested on magnetite.
+
+### 6. Verify
+
+On magnetite, first check that the new version can write to the bucket:
+
+```bash
+systemctl is-active greptimedb.service greptimedb-schema.service
+printf 'user = "admin:%s"\n' "$(cat /run/secrets/vars/per-machine/magnetite/greptimedb-users/admin-password)" |
+  curl -sS --fail-with-body --config - --data-urlencode "sql=ADMIN flush_table('greptime_physical_table')" 'http://127.0.0.1:4000/v1/sql?db=fleet'
+greptimedb-store-copy status
+curl -s http://127.0.0.1:8888/metrics | grep '^otelcol_exporter_queue_size'
+systemctl start greptimedb-envelope.service && echo ok
+```
+
+Both units are active, the flush returns no error, and the newest object of the store is less than a minute old.
+The queues drain to 0 within minutes.
+
+In the checkout, in the shell from step 3:
+
+```bash
+just obs sql public --table 'SELECT version()'
+held | awk '
+  $2 == "failed" { print $1, "failed"; failed[$1]; bad = 1 }
+  $4 !~ /^[0-9]+$/ { next }
+  FILENAME == ARGV[1] { before[$1 " " $2 " " $3] = $4; next }
+  { now[$1 " " $2 " " $3] = $4 }
+  END {
+    for (row in before) {
+      split(row, part, " ")
+      if (!(part[1] in failed) && now[row] + 0 < before[row]) { print row, "UTC:", before[row], "rows before,", now[row] + 0, "now"; bad = 1 }
+    }
+    if (!bad) print "no rows lost"
+  }' "$before" - | sort
+```
+
+The output shows the new version, and the last line is `no rows lost`.
+The comparison prints only hours with fewer rows than before the upgrade. More rows are not a fault: a laptop that was offline sends its old measurements later, and nixbot's records can arrive late.
+
+Then open the dashboards `delivery`, `host-health`, `object-storage` and `host-deployments`: every panel shows data and none shows an error.
+
+If a table failed, or hours with fewer rows are listed, run the comparison again.
+If it lists the same hours, rows are lost. Before any rollback, check in the list which tables, hosts and hours are affected: a rollback from the backup discards everything written since step 4, so use it only if the missing rows are worth more than that.
+If a table still fails, roll back from the backup only if the previous version cannot read the table either.
+Roll back to the previous version without the backup only if the store does not start, the flush fails, no new object appears, a panel fails twice, the alert `StoreQueryFailing` fires, or the queues are still growing after ten minutes.
+
+Tested: the flush statement and `status` in the test, `held` against magnetite's store. The other checks were not tested during an upgrade.
+
+### Rollback
+
+| | From the backup | Previous version only |
+|---|---|---|
+| When to use | rows listed as missing in step 6, or wrong values, are worth more than the data written since step 4 | the new version misbehaves, but its data is correct |
+| Time limit | one hour after step 4; after that the data loss usually outweighs the fault | none, for a pair of versions that passes the test |
+| Data loss | everything written since step 4 | none |
+
+On magnetite, wait until the last line of the deploy record has the kind `converged` or `rejected`, and set a hold as in step 1.
+Then, only for a rollback from the backup:
+
+```bash
+systemctl stop greptimedb.service
+greptimedb-store-copy restore
+```
+
+The last line starts with `restored <n> objects`. `restore` changes nothing if the backup is incomplete or the dataset has a snapshot newer than `store-copy`; it names that snapshot.
+If it is interrupted, or reports that the store ran in the meantime, keep the store stopped and run it again.
+Until it succeeds, the bucket and the dataset are inconsistent.
+In both cases, switch to the previous system, whose path step 3 stored in `old`:
+
+```bash
+nix-env --profile /nix/var/nix/profiles/system --set "$old"
+"$old/bin/switch-to-configuration" switch
+```
+
+Verify as in step 6.
+Merge and release a revert before the hold expires; otherwise magnetite deploys the latest release and starts the new version again.
+Release the hold once the last line of `/var/log/fleet-converge-gate.log` names the release of the revert. Then delete the backup as in step 7, with `$new/sw/bin/greptimedb-store-copy`.
+
+Never restore only the snapshot or only the bucket prefix.
+The bucket holds the manifest of each table and the dataset holds the table catalog, so the store would start and then return rows of one table under the name of another.
+
+Tested: both kinds of rollback in the test. The previous version read every row written by the new one and wrote more, and the new one then read all of it. A restore was repeated after it had been killed and after the store had started during it. Switching to `$old` was not tested on magnetite.
+
+### 7. Delete the backup
+
+Fourteen days after the upgrade, which leaves time for late failures to appear, on magnetite:
+
+```bash
+greptimedb-store-copy forget
+rm /root/store-update
+```
+
+The last line ends with `store-copy: no objects`. `forget` also deletes the snapshot, which counts against the dataset's quota until then.
+
+Tested: in the test. Not tested against R2.
+
 ## When greptimedb-envelope fails
 
 A `FAILED greptimedb-envelope.service on magnetite` notice means at least one envelope property failed.
@@ -1174,13 +1416,6 @@ printf '%s' 'SHOW TABLES' |
 For PromQL, send `--data-urlencode 'query@-'` to `http://127.0.0.1:4000/v1/prometheus/api/v1/query` with `x-greptime-db-name: fleet`.
 
 The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` prints them.
-
-Do not combine `GROUP BY` or `DISTINCT` with an `ORDER BY` on a table's leading key columns, such as `host` in `login_event`: GreptimeDB 1.2.1 can then return one group as several rows, each with part of its count, and `HAVING` and `LIMIT` judge the parts.
-Leave the `ORDER BY` out and sort the answer afterwards, or group by a cast of the key columns, which returns whole groups in order:
-
-```sh
-just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS "logins" FROM "login_event" GROUP BY "h" ORDER BY "h"'
-```
 
 ### The tables
 

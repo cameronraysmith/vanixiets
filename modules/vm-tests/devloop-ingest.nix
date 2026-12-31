@@ -38,7 +38,7 @@
 # an activation; the two releases on the fixture's `deploy`, and not its
 # unsigned head, reach release, each reading of the head reaches deploy_head,
 # and DeployHeadUnverified names that head until a release is the head; the
-# documented queries answer on GreptimeDB 1.2.1.
+# documented queries answer on the packaged GreptimeDB.
 #
 # What it does not establish: the collector's keep-list (`retain`) and body
 # removal, which are defence in depth with no test here, because the
