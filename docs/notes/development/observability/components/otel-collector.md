@@ -115,7 +115,7 @@ Envelopes (ADR-003):
 
 Envelopes (ADR-004, ADR-008):
 
-- The ADR-004 budget table: `fleet` at most 8,000 active series and at most 200 distinct values per label key per metric, except `process_executable_name` at 30 standing values, those stored in at least 30 minutes of one hour, and 200 values in 24 h per agent host, and `systemd_unit_name` at 40 values per NixOS agent host plus that host's `observability-notify@` instances, one per notified unit (charter v23); `agent` at most 2,000 active series; journald at most 100 MB per host per day, provisional; `devloop` at most 100,000 rows per day.
+- The ADR-004 budget table: `fleet` at most 8,000 active series and at most 200 distinct values per label key per metric, except `process_executable_name` at 30 standing values, those stored in at least 30 minutes of one hour, and 200 values in 24 h per agent host, and `systemd_unit_name` at 40 values per NixOS agent host plus that host's `observability-notify@` instances, one per notified unit (charter v23); `agent` at most 2,000 active series; journald at most 100 MB per host per day, provisional; `devloop` at most 250,000 rows per day.
 - Every stored attribute key is on ADR-004's allow-list, no stored log record originates from OTLP or from a unit outside the unit allow-list, and no store credential file is readable by a worker UID (ADR-008).
 
 Regulators:

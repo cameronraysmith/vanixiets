@@ -464,7 +464,7 @@
       processNamesDaily = 200;
       units = 40;
       launchdLabels = 30;
-      devloopRows = 100000;
+      devloopRows = 250000;
     };
 
     # Store databases and their retention, one otlp_http exporter each

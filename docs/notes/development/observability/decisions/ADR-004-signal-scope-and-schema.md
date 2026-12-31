@@ -13,6 +13,7 @@ Amended in place on 2026-11-22 under OpenSpec change `agent-session-telemetry` (
 Amended in place on 2026-11-23, decided by the operator, under OpenSpec change `agent-session-telemetry` (Linear CAM-120): `user.name` is the one person identifier admitted outside session content; text a person types or a tool prints is session content, stored as written, and may name a person or hold an address (Q2).
 Amended in place on 2026-11-24, ratified by the operator, under OpenSpec change `darwin-agent-session-telemetry` (Linear CAM-121; the change's design D11): stibnite is an agent-session emitter host, and the launchd allow-list gains the darwin agent-session daemon and its envelope, with the kept-alive expectation per host.
 Amended in place under charter v32 (2026-12-25): the per-host cap of 30 `process_executable_name` values counts standing names, those stored in at least 30 minutes of one hour, and a second cap of 200 counts every name a host stores in 24 h; the 30, accepted before any measurement, had also counted the programs a build runs for a few minutes (Rationale).
+Amended in place on 2026-12-31: the volume limit of `devloop` is raised from 100,000 to 250,000 rows per day. nixbot stores one row per check for every commit it evaluates, 700 to 900 rows per commit and mostly cache hits, so a day with many commits exceeded the old limit without a fault. `ci_attribute` held 1.78 million rows in 29 MB, 16 bytes per row, so 365 days at the new limit take about 1.5 GB. An exporter that sends the same rows repeatedly would still exceed the limit.
 
 ## Context
 
@@ -145,7 +146,7 @@ Budget per consumer:
 | Consumer | Database | Cardinality envelope | Volume envelope | Retention |
 |---|---|---|---|---|
 | Fleet | `fleet` | at most 8,000 active series; at most 200 distinct values per label key per metric, except `process_executable_name` and `systemd_unit_name`, bounded instead per host (Q10, Q12); per host at most 30 standing `process_executable_name` values, those stored in at least 30 minutes of one hour, and 200 `process_executable_name` values in 24 h (charter v32), 40 `systemd_unit_name` values other than `observability-notify@` instances, at most one `observability-notify@` instance per unit in the host's `services.observability-notify.units`, and 30 `launchd_label` values (charter v23) | journald at most 100 MB per host per day, provisional | metrics 30 d; logs table 14 d |
-| Dev-loop | `devloop` | no metric series; rows only | at most 100,000 rows per day | 365 d |
+| Dev-loop | `devloop` | no metric series; rows only | at most 250,000 rows per day | 365 d |
 | Agent harness | `agent` | at most 2,000 active series, regulated hourly; `gen_ai.tool.name` at most 200 values | at most 200,000 span rows per day | 30 d |
 
 Retention beyond 365 d for dev-loop data is the Parquet export path of ADR-006, not in-store history.
