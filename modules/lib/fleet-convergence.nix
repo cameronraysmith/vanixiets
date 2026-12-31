@@ -308,7 +308,7 @@ let
             ) "${name}'s comin follows ${r.branch}, not ${releaseBranch}"
             ++
               lib.optional (r.operation != operation)
-                "${name}'s comin deploys ${r.branch} with the operation ${r.operation}, not ${operation}, so a release would be the system it starts from before it is confirmed"
+                "${name}'s comin deploys ${r.branch} with the operation ${r.operation}, not ${operation}, so a release would become the boot default before it is confirmed"
             ++
               lib.optional (r.testing != "")
                 "${name}'s comin follows the testing branch ${r.testing}, whose signed head it would deploy ahead of ${releaseBranch}"
@@ -332,9 +332,9 @@ let
         ++ lib.optional (
           c.allowedSigners != map allowedSignersLine signers
         ) "${name}'s comin allowed signers are not exactly flake.lib.fleetConvergence.signers"
-        ++ lib.optional (
-          software != [ ]
-        ) "${name}'s comin accepts keys no security key holds: ${lib.concatStringsSep ", " software}"
+        ++
+          lib.optional (software != [ ])
+            "${name}'s comin accepts signing keys that are not held by a hardware security key: ${lib.concatStringsSep ", " software}"
         # comin reads the file once, when it starts.
         ++
           lib.optional (c.allowedSignersPath != c.allowedSignersFile)
@@ -348,7 +348,7 @@ let
               ]
               || c.unitIdentity.named != c.unitIdentity.computed
             )
-            "${name} does not run fleet-converge-signers on what its comin starts with, so comin would keep a configuration or a list of signers that a push deploy or a rollback replaced"
+            "${name} does not run fleet-converge-signers with the identity of its comin configuration, so after a push deploy or a rollback comin would keep its old configuration or list of signers"
         ++ lib.optional (
           c.postBuild != gate
         ) "${name}'s comin post-build command is not fleet-converge-gate"
@@ -370,7 +370,7 @@ let
         ++ lib.optional (!c.gateScheduled) "${name} does not schedule fleet-converge-gate"
         ++
           lib.optional (!isObserveOnly && !lib.elem "machine-key" gateWaits)
-            "${name} converges with a fleet-converge-gate that does not know the wait for a machine key, so it would read a deploy record that holds one as unreadable"
+            "${name}'s fleet-converge-gate does not support the waiting value machine-key, so it would treat a deploy record that contains one as unreadable"
         ++ lib.optionals (!isObserveOnly) armProblems;
       # A gate that cannot start the watcher accepts no release.
       armProblems =
@@ -396,7 +396,7 @@ let
         );
     in
     lib.optional (facts.activationFiles != [ ])
-      "${name} declares ${lib.concatStringsSep ", " facts.activationFiles}, needed for activation, which neither a convergence nor the fleet deployer sends: clan uploads such a file only at install, in a hand deploy or with `clan vars upload`"
+      "${name} declares ${lib.concatStringsSep ", " facts.activationFiles} as needed for activation, but neither comin nor the fleet deployer uploads such files: clan does so only at install, in a hand deploy or with `clan vars upload`"
     ++ (
       if isEnrolled then
         if c == null then [ "${name} is enrolled but does not enable comin" ] else cominProblems
@@ -573,7 +573,7 @@ let
         unit: asked:
         map (
           other:
-          "${buildHost}'s ${unit} asks for ${other}, which is neither in flake.lib.fleetConvergence.buildNeeds nor in buildNeedsLeftOut"
+          "${buildHost}'s ${unit} depends on ${other}, which is neither in flake.lib.fleetConvergence.buildNeeds nor in buildNeedsLeftOut"
         ) (lib.subtractLists (buildNeeds ++ lib.attrNames leftOut) asked)
       ) asks
     );

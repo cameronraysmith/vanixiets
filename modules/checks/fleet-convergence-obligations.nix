@@ -598,16 +598,16 @@ in
         build-needs-of-another-unit = needsCase null {
           asked.services."acme-nixbot.example".unitConfig.Requires = "redis.service";
         };
-        build-needs-required = needsCase "nixbot-extra.service asks for redis.service" {
+        build-needs-required = needsCase "nixbot-extra.service depends on redis.service" {
           asked.services.nixbot-extra.unitConfig.Requires = "postgresql.service redis.service";
         };
-        build-needs-wanted = needsCase "nixbot.socket asks for redis.service" {
+        build-needs-wanted = needsCase "nixbot.socket depends on redis.service" {
           asked.sockets.nixbot.unitConfig.Wants = [ "redis.service" ];
         };
-        build-needs-bound = needsCase "nixbot-sweep.timer asks for redis.service" {
+        build-needs-bound = needsCase "nixbot-sweep.timer depends on redis.service" {
           asked.timers.nixbot-sweep.unitConfig.BindsTo = "redis.service";
         };
-        build-needs-reason-missing = needsCase "nixbot.service asks for postgresql.target" {
+        build-needs-reason-missing = needsCase "nixbot.service depends on postgresql.target" {
           leftOut = removeAttrs d.buildNeedsLeftOut [ "postgresql.target" ];
         };
 
