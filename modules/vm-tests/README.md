@@ -237,7 +237,8 @@ It uses local `File` storage, so it establishes nothing about R2; a container sh
 All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
 
-`devloop-ingest` runs the collection-path and alert-rule cases, a medium run.
+`devloop-ingest` runs the collection-path and alert-rule cases, a large run.
+The `overlap` case takes about 188 s, because it waits for three receiver polls at 60 s intervals.
 The times of its script:
 - 247.33 s, and 264 s for the whole build, on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`;
 - 266.11 s on 2026-11-30, 89% of its limit;
@@ -247,7 +248,6 @@ The times of its script:
 - 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`;
 - 260.23 s on 2026-12-23 with `releaseRecord`.
 
-The script of `devloop-ingest` stands close to its 300 s limit (266.01 s on 2026-12-24), so a further case goes into another test.
 No case of it reads one journal line twice, as a restart of the collector can.
 That the second copy overwrites the first follows from the tables' primary keys and has not been tested.
 
