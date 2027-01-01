@@ -12,9 +12,9 @@ direnv is installed already; the start file of your shell is left as it is.
 Next steps:
 1. Start a new shell session (to load nix in PATH)
 2. Run 'make verify' to check your installation
-3. Derive your sops age key from your Bitwarden SSH key (first time only):
+3. Run 'nix develop' to enter the development environment
+4. In it, generate your home key on this computer (first time only), never from an SSH key:
    see 'Workstation age key' in packages/docs/src/content/docs/guides/secrets-management.md
-4. Run 'nix develop' to enter the development environment
 
 To enter it whenever you go into this directory, run 'direnv allow' here once.
 --- tmp

@@ -9,8 +9,8 @@
 # on each NixOS host via Bitwarden extraction + SCP.
 #
 # Darwin homes are unaffected: they read ~/.config/sops/age/keys.txt (the
-# mkDefault in base-sops), which holds the person's key derived from their
-# Bitwarden SSH key; see "Workstation age key" in the secrets guide.
+# mkDefault in base-sops), which holds the person's home key, generated on that
+# Mac; see "Workstation age key" in the secrets guide.
 #
 # Each bridged user also gets an assertion that this host's machine key
 # (sops/machines/<host>/key.json) is a recipient of the bridge file, so a host

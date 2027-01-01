@@ -30,9 +30,8 @@ in
       humans = lib.sort (a: b: attachments.${a}.uid < attachments.${b}.uid) (lib.attrNames attachments);
     in
     {
-      # dnscrypt-proxy and fleet-services-trust are imported on every darwin host
-      # so that enabling them is the per-host decision rather than importing
-      # them being it. Both are inert until enabled.
+      # Importing dnscrypt-proxy turns it on. fleet-services-trust is inert
+      # until a host enables it.
       imports = [
         inputs.home-manager.darwinModules.home-manager
         inputs.srvos.darwinModules.server
