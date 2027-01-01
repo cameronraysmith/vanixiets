@@ -427,6 +427,7 @@ magnetite's add the store units, `fleet-alert`, `devloop-pg-grants`, `devloop-re
 An agent assertion requires every listed unit to be a service with an `ExecStart`, and the list to include `opentelemetry-collector` and `otel-envelope`, and on an agent-telemetry host the two agent-session units.
 For every listed unit the module sets `OnFailure=observability-notify@%n.service`, so an instance is named `observability-notify@<unit>.service.service`.
 It also adds two hooks running one script as root: `ExecStartPost=` with mode `start` and `ExecStopPost=` with mode `stop`.
+An assertion refuses `PrivateNetwork` on a listed unit, because systemd applies it to these hooks too, and they could not reach ntfy; `RestrictAddressFamilies` keeps the unit's own program off the network and leaves the hooks alone.
 
 The notifier posts `FAILED <unit> on <host>` to the `fleet-alerts` topic at `https://ntfy.sciexp.internal` and writes a stamp file `/var/lib/observability-notify/<unit>` holding the state `posted`, the time of the episode's first failure in seconds since 1970, and the number of failed runs the notifier was started for.
 While the unit keeps failing, a failed run 23 h or more after the last post posts `STILL FAILING <unit> on <host>` and, on a second line, `since <time> ET; <n> failed runs reported`; other failed runs only raise the number.

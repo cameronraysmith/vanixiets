@@ -48,6 +48,21 @@ in
                   exit 1
                 '';
               };
+              offNetwork =
+                setting:
+                let
+                  reach = pkgs.writeShellScript "reach" ''
+                    : </dev/tcp/127.0.0.1/8099 && : >"/run/reached-by-$1"
+                  '';
+                in
+                {
+                  serviceConfig = setting // {
+                    Type = "oneshot";
+                    ExecStart = "-${reach} %p-itself";
+                    # Run as the module runs its hooks.
+                    ExecStartPost = "-+${reach} %p-hook";
+                  };
+                };
             in
             {
               imports = [ observability-notify ];
@@ -57,6 +72,7 @@ in
                 "devloop-reconcile"
                 "stopped-by-hand"
               ];
+              systemd.sockets.listener.socketConfig.ListenStream = "127.0.0.1:8099";
               systemd.services = {
                 queue-delivery-probe = failing ''
                   [ ! -e /run/repaired ] || exit 0
@@ -66,6 +82,11 @@ in
                   echo "greptimedb-schema: an earlier line" >&2
                   echo "planted by another program" >&2
                 '';
+                # What the resolve hooks reach from a unit that is kept off the
+                # network in one way or the other. Each leaves a file if so.
+                families-restricted = offNetwork { RestrictAddressFamilies = "none"; };
+                network-private = offNetwork { PrivateNetwork = true; };
+                listener.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
                 devloop-reconcile = failing "echo 'devloop-reconcile: planted' >&2";
                 stopped-by-hand = lib.recursiveUpdate (failing "") {
                   serviceConfig = {
@@ -91,6 +112,10 @@ in
                     machine.succeed(f"echo {status} > /run/status")
                     got = notice_of("queue-delivery-probe")
                     assert got == f"FAILED queue-delivery-probe.service on machine\nqueue-delivery-probe: journalctl exited {status}", got
+            with subtest("a resolve hook has the network where only address families are restricted"):
+                machine.succeed("systemctl start listener.socket", "systemctl start families-restricted.service network-private.service")
+                got = machine.succeed("ls /run | grep '^reached-by-'").split()
+                assert got == ["reached-by-families-restricted-hook"], got
             with subtest("a last line that is not the program's own is not sent, nor an earlier one"):
                 got = notice_of("greptimedb-schema")
                 assert got == "FAILED greptimedb-schema.service on machine", got

@@ -66,6 +66,10 @@ in
         )
       ) cfg.units;
 
+      unitsWithoutNetwork = builtins.filter (
+        name: (config.systemd.services.${name}.serviceConfig.PrivateNetwork or false) != false
+      ) cfg.units;
+
       # Each OnCalendar of a timer that starts a notified unit, with its
       # timer's name, unless its last word is UTC or an Area/Location zone.
       localCalendars = lib.concatLists (
@@ -116,10 +120,16 @@ in
       # hour later, so the unit and the post its failure would make skip an
       # hour. With a token, each notified unit's resolve hooks pass tokenFile
       # itself (design D3), which a host overriding a unit's hooks can lose.
+      # `+` takes a hook out of its unit's file system and user, but not out of
+      # a private network, where it cannot reach ntfy.
       config.assertions = [
         {
           assertion = localCalendars == [ ];
           message = "observability-notify: the timers of notified units must name their zone in OnCalendar, as `UTC` or an Area/Location zone: ${builtins.toJSON localCalendars}.";
+        }
+        {
+          assertion = unitsWithoutNetwork == [ ];
+          message = "observability-notify: PrivateNetwork would also cut off the hooks that post RESOLVED; give ${builtins.toJSON unitsWithoutNetwork} RestrictAddressFamilies without AF_INET and AF_INET6 instead.";
         }
       ]
       ++ lib.optional (cfg.tokenFile != null) {

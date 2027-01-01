@@ -71,6 +71,7 @@ On the host that enables the dead-man:
 - the dead-man is ordered after `ntfy-sh`, `caddy` and `tincr-vanixiets` without wanting them.
 
 With a token set, `nixos/observability-notify.nix` requires every notified unit's resolve hooks to run under the token file.
+It refuses `PrivateNetwork` on a notified unit, because those hooks could not reach ntfy then.
 
 `checks.x86_64-linux.ntfy-provisioning` runs the `ntfy-alerter` generator from `system/ntfy-alerter.nix` and cinnabar's `ntfy-alerter-env` generator in the sandbox.
 It checks the rendered token, password hash and cinnabar's access entries before ntfy could refuse them at start.

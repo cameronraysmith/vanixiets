@@ -386,6 +386,7 @@ It establishes:
 Its own sender writes each notice to a file.
 It establishes:
 - that the notice of a listed unit has the last line of the run that failed, and not of an earlier run;
+- that a hook like the one that posts `RESOLVED` reaches the network from a unit with `RestrictAddressFamilies = "none"`, and not from one with `PrivateNetwork`;
 - that a last line the list does not allow is left out, and no earlier line takes its place;
 - that a unit that is not listed has no line;
 - that two suppressed failures of a unit that stays down start one timer, which has one `FAILED` with the last line of the last failed run posted when the 15 minutes are over, and that the next start posts the `RESOLVED`;

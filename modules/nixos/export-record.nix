@@ -68,7 +68,6 @@ in
           MemoryMax = "256M";
           TimeoutStartSec = "4min";
           NoNewPrivileges = true;
-          PrivateNetwork = true;
           PrivateTmp = true;
           ProtectSystem = "strict";
           ProtectHome = true;
