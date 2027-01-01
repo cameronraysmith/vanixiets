@@ -421,7 +421,7 @@ The scan's output counted 28.9 MiB against the scan memory limit, and the larges
 The scan's count grows with the table, about 66 bytes a row.
 On 2026-12-19, over the 10 checks then declared `measured = false`, `ChecksReadyToClassify`'s scan output 121 rows and 64.1 KiB, its largest operator's `peak_mem_used` was 200.5 KiB, and it listed one check.
 
-`fleetAlertRules`'s `withdrawn` keeps a rule rendered and tested but out of the evaluator's and promtool's rules; no rule is withdrawn (`checks/fleet-alert.nix`'s `withdrawnClause`).
+`fleetAlertRules`'s `withdrawn` keeps a rule rendered and tested but out of the evaluator's and promtool's rules; while `flake.lib.sendToLangfuse` is off that is `LangfuseSendFailing`, and otherwise none (`checks/fleet-alert.nix`'s `withdrawnClause`).
 
 ### Weekly test run
 

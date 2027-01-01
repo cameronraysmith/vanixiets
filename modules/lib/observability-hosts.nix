@@ -28,10 +28,13 @@
 # use off the mesh; the NixOS unit keeps flake.lib.agentSessionCollector's
 # default, the 44 of the base row, because its VM tests run it under host
 # names that have no row.
-# A host's `langfuse`, which requires its `agentTelemetry`, also fans that
-# collector's filtered, capped and masked agent spans out to Langfuse Cloud
-# (agent-session-telemetry design D16); the agent role asserts the
-# requirement, and the host must be a recipient of the shared `langfuse` var
+# A host's `langfuse`, which requires its `agentTelemetry`, marks it as one
+# that also fans that collector's filtered, capped and masked agent spans out
+# to Langfuse Cloud (agent-session-telemetry design D16) while
+# flake.lib.sendToLangfuse, the one switch for the fleet, is on. In
+# flake.lib.observabilityHosts the field is true only where both hold, so its
+# readers never read the switch. The agent role asserts the requirement, and
+# the host must be a recipient of the shared `langfuse` var
 # (flake.lib.sharedVarsObligations). magnetite, pyrite and stibnite set both
 # flags; rosegold and argentum neither.
 # A row's `platform` is its host's flake.fleet.hosts class, so the rules
@@ -49,8 +52,9 @@
 # (flake.lib.omnigraphBackup.localRootUnits) only while its host's store is
 # "local", so switching a store changes the row with the host.
 { config, lib, ... }:
-{
-  flake.lib.observabilityHostsFor =
+let
+  # The rows as written below, whose `langfuse` ignores the switch.
+  rowsFor =
     omnigraphStores:
     let
       onlyWithLocalRoot =
@@ -194,8 +198,24 @@
         notifiedUnits = [ "otel-envelope" ];
       };
     };
+in
+{
+  # Whether the hosts whose rows set `langfuse` send to Langfuse Cloud. While
+  # it is off they have no exporter, no scrape of its counters and no keys,
+  # and no evaluator runs the alert rule LangfuseSendFailing.
+  flake.lib.sendToLangfuse = false;
+
+  flake.lib.observabilityHostsFor =
+    omnigraphStores:
+    lib.mapAttrs (_: row: row // { langfuse = row.langfuse && config.flake.lib.sendToLangfuse; }) (
+      rowsFor omnigraphStores
+    );
 
   flake.lib.observabilityHosts = config.flake.lib.observabilityHostsFor config.flake.lib.omnigraphClusterRoots.stores;
+
+  # The table with the switch on, whatever its value. Checks read it, so that
+  # they judge the path to Langfuse Cloud while nothing is sent.
+  flake.lib.observabilityHostsSendingToLangfuse = rowsFor config.flake.lib.omnigraphClusterRoots.stores;
 
   flake.lib.observabilityHostProblems =
     let

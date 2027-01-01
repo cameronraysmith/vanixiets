@@ -1372,8 +1372,13 @@ Removing `alerter` from `ntfy-env` deletes the user and its token at ntfy's next
 
 ## Querying agent sessions
 
-Agent sessions reach two stores: the `agent` database on magnetite, read with `obs-query`, and the Langfuse Cloud project (EU), read with `langfuse-query`.
-Both are read-only from the workstation, and both run from a vanixiets checkout.
+Agent sessions are stored in the `agent` database on magnetite, read with `obs-query`.
+Magnetite, pyrite and stibnite can also send a copy to the Langfuse Cloud project (EU), read with `langfuse-query`.
+They don't at present: `flake.lib.sendToLangfuse` in `modules/lib/observability-hosts.nix`, the one switch for the fleet, is `false`.
+`langfuse-query` still reads what was sent before, for as long as Langfuse keeps it; a session that is missing there is in the `agent` database.
+Set the switch to `true` and deploy the three hosts to send again: the keys, the configuration and the alert rule `LangfuseSendFailing` all follow it.
+
+Both commands are read-only from the workstation, and both run from a vanixiets checkout.
 
 Use `obs-query` for SQL over what the fleet stored: full-text search with `matches_term` over Claude Code's prompts and responses in `agent.session_event`, its commands, tool input and costs there, and omp's spans with tool arguments and results in `agent.agent_span`.
 It is the only store with Claude Code's full content, and it keeps 30 days.
@@ -1402,7 +1407,7 @@ Langfuse Cloud's v4 API has no traces or sessions resource: a trace is the obser
 Its full-text search is the `matches` operator on `input` and `output`, which matches whole tokens, not substrings inside one, and one request can search only one of the two fields.
 
 The app's key is a Viewer key, so Langfuse's server refuses writes too; the collectors' key is an Application key, which can't read or delete.
-The Viewer key is the clan secrets `langfuse-viewer-public-key` and `langfuse-viewer-secret-key`, encrypted to the operator and no machine, and `clan secrets users add-secret <user> <secret>` for both adds another reader; the Application key is the shared clan var `langfuse/{public,secret}-key`, read by magnetite, pyrite and the operator.
+The Viewer key is the clan secrets `langfuse-viewer-public-key` and `langfuse-viewer-secret-key`, encrypted to the operator and no machine, and `clan secrets users add-secret <user> <secret>` for both adds another reader; the Application key is the shared clan var `langfuse/{public,secret}-key`, encrypted to magnetite, pyrite, stibnite and the operator, and deployed to the three hosts only while `flake.lib.sendToLangfuse` is on.
 `langfuse-query` decrypts its key with the caller's own sops age identity at each run and hands it to the CLI in its environment, never an argument or a file, and exits 1 with one line when the identity cannot decrypt it.
 The wrapper also refuses locally: any action off the allow-list, and any of the CLI's global options but `--json`, exits 2 before a request is made, and `checks.x86_64-linux.langfuse-query` refuses every non-GET operation of the packaged CLI's contract and fails if the app reads any key file but the Viewer key's.
 

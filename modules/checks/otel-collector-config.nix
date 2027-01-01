@@ -109,6 +109,24 @@
           magnetite.systemd.services."observability-notify@".environment.OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC
             or null;
       };
+      # The same with flake.lib.sendToLangfuse on, whatever its value, so that
+      # the clauses on Langfuse and their mutants judge that path while
+      # nothing is sent. `input` is judged as the switch stands.
+      sendingInput =
+        let
+          hosts = self.lib.observabilityHostsSendingToLangfuse;
+          sending =
+            (self.nixosConfigurations.magnetite.extendModules {
+              modules = [ { vanixiets.otelCollector.langfuse = lib.mkForce hosts.magnetite.langfuse; } ];
+            }).config;
+        in
+        input
+        // {
+          inherit hosts;
+          settings = sending.services.opentelemetry-collector.settings;
+          agentSettings = sending.vanixiets.otelCollector.agentSessionSettings;
+          agentService = sending.systemd.services.otel-agent-session.serviceConfig;
+        };
 
       # The notifier magnetite deploys, built from the same function the
       # rehearsal below runs.
@@ -1593,7 +1611,7 @@
           ) "R1.2: exponential-histogram conversion missing below store 1.3.0")
         ];
 
-      actual = failures input;
+      actual = failures input ++ failures sendingInput;
 
       # The comin scrape, for fleet convergence: magnetite's collector with
       # comin's enable option set and unset, and the darwin collector rendered
@@ -2633,7 +2651,10 @@
             } i;
         };
         langfuseWithoutFlag = {
-          clauses = [ clause.langfusePath ];
+          clauses = [
+            clause.langfusePath
+            clause.langfuseScrape
+          ];
           mutate =
             i:
             i
@@ -2943,7 +2964,7 @@
           mutate = onAgent { exporters."otlp_http/ingress-traces".sending_queue.num_consumers = 10; };
         };
       };
-      agentRejections = lib.mapAttrs (_: m: failures (m.mutate input)) agentMutants;
+      agentRejections = lib.mapAttrs (_: m: failures (m.mutate sendingInput)) agentMutants;
       agentAccepted = lib.attrNames (
         lib.filterAttrs (
           name: m: !(lib.all (c: builtins.elem c agentRejections.${name}) m.clauses)

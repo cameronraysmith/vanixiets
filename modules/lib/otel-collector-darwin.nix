@@ -1,5 +1,5 @@
 # flake.lib.otelCollectorDarwin { hostName; certFile; keyFile; caFile;
-# fleetExecutables; comin; nixGrpcDaemonMetrics; recordFiles ? …; }: the darwin agent's and
+# fleetExecutables; comin; nixGrpcDaemonMetrics; langfuse ? …; recordFiles ? …; }: the darwin agent's and
 # otelcol-process's configurations as plain attrsets, from flake.lib data and
 # the arguments only, so checks.x86_64-linux.otel-collector-darwin judges
 # them without evaluating a darwin host (design D2, D3, D13). `targets` and
@@ -69,6 +69,9 @@ in
       # nix-grpc-daemon's --metrics-listen address where the host runs the
       # daemon with one, else null; the agent scrapes it.
       nixGrpcDaemonMetrics,
+      # Whether the host sends agent spans to Langfuse Cloud, so the agent
+      # scrapes the daemon's counters of them.
+      langfuse ? flakeLib.observabilityHosts.${hostName}.langfuse,
       # The host's JSON-lines record files shipped into devloop, a name mapped
       # to { file; table; }, as the NixOS agent's devloopRecordFiles: each
       # renders its file_log receiver, its resource processor and a logs
@@ -82,9 +85,8 @@ in
       },
     }:
     let
-      # Where the host's row sends agent spans to Langfuse, the daemon's
-      # telemetry port (modules/darwin/otel-collector-agent.nix).
-      langfuse = flakeLib.observabilityHosts.${hostName}.langfuse;
+      # The agent-session daemon's telemetry port
+      # (modules/darwin/otel-collector-agent.nix).
       agentSessionTarget = "127.0.0.1:8890";
       # comin's exporter, which fleet convergence binds to loopback on its
       # default port.

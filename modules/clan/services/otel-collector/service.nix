@@ -219,20 +219,24 @@ in
                     systemd.services.${agentSessionUnit}.serviceConfig.LoadCredential = credentials;
                   })
                   # Langfuse Cloud's project keys (agent-session-telemetry
-                  # design D16), with the unit's restart on a change.
-                  (lib.optionalAttrs langfuse {
-                    vanixiets.secrets.langfuse = lib.mkMerge [
-                      (langfuseGenerator pkgs)
-                      {
-                        files.public-key.restartUnits = [ "${agentSessionUnit}.service" ];
-                        files.secret-key.restartUnits = [ "${agentSessionUnit}.service" ];
-                      }
-                    ];
-                    systemd.services.${agentSessionUnit}.serviceConfig.LoadCredential = [
-                      "langfuse-public-key:${gens.langfuse.files.public-key.path}"
-                      "langfuse-secret-key:${gens.langfuse.files.secret-key.path}"
-                    ];
-                  })
+                  # design D16), with the unit's restart on a change. This and
+                  # everything else of Langfuse reads the option, so that a
+                  # check can force it.
+                  (lib.optionalAttrs agentTelemetry (
+                    lib.mkIf config.vanixiets.otelCollector.langfuse {
+                      vanixiets.secrets.langfuse = lib.mkMerge [
+                        (langfuseGenerator pkgs)
+                        {
+                          files.public-key.restartUnits = [ "${agentSessionUnit}.service" ];
+                          files.secret-key.restartUnits = [ "${agentSessionUnit}.service" ];
+                        }
+                      ];
+                      systemd.services.${agentSessionUnit}.serviceConfig.LoadCredential = [
+                        "langfuse-public-key:${gens.langfuse.files.public-key.path}"
+                        "langfuse-secret-key:${gens.langfuse.files.secret-key.path}"
+                      ];
+                    }
+                  ))
                 ];
               };
 
@@ -249,6 +253,7 @@ in
             # at 0440 (darwin-agent-session-telemetry design D3, D5).
             darwinModule =
               {
+                config,
                 lib,
                 pkgs,
                 ...
@@ -343,19 +348,21 @@ in
                   # Read by path through basicauth/langfuse's username_file and
                   # password_file; no restartUnits on darwin, the daemon's
                   # LANGFUSE_VAR_SHA256 reloads it instead.
-                  (lib.optionalAttrs langfuse {
-                    vanixiets.secrets.langfuse = lib.mkMerge [
-                      (langfuseGenerator pkgs)
-                      {
-                        files = lib.genAttrs [ "public-key" "secret-key" ] (_: {
-                          owner = "_otelagent";
-                          group = "_otelagent";
-                          mode = "0400";
-                          neededFor = "services";
-                        });
-                      }
-                    ];
-                  })
+                  (lib.optionalAttrs agentTelemetry (
+                    lib.mkIf config.vanixiets.otelCollector.langfuse {
+                      vanixiets.secrets.langfuse = lib.mkMerge [
+                        (langfuseGenerator pkgs)
+                        {
+                          files = lib.genAttrs [ "public-key" "secret-key" ] (_: {
+                            owner = "_otelagent";
+                            group = "_otelagent";
+                            mode = "0400";
+                            neededFor = "services";
+                          });
+                        }
+                      ];
+                    }
+                  ))
                 ];
               };
           };
