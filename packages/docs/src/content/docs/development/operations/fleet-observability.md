@@ -160,10 +160,10 @@ The views reach the store only through Perses' proxy, which adds the `perses` re
 ### Granting and revoking access
 
 Membership of `perses_users` lives in the running Kanidm, not in the repository; `modules/nixos/kanidm.nix` declares the group with no members and `overwriteMembers = false`, so a deploy keeps the members added by hand.
-Change it as `idm_admin` on magnetite, typing the password from `clan vars get magnetite kanidm-idm-admin-password/password` at the login prompt, as the Kanidm runbook (`identity/kanidm.md`) describes:
+Change it as `idm_admin` on your own computer, in the flake's folder of a checkout, whose development shell has the client.
+The [Kanidm runbook](/development/operations/identity/kanidm/#prerequisites) says how to get the password for the login prompt.
 
 ```sh
-ssh magnetite.sciexp.internal
 export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 nix develop -c kanidm group add-members perses_users <account> --name idm_admin
@@ -319,14 +319,16 @@ Every client reads the same file: `ntfy-send` carries it in its closure as a sto
 The root and key are the ones caddy generated on 2026-01-27.
 The operator (crs58) imported them on 2026-11-08 at 15:43:24Z, piping each file from caddy's storage on cinnabar into `CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/<file>`, with `TMPDIR` on a RAM disk that was detached afterwards, so the key's clear text reached no disk.
 The imported root is `CN=Caddy Local Authority - 2026 ECC Root`, SHA-256 fingerprint `7E:78:F6:7C:83:BD:DC:81:51:FF:EB:8F:82:1A:68:5D:02:89:9F:93:27:33:7F:9B:F2:41:9B:F9:3B:AA:2E:82`, valid until 2035-12-06 14:29:17 GMT.
-The key's readers are `machines/cinnabar` and `users/cameron`; the sops users `cameron` and `crs58` hold one age key.
+The key's readers are cinnabar and the sops group `custodians`, which holds the root keys and the recovery key.
 `clan vars generate` cannot mint them: the generator's script only fails, and a generator whose files exist counts as current.
 Never run `clan vars generate` with `--regenerate` on `caddy-root-ca`; replace its files only with `clan vars set`, as the rotation below does.
 
 The key in the repository is a security trade-off.
-It is sops-encrypted to cinnabar's age key and the importing admin's age key, so an encrypted copy lives in every clone and in the forge, and anyone holding one of those private keys, or root on cinnabar, can sign a certificate every `ntfy.sciexp.internal` client trusts.
+It is sops-encrypted to cinnabar's age key and to the keys of `custodians`, so every clone and the forge have an encrypted copy.
+Whoever holds one of those private keys, or root on cinnabar, can sign a certificate that every `ntfy.sciexp.internal` client trusts.
 The alternative was worse: a reinstall of cinnabar without the key would mint a root no client trusts, the operator's phone included.
-The admin key's holder already holds root on cinnabar, and no other sops user is a recipient; adding one to the var gives that person the same power.
+The holder of the root and recovery keys already holds root on cinnabar, and nobody else is a recipient.
+A reader added to the var gets the same power.
 
 ### After a reinstall of cinnabar
 

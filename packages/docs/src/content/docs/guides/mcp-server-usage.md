@@ -121,7 +121,7 @@ claude --mcp-config ~/.mcp/firecrawl.json --help
 
 **JSON syntax errors**:
 - Validate: `jq empty ~/.mcp/<server>.json`
-- Check module syntax: `nix-instantiate --parse modules/home/all/tools/claude-code/mcp-servers.nix`
+- Check module syntax: `nix-instantiate --parse modules/home/ai/claude-code/mcp-servers.nix`
 
 **mcp-prompt-server not working**:
 - Ensure project is built: `ls /path/to/mcp-prompts-server/dist/server.js`

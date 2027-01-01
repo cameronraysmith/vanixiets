@@ -12,7 +12,7 @@ export async function readBootstrapGuide(page: Page) {
   await toc.getByRole("link", { name: "Prerequisites", exact: true }).click();
   await expect(page).toHaveURL(/#prerequisites$/);
   await expect(page.getByRole("heading", { name: "Prerequisites", exact: true })).toBeInViewport();
-  await expect(page.getByText("Physical access or SSH access to the target machine", { exact: true })).toBeVisible();
+  await expect(page.getByText("An account at GitHub, and a connection to the internet", { exact: true })).toBeVisible();
   await page.locator("main").getByRole("link", { name: "Reading paths", exact: true }).click();
   await expect(page).toHaveURL(/\/guides\/reading-paths\/?$/);
   await expect(page.getByRole("heading", { level: 1, name: "Reading paths", exact: true })).toBeVisible();

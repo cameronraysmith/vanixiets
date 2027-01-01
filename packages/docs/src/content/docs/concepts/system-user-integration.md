@@ -24,7 +24,7 @@ This infrastructure supports multiple user patterns optimized for different acce
 
 **Deployment:**
 ```bash
-clan machines update <hostname>  # e.g., clan machines update stibnite
+just activate  # on a Mac; servers take signed releases
 ```
 
 ### Standalone home-manager users
@@ -77,219 +77,103 @@ modules/
         │   └── default.nix
         ├── galena/
         │   └── default.nix
+        ├── magnetite/       # Build server (cameron)
+        │   └── default.nix
+        ├── pyrite/          # Laptop (cameron)
+        │   └── default.nix
         └── scheelite/
             └── default.nix
 ```
 
 ## Configuration patterns
 
+A host's module has what belongs to the machine, and `modules/lib/host-users.nix` has its accounts.
+From both, `modules/system/home-manager-integration.nix` makes the accounts' homes part of the system.
+
 ### Single-user darwin host
 
 **Example**: stibnite (crs58's primary workstation)
 
 ```nix
-# modules/machines/darwin/stibnite/default.nix
-{
-  config,
-  inputs,
-  ...
-}:
-let
-  flakeModules = config.flake.modules.darwin;
-  flakeModulesHome = config.flake.modules.homeManager;
-in
-{
-  flake.modules.darwin."machines/darwin/stibnite" =
-    { config, pkgs, lib, ... }:
-    {
-      imports = [
-        inputs.home-manager.darwinModules.home-manager
-      ]
-      ++ (with flakeModules; [
-        base
-        ssh-known-hosts
-      ]);
+# modules/machines/darwin/stibnite/default.nix (shortened)
+flake.modules.darwin."machines/darwin/stibnite" = {
+  imports = [ config.flake.modules.darwin.darwin-workstation ];
+  networking.hostName = "stibnite";
+};
 
-      networking.hostName = "stibnite";
-      nixpkgs.hostPlatform = "aarch64-darwin";
-
-      # Single-user configuration
-      users.users.crs58 = {
-        uid = 501;
-        home = "/Users/crs58";
-        shell = pkgs.zsh;
-      };
-
-      # Home-Manager configuration
-      home-manager = {
-        useGlobalPkgs = true;
-        useUserPackages = true;
-        users.crs58.imports = [
-          flakeModulesHome."users/crs58"
-          flakeModulesHome.ai
-          flakeModulesHome.core
-          flakeModulesHome.development
-          flakeModulesHome.shell
-        ];
-      };
-    };
-}
+# modules/lib/host-users.nix (shortened)
+flake.fleet.hosts.stibnite.users.crs58 = {
+  primary = true;
+  admin = true;
+  uid = 501;
+};
 ```
-
-**Key points:**
-- Uses deferred module composition pattern with `flake.modules.darwin."machines/darwin/hostname"`
-- Imports darwin modules and home-manager modules via `config.flake.modules.*`
-- Single user defined in machine config with home-manager integration
-- System activation deploys both system and home config
 
 ### Multi-user darwin host
 
 **Example**: blackphos (a reserved name with no machine, kept as the template for the next MacBook: raquel primary, crs58 as admin)
 
 ```nix
-# modules/machines/darwin/blackphos/default.nix
-{
-  config,
-  inputs,
-  ...
-}:
-let
-  flakeModules = config.flake.modules.darwin;
-  flakeModulesHome = config.flake.modules.homeManager;
-in
-{
-  flake.modules.darwin."machines/darwin/blackphos" =
-    { config, pkgs, lib, ... }:
-    {
-      imports = [
-        inputs.home-manager.darwinModules.home-manager
-      ]
-      ++ (with flakeModules; [
-        base
-        ssh-known-hosts
-      ]);
-
-      networking.hostName = "blackphos";
-      nixpkgs.hostPlatform = "aarch64-darwin";
-
-      # Multi-user configuration
-      users.users = {
-        raquel = {
-          uid = 501;
-          home = "/Users/raquel";
-          shell = pkgs.zsh;
-        };
-        crs58 = {
-          uid = 502;
-          home = "/Users/crs58";
-          shell = pkgs.zsh;
-        };
-      };
-
-      # Home-Manager configuration for multiple users
-      home-manager = {
-        useGlobalPkgs = true;
-        useUserPackages = true;
-        users.raquel.imports = [
-          flakeModulesHome."users/raquel"
-          flakeModulesHome.core
-          flakeModulesHome.shell
-        ];
-        users.crs58.imports = [
-          flakeModulesHome."users/crs58"
-          flakeModulesHome.ai
-          flakeModulesHome.core
-          flakeModulesHome.development
-          flakeModulesHome.shell
-        ];
-      };
-    };
-}
+# modules/lib/host-users.nix (shortened)
+flake.fleet.hosts.blackphos.users = {
+  raquel = {
+    primary = true;
+    uid = 506;
+  };
+  crs58 = {
+    admin = true;
+    uid = 502;
+  };
+};
 ```
 
-**Key points:**
-- Uses deferred module composition pattern with `flake.modules.darwin."machines/darwin/hostname"`
-- Multiple users defined in machine config with separate home-manager imports
-- Primary user (raquel) has basic config
-- Admin user (crs58) has full development config
+A Mac has exactly one account with `admin = true`; evaluation fails otherwise.
+A system activation deploys the system and the homes of all these accounts.
 
 ### NixOS server host
 
 **Example**: cinnabar
 
 ```nix
-# modules/machines/nixos/cinnabar/default.nix
-{
-  config,
-  inputs,
-  ...
-}:
-let
-  flakeModules = config.flake.modules.nixos;
-in
-{
-  flake.modules.nixos."machines/nixos/cinnabar" =
-    { config, pkgs, lib, ... }:
-    {
-      imports = [
-        inputs.srvos.nixosModules.server
-        inputs.srvos.nixosModules.hardware-hetzner-cloud
-        inputs.home-manager.nixosModules.home-manager
-      ]
-      ++ (with flakeModules; [
-        base
-        ssh-known-hosts
-      ]);
+# modules/machines/nixos/cinnabar/default.nix (shortened)
+flake.modules.nixos."machines/nixos/cinnabar" = {
+  imports = with config.flake.modules.nixos; [
+    hetzner-cloud
+    base
+    home-manager-integration
+  ];
+};
 
-      networking.hostName = "cinnabar";
-      nixpkgs.hostPlatform = "x86_64-linux";
-      system.stateVersion = "25.05";
-
-      # User configuration managed via clan inventory users service
-      # See: modules/clan/inventory/services/users.nix
-    };
-}
+# modules/lib/host-users.nix (shortened)
+flake.fleet.hosts.cinnabar.users.cameron.shellAndKeysFromUserService = true;
 ```
+
+On NixOS the accounts themselves come from clan's users service (`modules/clan/inventory/services/users/`).
 
 ## User modules
 
 ### User-specific configuration
 
-Each user has a module directory in `modules/home/users/<username>/default.nix`:
+Each user has a folder `modules/home/users/<username>/`, with who they are and which aggregates they take in `meta.nix`, and their own settings in `default.nix`:
 
 ```nix
-# modules/home/users/crs58/default.nix
-{
-  lib,
-  ...
-}:
-{
-  flake.modules.homeManager."users/crs58" =
-    { config, pkgs, lib, flake, ... }:
-    {
-      home.stateVersion = "23.11";
-      home.username = lib.mkDefault "crs58";
-      home.homeDirectory = lib.mkDefault (
-        if pkgs.stdenv.isDarwin then "/Users/${config.home.username}" else "/home/${config.home.username}"
-      );
+# modules/home/users/<username>/meta.nix (shortened)
+flake.users.<username> = {
+  aggregates = config.flake.lib.defaultAggregates;
+  meta.fullname = "<Full Name>";
+  meta.email = "<email>";
+};
 
-      # User-specific settings
-      programs.git.settings = {
-        user.name = "Cameron Smith";
-        user.email = "cameron.ray.smith@gmail.com";
-      };
-
-      # sops-nix user secrets
-      sops = {
-        defaultSopsFile = ../../../../secrets/home-manager/users/crs58/secrets.yaml;
-        secrets = {
-          github-token = { };
-          atuin-key = { };
-        };
-      };
-    };
-}
+# modules/home/users/<username>/default.nix (shortened)
+flake.users.<username>.contentPrivate = config.flake.lib.mkUserContent "<username>" (
+  { ... }:
+  {
+    sops.secrets.github-token = { };
+  }
+);
 ```
+
+`mkUserContent` (`modules/home/users/lib.nix`) adds the state version and the path of the user's secrets file.
 
 ## Secrets management by user type
 
@@ -356,6 +240,8 @@ The NixOS half is the base part `modules/system/sshd-declared-keys.nix`, the exc
 | cinnabar | cameron | cameron | NixOS |
 | electrum | cameron | cameron | NixOS |
 | galena | cameron | cameron | NixOS |
+| magnetite | cameron | cameron | NixOS |
+| pyrite | cameron | cameron | NixOS |
 | scheelite | cameron | cameron | NixOS |
 
 ## When to choose each pattern
@@ -373,14 +259,15 @@ The NixOS half is the base part `modules/system/sshd-declared-keys.nix`, the exc
 
 ## Aggregate-based composition
 
-Users receive features through aggregate imports rather than individual modules:
+Users receive features through aggregates rather than individual modules.
+Each is a module `flake.modules.homeManager.<name>`, and a person's `meta.nix` lists the ones to take:
 
 ```nix
 # Example aggregates
-aggregate-core      # XDG, fonts, SSH, basic tools
-aggregate-ai        # Claude Code, MCP servers, AI tooling
-aggregate-development  # Git, editors, languages
-aggregate-shell     # Zsh, fish, starship, tmux
+core         # XDG, fonts, SSH
+ai           # Claude Code, MCP servers, AI tooling
+development  # Git, editors, zsh, starship
+shell        # Bash, fish, tmux, atuin
 ```
 
 This pattern:

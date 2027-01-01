@@ -56,6 +56,7 @@ export default defineConfig({
         },
       },
       sidebar: [
+        { label: "When something is down", link: "/development/operations/when-something-is-down/" },
         {
           label: "Tutorials",
           items: [{ autogenerate: { directory: "tutorials" } }],
@@ -106,6 +107,11 @@ export default defineConfig({
               label: "Traceability",
               collapsed: true,
               items: [{ autogenerate: { directory: "development/traceability", collapsed: true } }],
+            },
+            {
+              label: "Operations",
+              collapsed: true,
+              items: [{ autogenerate: { directory: "development/operations", collapsed: true } }],
             },
           ],
         },

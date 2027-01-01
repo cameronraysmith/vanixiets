@@ -28,29 +28,23 @@ It also publishes an [apm](https://github.com/microsoft/apm) marketplace of agen
 
 ## Quick Start
 
-> [!WARNING]
-> These commands install the Nix package manager system-wide (multi-user daemon), modify shell initialization files, and apply system configurations. You almost surely don't want to execute them without reading the relevant source.
+This is the configuration of our own computers, and no template.
+Its secrets open only with our keys, and a machine installed from an unchanged copy lets us in.
 
-```bash
-# Clone repository
-git clone https://github.com/sciexp/vanixiets.git
-cd vanixiets
+- **To set up a Mac of our group,** follow [Getting started](https://infra.cameronraysmith.net/guides/getting-started/), which first says what changes on the computer.
+- **For machines of your own with this structure,** read [Keys for your own fleet](https://infra.cameronraysmith.net/guides/keys-for-your-own-fleet/).
+- **To look around,** enter the development shell. It activates no configuration:
 
-# Install Nix, where there is none; then open a new terminal here
-bash scripts/bootstrap.sh
-
-# Enter the development shell
-nix develop
-
-# Activate configuration
-just activate
-```
+  ```bash
+  git clone https://github.com/sciexp/vanixiets.git
+  cd vanixiets
+  bash scripts/bootstrap.sh    # only without Nix; then open a new terminal here
+  nix develop
+  ```
 
 `bash scripts/bootstrap.sh` says what it will change and asks before it does; a Nix that is already there stays as it is, and `--dry-run` installs nothing.
 On a Mac, FileVault does not protect `/nix`, where Nix keeps everything, so keep nothing secret there.
 The script also offers [direnv](https://direnv.net), with which the development shell is entered by itself; `make bootstrap` runs the same script with the yes to direnv already given, and it still asks its other questions.
-
-See the [Getting Started guide](https://infra.cameronraysmith.net/guides/getting-started) for illustrative setup instructions.
 
 ## Features
 

@@ -104,10 +104,11 @@ clan machines update pyrite --target-host "ssh://root@pyrite?ProxyCommand=$dumbp
 
 The ticket is public by design: it is a non-secret var committed to this repository, so anyone holding it reaches pyrite's sshd through iroh's relays.
 SSH authentication is then the only guard, which is why iroh on pyrite requires sshd to accept keys only.
-At the time of writing pyrite's sshd has `PasswordAuthentication = false` and `PermitRootLogin = "prohibit-password"`, and also `KbdInteractiveAuthentication = true` (the NixOS default) with `UsePAM = true`.
-PAM denies every keyboard-interactive attempt, because pyrite's `sshd` auth stack is a single `auth required pam_deny.so`, but a `sufficient` rule added to that stack later (such as a global u2f switch) would open this login path.
-Evidence: `logs/cam109-evidence/7.2-iroh-prereqs-20261117-205427.log` and `docs/notes/development/hardware/pyrite-fido2-login-design.md`.
-The listener is not deployed until `KbdInteractiveAuthentication = false` is in force on pyrite, which removes that path.
+pyrite's sshd does: `PasswordAuthentication` and `KbdInteractiveAuthentication` are `false`, and root logs in only with a key (`PermitRootLogin = "prohibit-password"`).
+The fleet's sshd service (`modules/clan/inventory/services/sshd.nix`) turns keyboard-interactive login off on every NixOS host, because PAM could otherwise accept a password there.
+The check `sshd-no-keyboard-interactive` fails if a host turns it on again.
+The listener is part of pyrite's configuration, and pyrite takes each signed release.
+
 The alternative is to keep the ticket secret: set `clan.core.vars.generators.p2p-ssh-iroh-iroh.files.ticket.secret = lib.mkForce true` in pyrite's configuration and regenerate the generator, so the ticket is stored encrypted for the admins and `clan vars get` decrypts it on stibnite; the commands above are unchanged.
 
 Whether iroh stays is decided by evidence: `clan ssh pyrite` over it succeeding with `tincr-vanixiets` stopped on pyrite and pyrite behind an address-translating router.

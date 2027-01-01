@@ -113,7 +113,7 @@ Terranix creates cloud infrastructure; clan deploys to it.
 # modules/terranix/hetzner.nix - Creates VMs
 resource.hcloud_server.cinnabar = {
   name = "cinnabar";
-  server_type = "cx22";
+  server_type = "cx43";
   # ... VM configuration
 };
 
@@ -132,31 +132,27 @@ Home-manager configures user environments.
 Clan deploys the full machine configuration, which includes home-manager.
 
 ```nix
-# modules/machines/darwin/stibnite.nix
-home-manager.users.crs58 = {
-  imports = with config.flake.modules.homeManager; [
-    aggregate-core
-    aggregate-ai
-    aggregate-development
-  ];
-};
+# modules/home/users/raquel/meta.nix (shortened): the parts of her home
+flake.users.raquel.aggregates = config.flake.lib.defaultAggregates;
+
+# modules/lib/host-users.nix (shortened): the hosts where she has an account
+flake.fleet.hosts.argentum.users.raquel.uid = 503;
 ```
 
 Home-manager configuration is defined OUTSIDE clan, using deferred module composition.
-When you run `clan machines update` (NixOS) or `just activate` (darwin), home-manager activates as part of system activation.
+When a server takes a release, or you run `just activate` on a Mac, home-manager activates as part of system activation.
 Clan doesn't know about home-manager specifically.
 
 ### User secrets (legacy sops tree)
 
 Hand-written user secrets live outside clan vars, in the legacy `.sops.yaml` + `secrets/` tree.
-Each user's home-manager module points sops-nix at that user's file:
+`mkUserContent` (`modules/home/users/lib.nix`) points sops-nix at that user's file, and the user's module names the secrets:
 
 ```nix
-# modules/home/users/crs58/default.nix
-sops = {
-  defaultSopsFile = ../../../../secrets/home-manager/users/crs58/secrets.yaml;
-  secrets.github-token = { };
-};
+# modules/home/users/<user>/default.nix (shortened)
+flake.users.<user>.contentPrivate = config.flake.lib.mkUserContent "<user>" (
+  { ... }: { sops.secrets.github-token = { }; }
+);
 ```
 
 ## Secrets management
@@ -209,7 +205,7 @@ Terranix creates resources, calls clan to deploy NixOS.
 ```
 Deferred modules (define) →  Clan machines (deploy) →  Home-Manager (activates)
 ───────────────────────────────────────────────────────────────────────────────
-modules/home/ai/*.nix      →  clan machines update    →  home-manager switch
+modules/home/ai/*.nix      →  release, just activate  →  home-manager switch
 modules/home/shell/*.nix   →  (part of system config) →  (part of activation)
 ```
 
@@ -239,14 +235,16 @@ Current machines managed by clan:
 
 | Hostname | Type | Platform | Role | Deployment |
 |----------|------|----------|------|------------|
-| stibnite | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `with-root-key clan vars upload --directory`) |
+| stibnite | Darwin laptop | aarch64-darwin | Workstation | `just activate`, and signed releases (machine key via `with-root-key clan vars upload --directory`) |
 | blackphos | Darwin laptop, reserved name with no machine | aarch64-darwin | Template for the next MacBook | none until a machine takes the name |
-| rosegold | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
-| argentum | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
-| cinnabar | NixOS VPS | x86_64-linux | Server, name server of the private network | `clan machines update` |
-| electrum | NixOS VPS | x86_64-linux | Server | `clan machines update` |
-| galena | NixOS GCP | x86_64-linux | CPU compute | `clan machines update` |
-| scheelite | NixOS GCP | x86_64-linux | GPU compute | `clan machines update` |
+| rosegold | Darwin laptop | aarch64-darwin | Workstation | `just activate`, and signed releases (machine key via `just host update-ask`) |
+| argentum | Darwin laptop | aarch64-darwin | Workstation | `just activate`, and signed releases (machine key via `just host update-ask`) |
+| cinnabar | NixOS VPS | x86_64-linux | Server, name server of the private network | signed releases |
+| magnetite | NixOS VPS | x86_64-linux | Build server, name server of the private network | signed releases |
+| pyrite | NixOS laptop | x86_64-linux | Workstation | signed releases |
+| electrum | NixOS VPS | x86_64-linux | Server | switched off |
+| galena | NixOS GCP | x86_64-linux | CPU compute | switched off |
+| scheelite | NixOS GCP | x86_64-linux | GPU compute | switched off |
 
 ## Potential misconceptions to avoid
 

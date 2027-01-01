@@ -5,6 +5,10 @@ sidebar:
   order: 3
 ---
 
+:::note
+To set up a new Mac, follow [Getting started](/guides/getting-started/): it is the complete way, and has the key and the secrets in their place.
+:::
+
 This tutorial teaches you how secrets management works in this infrastructure.
 You'll understand the two places secrets live, generate your own age key, and set up user secrets that deploy with your configuration.
 
@@ -22,8 +26,9 @@ After this tutorial, you will understand:
 
 Before starting, you should have:
 
-- Completed the [Bootstrap to Activation Tutorial](/tutorials/bootstrap-to-activation)
-- Your machine activated and working
+- Done Steps 1 to 3 of the [Bootstrap to Activation Tutorial](/tutorials/bootstrap-to-activation), so that you are in the development shell
+
+The machine need not be activated yet: on a new one, make the key and the secrets first, because activation needs them.
 
 ## Estimated time
 
@@ -36,7 +41,9 @@ Adding new secrets takes 5-10 minutes once you understand the workflow.
 
 **Clan vars** holds machine and generated secrets on every host, NixOS and darwin alike: SSH host keys, keys of the private network, service credentials and certificates.
 Clan generates them (`clan vars generate`) and encrypts them to each machine's own age key, its *machine key*.
-A machine reads them with that key from `/var/lib/sops-nix/key.txt`, which clan installs: `clan machines update` does it for NixOS hosts, and darwin hosts, which are activated locally with `just activate`, need `clan vars upload <host>` once.
+A machine reads them with that key from `/var/lib/sops-nix/key.txt`.
+On a server, clan installs the key with the system.
+A Mac is activated locally with `just activate`, and somebody with a root key installs its key once.
 
 **The legacy sops tree** (`.sops.yaml` and `secrets/`) holds secrets people write by hand, chiefly each user's home-manager secrets in `secrets/home-manager/users/<user>/secrets.yaml`.
 Your home decrypts them during home-manager activation with your *home* key in `~/.config/sops/age/keys.txt`, generated in your account on that workstation.
@@ -48,9 +55,9 @@ The two YubiKey root keys and the post-quantum recovery key (`&recovery`, kept i
 
 | Aspect | Darwin (macOS) | NixOS |
 |--------|----------------|-------|
-| Clan vars | Active; machine key installed by `clan vars upload <host>` | Active; machine key installed by `clan machines update` |
+| Clan vars | Active; machine key installed once with a root key | Active; machine key installed with the system |
 | User secrets | sops-nix, personal key in `~/.config/sops/age/keys.txt` | sops-nix, personal key delivered by `hm-sops-bridge` |
-| Deployment | `just activate` (checks the machine key first) | `clan machines update <machine>` |
+| Deployment | `just activate` (checks the machine key first) | a signed [release](/development/operations/releasing/) |
 
 For the complete architecture reference, see [Clan Integration: Secrets Management](/concepts/clan-integration#secrets-management) and the [Secrets Management Guide](/guides/secrets-management).
 
@@ -106,11 +113,12 @@ creation_rules:
 ```
 
 Every rule lists the two root keys and `*recovery`, with which the file is maintained.
-The correspondence check requires every anchor to be named after a `flake.secretRotation.readerKeys` entry (`modules/lib/secret-rotation/`) and to equal its recipient, so record your key there first, as `<user>-home-<host>`: its recipient, type `mlkem768-x25519`, custody, holder and roles.
+The correspondence check requires every anchor to be named after a `flake.secretRotation.readerKeys` entry (`modules/lib/secret-rotation/`) and to equal its recipient.
+So record your key there first, as `<user>-home-<host>`: its recipient, type `mlkem768-x25519`, custody, holder and roles.
+In the same folder, `operator.nix` also lists each such key as `outside:reader-<user>-home-<host>`.
 
-```bash
-nix build .#checks.x86_64-linux.sops-correspondence
-```
+nixbot runs the check `sops-correspondence` on your pull request.
+It is built on x86_64 Linux, so a Mac without a Linux builder cannot build it.
 
 ## Step 4: Create your first secret
 
@@ -130,27 +138,38 @@ some-api-key: <value>
 Check it without printing values:
 
 ```bash
-yq 'del(.sops) | keys' secrets/home-manager/users/yourname/secrets.yaml   # key names only
+jaq 'del(.sops) | keys' secrets/home-manager/users/yourname/secrets.yaml   # key names only
+export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt    # on a Mac that was never activated
 sops -d secrets/home-manager/users/yourname/secrets.yaml >/dev/null && echo "decrypts"
 ```
 
 ## Step 5: Integrate secrets with home-manager
 
-In your user module (`modules/home/users/yourname/default.nix`) point sops-nix at the file and declare the secrets; the key file location is set for every home in `modules/home/base/sops.nix`:
+Declare the secrets in your user module, `modules/home/users/yourname/default.nix`.
+`mkUserContent` points sops-nix at your file, and `modules/home/base/sops.nix` sets the key's location for every home:
 
 ```nix
-sops = {
-  defaultSopsFile = ../../../../secrets/home-manager/users/yourname/secrets.yaml;
-  secrets = {
-    github-token = { };
-    some-api-key = { };
-  };
-};
+{ config, ... }:
+{
+  flake.users.yourname.contentPrivate = config.flake.lib.mkUserContent "yourname" (
+    { ... }:
+    {
+      sops.secrets = {
+        github-token = { };
+        some-api-key = { };
+      };
+    }
+  );
+}
 ```
+
+Each secret also needs an entry in `flake.secretRotation.secrets`, as in `modules/home/users/raquel/default.nix`; without it the check `secret-rotation-registry` fails.
 
 Reference a secret by its decrypted path, `config.sops.secrets.github-token.path`, never by its value.
 
 ### Activate and verify
+
+Before the first time, read [what activation changes](/guides/getting-started#before-the-first-activation); then, on a Mac:
 
 ```bash
 just activate
@@ -187,7 +206,7 @@ Your key is not a recipient of the file:
 
 ```bash
 age-keygen -y ~/.config/sops/age/keys.txt                         # your public keys
-yq '.sops.age[].recipient' secrets/home-manager/users/yourname/secrets.yaml   # the file's recipients
+jaq '.sops.age[].recipient' secrets/home-manager/users/yourname/secrets.yaml   # the file's recipients
 ```
 
 If your anchor is right but the file predates it, ask the person who holds a root key to run `just secrets update-all-keys`.

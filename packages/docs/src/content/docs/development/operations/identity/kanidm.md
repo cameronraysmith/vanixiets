@@ -18,9 +18,13 @@ Kanidm is the chosen IdP for magnetite, selected over several alternatives.
 
 ### Prerequisites
 
-- SSH access to `magnetite.sciexp.internal` (tincr mesh).
+- For the disaster recovery below only: SSH access to `magnetite.sciexp.internal` (tincr mesh).
 - Access to the `idm_admin` clan-vars password from the workstation or its deployed file on magnetite.
-- A working `nix develop` shell for the Kanidm CLI; the examples below run it on magnetite rather than assuming the client is in the system profile.
+- A checkout of this repository on your own computer.
+
+Run every `nix develop -c kanidm` command below on your own computer, in the folder of that checkout that has `flake.nix`.
+The development shell brings the client, and the server's address is public.
+On magnetite the commands fail, unless you stand in a checkout there: the client is not installed on the server.
 
 On the authorized workstation, copy the admin password from clan vars to the clipboard.
 Run this in the flake's folder of a fresh clone ([why a fresh one](/guides/secrets-management#where-this-flake-is-a-folder-of-a-larger-repository)):
@@ -40,7 +44,6 @@ The end-to-end CLI sequence for adding a new household member who needs matrix a
 Precondition: the admin is authenticated to the kanidm CLI as `idm_admin`.
 
 ```bash
-ssh magnetite.sciexp.internal
 export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 
@@ -49,6 +52,9 @@ nix develop -c kanidm person update <user> --mail <email>
 nix develop -c kanidm person credential create-reset-token <user>
 nix develop -c kanidm group add-members matrix_users <user>
 ```
+
+**Before you send the reset link, call the person on a number that you already have.**
+Whoever opens the link gets the account.
 
 Notes on each step:
 
@@ -72,10 +78,13 @@ A successful sign-in confirms the full chain: passkey registration, OIDC discove
 
 The recovery path when a user has lost their passkey, their reset-token URL has expired, and they have no other credentials registered.
 
+**Call the person first, on a number that you already have.**
+Whoever writes that a passkey is lost may be somebody else, and the link gives them the account.
+
 The preferred path is to issue a fresh reset-token URL:
 
 ```bash
-ssh magnetite.sciexp.internal
+export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 nix develop -c kanidm person credential create-reset-token <user>
 ```
@@ -132,7 +141,6 @@ These are deployment prerequisites, not claims that the client is already live.
 After obtaining the `idm_admin` password on the workstation as above:
 
 ```bash
-ssh magnetite.sciexp.internal
 export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 nix develop -c kanidm person get cameron --name idm_admin
