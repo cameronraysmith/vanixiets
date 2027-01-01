@@ -1,6 +1,6 @@
 ---
 name: preferences-documentation
-description: Documentation conventions, covering a project's book and the presentation that opens it, the order of its contents, README files, decision records, working notes, how a text is checked against its source, how the AMDiRE-shaped docs/development/ tree relates to an openspec/ corpus, and where a satisfaction argument belongs. Load when writing, reordering, cutting or reviewing documentation, or when deciding whether content belongs in docs/, in a README or in the openspec/ corpus.
+description: Documentation conventions, covering a project's book and the presentation that opens it, the order of its contents, README files, decision records, working notes, how a text is checked against its source, when a project needs the AMDiRE-shaped docs/development/ tree, how docs/ relates to an openspec/ corpus, and where a satisfaction argument belongs. Load when writing, reordering, cutting or reviewing documentation, or when deciding whether content belongs in docs/, in a README or in the openspec/ corpus.
 ---
 
 # Documentation
@@ -9,7 +9,7 @@ There are three kinds of documentation, and none of them is written for agents o
 
 - **The book** in `docs/`: for whoever uses, runs, studies or develops the project.
 - **`README.md` files** in the source tree: what someone must know to work in that directory.
-- **Development documentation** in `docs/development/`, in the shape of [AMDiRE](https://arxiv.org/abs/1611.10024): context (why), requirements (what), architecture (how), and the links between them.
+- **Requirements documentation** in `docs/development/`, in the shape of [AMDiRE](https://arxiv.org/abs/1611.10024), only where somebody needs it: context (why), requirements (what), architecture (how), and the links between them.
 
 Agents read whichever serves the task, so everything an agent needs is something a human can read.
 `preferences-prose-clarity` governs the prose in all three.
@@ -118,25 +118,28 @@ In a README such a drawing stands right after the sentence that says what the pl
 - **SVG where position carries meaning**, or where Mermaid cannot draw it: steps side by side, a screen, a timeline. Include the file as an image. It takes no colors from the page, so give it a background of its own. If it also has colors for a dark scheme, look at it on a light and on a dark page, since the scheme it is given need not be the theme the reader chose on the forge.
 - **Say in words what the drawing shows**, in a sentence beside it and, for an SVG, in its `alt` text. The words serve whoever does not see the drawing, and a search.
 
-## Development documentation
+## Requirements documentation
+
+`docs/development/` in the shape of AMDiRE exists where somebody needs it who does not read the code or the specifications, such as a customer or an auditor, and there from the beginning.
+Nobody begins it only because the shape exists.
+Without it, requirements stand where the project keeps them, in `openspec/`, a formal specification or the issue tracker, and the architecture is a part of the book.
+A folder `development/` with pages of the book for those who work on the project has only the name in common with this shape.
 
 ```
 docs/development/
-├── index.md
-├── context/         # index.md, context.md: problem domain, stakeholders, objectives
-├── requirements/    # index.md with the traceability matrix, requirements.md
-├── architecture/    # index.md, architecture.md, adrs/
-└── traceability/    # index.md, testing.md, satisfaction.md
+├── context/         # problem domain, stakeholders, objectives
+├── requirements/    # with the traceability matrix in index.md
+├── architecture/    # architecture.md, adrs/
+└── traceability/    # testing.md, satisfaction.md
 ```
 
-- Many projects begin with `docs/development/` only and add the book later.
-- Each document starts as one file. When it grows, split it by its major subsections into files with descriptive names (`context.md` into `stakeholders.md`, `objectives.md`, `constraints.md`), and make `index.md` the table of contents. When that is not enough, add directory levels.
 - Keep requirements, architecture decisions and the changes that implement them linked in both directions.
 - The world/machine boundary does not coincide with these directories: a requirement about the world alone has no place in `requirements/`, and `architecture.md` mixes specification with what lies below it. Before you decide which directory a passage belongs in, read `preferences-requirements-engineering` §"The shear against AMDiRE", which also says how to repair it with a designation table; `ubiquitous-language` has the record for each term.
 
 ## Architecture decision records
 
-They live in `docs/development/architecture/adrs/`.
+They stand in one directory: `docs/decisions/`, or `docs/development/architecture/adrs/` in a project with requirements documentation.
+A record stays as long as it explains something that somebody could otherwise undo by mistake, or something cites it. After that it goes to git history.
 Read [references/adr-conventions.md](references/adr-conventions.md) before you write, review or supersede one.
 
 ## Working notes
@@ -160,10 +163,11 @@ This section applies only to repositories that use OpenSpec.
 
 A repository never contains two committed copies of the same information.
 Everything normative, transactional or derived from a delta lives under `openspec/`: requirements in `openspec/specs/` (changed only through a change's deltas), the record of the work with its issues, pull requests and decisions in `openspec/changes/`, and in `openspec/changes/archive/` once it is complete.
-The tree `docs/development/` is a view of that corpus, not a second place for it.
-Most of what the tree would otherwise repeat is rendered at build time and never committed.
+The documentation is a view of that corpus, not a second place for it.
+Most of what it would otherwise repeat is rendered at build time and never committed.
 
-One projection is committed, because it says something the corpus does not: the satisfaction argument, `docs/development/traceability/satisfaction.md`.
+One projection is committed, because it says something the corpus does not: the satisfaction argument, `satisfaction.md`.
+It stands where the project's OpenSpec schema writes it, by default under `docs/development/traceability/`; whoever moves it changes the schema in the same commit.
 Regenerate it as a whole when a change is archived, and never patch it: a patched table collects exactly the staleness it exists to prevent.
 It lives in the documentation tree because nothing in OpenSpec would write or validate it: outside a change's own directory OpenSpec writes only `openspec/specs/`, and only from deltas.
 
@@ -214,11 +218,10 @@ Update documentation in the same session as the code, in commits of its own besi
 
 | What changed | What to update |
 |---|---|
-| problem domain, stakeholders | `docs/development/context/` |
-| requirements | `docs/development/requirements/`; with OpenSpec, a change's delta specs instead |
-| design, components, technology | `docs/development/architecture/`, and the book's part on it |
-| test strategy, validation | `docs/development/traceability/` |
 | behavior | the book's page, its slide if it has one, and the root `README.md` |
+| design, components, technology | the book's part on architecture, and a decision record where one is due |
+| requirements | with OpenSpec, a change's delta specs; otherwise `docs/development/requirements/`, where that exists |
+| problem domain, test strategy | `docs/development/`, where that exists |
 | status of the work | nothing in `docs/` |
 
 Remove, merge and rework documentation wherever it no longer matches the code.
