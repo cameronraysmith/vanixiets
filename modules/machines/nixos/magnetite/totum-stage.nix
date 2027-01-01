@@ -4,7 +4,12 @@
 # with ironstar's stage is in modules/lib/stages.nix.
 { config, ... }:
 let
-  inherit (config.flake.lib) books hosts stages;
+  inherit (config.flake.lib)
+    books
+    hosts
+    stages
+    totumLinkedHosts
+    ;
   name = "totum-stage";
   domain = "totum.${books.zone}";
   address = "https://${domain}";
@@ -95,10 +100,12 @@ in
             TOTUM_LISTEN = "127.0.0.1:${toString port}";
             TOTUM_ADDRESS = address;
             TOTUM_SCORES_ADDRESS = "https://files.${domain}";
+            TOTUM_LINKED_HOSTS = totumLinkedHosts;
             TOTUM_SIGN_IN_SERVER = "https://${config.vanixiets.rauthy.main.domain}/auth/v1/";
             TOTUM_SIGN_IN_CLIENT = name;
             TOTUM_SIGN_IN_SECRET_FILE = "%d/client";
             TOTUM_SIGN_IN_ADMIN = config.vanixiets.rauthy.main.administratorId;
+            TOTUM_SIGN_IN_ACCOUNT_PAGE = "https://${config.vanixiets.rauthy.main.domain}/auth/v1/account";
           }
           // reporting.environment;
           serviceConfig = stages.hardening // {
@@ -164,7 +171,12 @@ in
         backchannel_logout_uri = "${address}/sign-out/server";
         flows_enabled = [ "authorization_code" ];
         challenges = [ "S256" ];
-        scopes = [ "openid" ];
+        # totum shows everybody their own name and email address.
+        scopes = [
+          "openid"
+          "profile"
+          "email"
+        ];
         # totum takes `mfa` in a token for a passkey, which holds only while the
         # server admits no account without one.
         force_mfa = true;

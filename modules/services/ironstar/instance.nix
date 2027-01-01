@@ -40,6 +40,12 @@ let
           default = null;
           description = "Id at that server, its `sub`, of the account that may always use ironstar and gives others their rights. The id exists only once the account does; until it stands here nobody can give a right.";
         };
+        accountPage = mkOption {
+          type = types.nullOr (types.strMatching "https://[^[:space:]]+");
+          default = null;
+          description = "Where people manage their accounts at that server. ironstar's account menu links it; without it the entry is missing. A version that does not know the setting ignores it.";
+          example = "https://auth.example.org/auth/v1/account";
+        };
       };
 
       signsIn = config.signIn != null;
@@ -87,6 +93,9 @@ let
             }
             // lib.optionalAttrs (config.signIn.admin != null) {
               IRONSTAR_SIGN_IN_ADMIN = config.signIn.admin;
+            }
+            // lib.optionalAttrs (config.signIn.accountPage != null) {
+              IRONSTAR_SIGN_IN_ACCOUNT_PAGE = config.signIn.accountPage;
             }
           );
         };
@@ -177,7 +186,12 @@ let
                   backchannel_logout_uri = "${address}/sign-out/server";
                   flows_enabled = [ "authorization_code" ];
                   challenges = [ "S256" ];
-                  scopes = [ "openid" ];
+                  # ironstar shows everybody their own name and email address.
+                  scopes = [
+                    "openid"
+                    "profile"
+                    "email"
+                  ];
                   # ironstar takes `mfa` in a token for a passkey, which holds
                   # only while the server admits no account without one.
                   force_mfa = true;

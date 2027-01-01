@@ -192,7 +192,10 @@
                 administrator = "root@example.org";
                 clients = {
                   ironstar = config.vanixiets.ironstar.example.registration;
-                  ironstar-trial = config.vanixiets.ironstar.trial.registration;
+                  # ironstar asks for two scopes more than this client may have.
+                  ironstar-trial = config.vanixiets.ironstar.trial.registration // {
+                    scopes = [ "openid" ];
+                  };
                 };
               };
               services.nginx.virtualHosts = {

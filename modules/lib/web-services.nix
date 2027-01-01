@@ -133,7 +133,7 @@ in
           text = ''"db_healthy":true,"cache_healthy":true'';
         };
       };
-      # The form of the sign-in page of both apps. It shows that the program
+      # The button for signing in, which both apps show there. It shows that the program
       # answers, not which of the two, nor that its database does.
       "ironstar.scientistexperience.net" = {
         host = "magnetite";

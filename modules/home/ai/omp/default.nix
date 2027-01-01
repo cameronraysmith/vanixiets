@@ -809,6 +809,10 @@ in
       programs.omp.settings.prewalk.into = lib.mkDefault "@default";
       programs.omp.settings.task.autoParallel = lib.mkDefault "on";
       programs.omp.settings.act.enabled = lib.mkDefault "off";
+      # omp's default "auto" turns on once a native judge is available, and the
+      # dialog it then makes of an agent's closing question holds back messages
+      # from other sessions until someone answers it.
+      programs.omp.settings.features.yieldToAsk = lib.mkDefault "off";
       # Any agent picks a task call's model from the allow list, which names
       # each model by its exact provider/model id and leaves Fable out, since
       # only a person picks it. omp grants a listed model only when it is the
