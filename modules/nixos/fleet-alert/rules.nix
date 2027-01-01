@@ -71,9 +71,11 @@
 # ConvergenceHeldOrWaiting, HandDeployUnfinished,
 # ConvergenceWaitingForKey, ReleaseAwaited,
 # DeployHeadUnverified, SshLoginWithUndeclaredKey,
-# TernAttachWithUndeclaredKey, SshLoginRecordSilent and MergeQueueDeaf read
+# TernAttachWithUndeclaredKey, SshLoginRecordSilent, MergeQueueDeaf,
+# CommitTitlesUnidiomatic and CommitTitleRecordSilent read
 # devloop's ci_build, eval_run, ci_attribute, runtime_test_result,
-# deploy_record, release, deploy_head and login_event in SQL, which promtool
+# deploy_record, release, deploy_head, login_event, commit_title and
+# main_event in SQL, which promtool
 # cannot parse;
 # vmTests.x86_64-linux.devloop-ingest's burnRule, ietsHealthRule,
 # runtimeRules, convergenceRule and releaseRecord cases and
@@ -664,12 +666,12 @@ in
           "person"
         ]) "fleetAlertRules: ${r.alert}'s audience must be agents or person";
         assert lib.assertMsg (audience == "agents" || !(r ? tellPersonAfter || r ? tellNow))
-          "fleetAlertRules: ${r.alert} is for a person from the start, so it has no tellPersonAfter or tellNow";
+          "fleetAlertRules: ${r.alert} has the audience person, so it must not set tellPersonAfter or tellNow";
         assert lib.assertMsg (
           audience == "person" || r.severity != "critical"
         ) "fleetAlertRules: ${r.alert} is critical, so it must be for a person";
         assert lib.assertMsg (!(r.tableMayBeAbsent or false) || r.language or "promql" == "sql")
-          "fleetAlertRules: ${r.alert} is no SQL rule, so it has no tableMayBeAbsent: a PromQL query of a missing series answers without one";
+          "fleetAlertRules: ${r.alert} is not an SQL rule, so it must not set tableMayBeAbsent: a PromQL query of a missing series returns an empty result without it";
         # Outside its window a rule has no answer, so its episodes end there.
         assert lib.assertMsg
           (
@@ -678,7 +680,7 @@ in
               !(r ? window) && (r.tellPersonAfter or "24h") != null && seconds (r.tellPersonAfter or "24h") > 0
             )
           )
-          "fleetAlertRules: ${r.alert} is for agents, so it needs a tellPersonAfter that comes, and no window";
+          "fleetAlertRules: ${r.alert} has the audience agents, so its tellPersonAfter must be a positive duration and it must not set a window";
         {
           inherit audience;
           presence = [ ];
@@ -748,7 +750,7 @@ in
           expr = "max by (host_name, zpool) (vanixiets_zpool_data_errors) > 0 or max by (host_name, zpool) (vanixiets_zpool_device_errors) > 0";
           for = "10m";
           severity = "warning";
-          annotations.summary = "A ZFS pool reports data errors, or read, write or checksum errors on its devices, the message's zpool naming it; run zpool status -v <pool> on the host, which lists the files a data error affects. An entry with no file list is cleared by two clean scrubs (zpool scrub <pool>), and the panel \"Time since last ZFS scrub\" of the dashboard \"Host health\" shows when the last one ended";
+          annotations.summary = "A ZFS pool reports data errors, or read, write or checksum errors on its devices; the label zpool names the pool. Run zpool status -v <pool> on the host, which lists the files a data error affects. An entry with no file list is cleared by two clean scrubs (zpool scrub <pool>), and the panel \"Time since last ZFS scrub\" of the dashboard \"Host health\" shows when the last one ended";
           presence = map (presence nixosHosts) [
             "vanixiets_zpool_data_errors"
             "vanixiets_zpool_device_errors"
@@ -767,7 +769,7 @@ in
           expr = poolRatio + " > 0.75";
           for = "30m";
           severity = "warning";
-          annotations.summary = "A ZFS pool is more than 75 % allocated, the message's zpool naming it; ${poolAdvice}";
+          annotations.summary = "A ZFS pool, named by the label zpool, is more than 75 % allocated; ${poolAdvice}";
           presence = [ (presence nixosHosts "vanixiets_zpool_capacity_ratio") ];
         }
         {
@@ -777,7 +779,7 @@ in
           expr = poolRatio + " > 0.85";
           for = "10m";
           severity = "critical";
-          annotations.summary = "A ZFS pool is more than 85 % allocated, the message's zpool naming it, and every dataset without a reservation on it fails writes once it is full; ${poolAdvice}";
+          annotations.summary = "A ZFS pool, named by the label zpool, is more than 85 % allocated, and every dataset without a reservation on it fails writes once it is full; ${poolAdvice}";
           presence = [ (presence nixosHosts "vanixiets_zpool_capacity_ratio") ];
         }
         # zpool-probe writes each dataset's USED and quota where the quota
@@ -794,7 +796,7 @@ in
           expr = "max by (host_name, dataset) (vanixiets_zfs_dataset_used_bytes) / max by (host_name, dataset) (vanixiets_zfs_dataset_quota_bytes) > 0.85 unless on (host_name, dataset) vanixiets_zfs_dataset_quota_bytes{host_name=\"${storeDisk.host}\", dataset=\"${storeDisk.dataset}\"}";
           for = "15m";
           severity = "warning";
-          annotations.summary = "A ZFS dataset's USED, its children and snapshots included, is above 85 % of its quota, the message's dataset naming it; statfs on its mount counts neither, so the file-system rules see it late. zfs list -o space -r <dataset> on the host shows what holds it, and the panel \"ZFS dataset quota usage\" of the dashboard \"Host health\" shows its history";
+          annotations.summary = "The USED value of a ZFS dataset, named by the label dataset, is above 85 % of its quota. It includes child datasets and snapshots, which statfs on the mount does not count, so the file-system alerts fire later. zfs list -o space -r <dataset> on the host shows what holds it, and the panel \"ZFS dataset quota usage\" of the dashboard \"Host health\" shows its history";
         }
         {
           alert = "FilesystemFillingWarn";
@@ -855,7 +857,7 @@ in
           expr = "vanixiets_nix_store_relief_helped_runs_last_day > 3";
           for = "0s";
           severity = "warning";
-          annotations.summary = "The Nix store's disk had to be cleaned more than three times in a day. Each time it helped, so nothing stands still, but something fills the disk faster than the hourly collection empties it: see what the builds leave behind, or give the store more room";
+          annotations.summary = "Extra garbage collections had to free space on the Nix store's disk more than three times in a day. Each of them freed enough, so builds are not blocked, but the disk fills faster than the hourly garbage collection frees it: check what the builds leave behind, or enlarge the store's disk";
           presence = [ (presence [ storeDisk.host ] "vanixiets_nix_store_relief_helped_runs_last_day") ];
         }
         # smartctl_exporter declares these fields counters, and the store
@@ -1077,7 +1079,7 @@ in
           expr = "time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600";
           for = "10m";
           severity = "warning";
-          annotations.summary = "The last complete off-host copy of the part named below is over 36 h old; a part of this host without this alert has a newer one. For part postgresql check restic-backups-postgresql's journal and timer, for part service-files restic-backups-service-files', for any other part <part>-backup-check's journal first (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
+          annotations.summary = "The last complete off-host backup of the part named below is over 36 h old. Parts of this host that have no such alert have a newer one. For part postgresql, check the journal and timer of restic-backups-postgresql; for part service-files, those of restic-backups-service-files; for any other part, first the journal of <part>-backup-check (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
         }
         # omnigraph-probe (flake.modules.nixos.omnigraph-probe) writes
         # omnigraph-server's readiness every minute: 0 while /readyz answers
@@ -1176,7 +1178,7 @@ in
           }";
           for = "1h";
           severity = "info";
-          annotations.summary = "R2 usage is projected past a cost edge this billing period: class A or B operations past the free tier (${toString r2.freeTier.classA} and ${toString r2.freeTier.classB}; each further million costs \$${builtins.toJSON r2.pricing.classAPerMillion} or \$${builtins.toJSON r2.pricing.classBPerMillion}), or storage past the ${toString r2.storageBudgetGBMonth} GB-month budget; see the dashboard \"Object storage\"";
+          annotations.summary = "R2 usage is projected to exceed a cost threshold this billing period: class A or B operations past the free tier (${toString r2.freeTier.classA} and ${toString r2.freeTier.classB}; each further million costs \$${builtins.toJSON r2.pricing.classAPerMillion} or \$${builtins.toJSON r2.pricing.classBPerMillion}), or storage past the ${toString r2.storageBudgetGBMonth} GB-month budget; see the dashboard \"Object storage\"";
           presence = map (presence r2Hosts) [
             "vanixiets_r2_operations"
             "vanixiets_r2_billing_period_start_timestamp_seconds"
@@ -1277,7 +1279,7 @@ in
           expr = "ceil((${secretEndSeries} - time()) / 86400) <= 14";
           for = "0s";
           severity = "warning";
-          annotations.summary = "The issuer of this secret ends its value on the date in ends, and the value is the days left. Issue a new one before then and record its end date as `ends` of the secret's entry in flake.secretRotation, whose place says where it is issued; `nix run .#secret-rotation-report` prints the steps once it is due. This resolves when magnetite is deployed with the later date";
+          annotations.summary = "This secret expires at its issuer on the date in the label ends; the alert's value is the number of days left. Issue a new secret before then and record its expiry date as `ends` in the secret's entry in flake.secretRotation, whose field `place` names where it is issued; `nix run .#secret-rotation-report` prints the steps once rotation is due. This alert resolves when magnetite is deployed with the later date";
         }
         {
           alert = "SecretValueEnded";
@@ -1286,7 +1288,7 @@ in
           expr = "floor((time() - ${secretEndSeries}) / 86400) >= 0";
           for = "0s";
           severity = "warning";
-          annotations.summary = "The date in ends has come, so the issuer has ended this secret's value or ends it today, and whatever uses it is refused; the value is the days since. If it was replaced, record the new value's end date as `ends` of its entry in flake.secretRotation; otherwise replace it now, with the steps `nix run .#secret-rotation-report` prints. This resolves when magnetite is deployed with the later date";
+          annotations.summary = "This secret expired at its issuer on the date in the label ends, or expires today, so requests that authenticate with it are rejected; the alert's value is the number of days since that date. If the secret was already replaced, record the new expiry date as `ends` in its entry in flake.secretRotation; otherwise replace it now with the steps that `nix run .#secret-rotation-report` prints. This alert resolves when magnetite is deployed with the later date";
         }
         (
           let
@@ -1505,7 +1507,7 @@ in
             window =
               assert flushFits "CheckHoldsUpTheRound" sizeWindow;
               sizeWindow;
-            annotations.summary = "Checks that hold up every pull request, one line each. Over 5 minutes a check needs a reason; over 15 it is split, made shorter or run outside of the gate; near 55 nixbot cuts it off, and nothing lands then. Runs that came from the cache don't count, and one that was cut off counts with the time it had. Many at the same time point to one thing they all wait for. A median is named once, on the day after it went over";
+            annotations.summary = "Slow checks that every pull request waits for, one line each. A check over 5 minutes needs a reason; one over 15 minutes must be split, shortened or removed from the required checks; at 55 minutes nixbot's build timeout ends it, and nothing can be merged. Runs served from the cache are not counted, and a run ended by the timeout counts with its duration until then. If many checks are slow at once, look for a common cause. A median is reported once, on the day after it exceeded the limit";
           }
         )
         # The checks declared `measured = false` that sizeRuns gives three
@@ -1682,7 +1684,7 @@ in
           # a server that has just taken the newest release looks behind.
           for = "20m";
           severity = "warning";
-          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. No hold, no missing push deploy and no missing machine key keeps it back. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power, a Mac for mains power, stibnite also for crs58's login; the end of /var/log/fleet-converge-gate.log on the server says so. Otherwise that log and `sudo comin status` say whether fetching, building or accepting the release failed, or whether comin is stopped. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise `just host update-ask <server>` with a root key brings it up to date meanwhile";
+          annotations.summary = "This server should have deployed a newer release by now, but still runs an older system. No hold, missing push deploy or missing machine key explains the delay. First check the end of /var/log/fleet-converge-gate.log on the server: it may still be waiting for its own conditions (magnetite: no nixbot step such as a publication, and for some releases no running builds; pyrite: a locked or idle screen and mains power; a Mac: mains power; stibnite: also crs58's login). Otherwise that log and `sudo comin status` show whether fetching, building or accepting the release failed, or whether comin is stopped. If the line below says that no build is on record, first compare the commit in `sudo comin status` with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise run `just host update-ask <server>` with a root key to update it now";
         }
         # The daily list of converging hosts a hold or a wait keeps from
         # converging, one fleet-wide post each morning. The value is the
@@ -1715,7 +1717,7 @@ in
           for = "0s";
           severity = "info";
           window = convergenceMorning;
-          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. On a repair by hand: end it once a release exists that contains the repair, not earlier. To end it earlier, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
+          annotations.summary = "These servers are not deploying new releases, one line each. Held: a deploy or a person set a hold on the server, which expires at the time shown; to release it earlier, follow \"End a hold\" in the runbook releasing.md. Held on a repair by hand: release the hold only once a release contains the repair. Waiting for a push deploy: run `just host update-ask <server>` once, and the server follows releases again. Waiting for its machine key: a deploy without the key does not help; see the alert ConvergenceWaitingForKey";
         }
         # A hand deploy's hold that outlasts every run of clan-update-ask, which
         # releases it when it ends. Both ways to change the host stay shut while
@@ -1743,7 +1745,7 @@ in
           ];
           for = "0s";
           severity = "warning";
-          annotations.summary = "Someone deployed to this server by hand (`just host update-ask`) more than 3 hours ago, and that run has not reported its end. Until it does, the server takes no release and no other deploy. First ask the person named below whether the run still goes on, in the terminal it was started from. If it does, leave it alone: a run that still switches the server would go on beside the next deploy. Only once you know that it has ended, for example because that computer was switched off, release it: with the command below, if there is one, as root on the server";
+          annotations.summary = "A manual deploy to this server (`just host update-ask`) started more than 3 hours ago and has not reported its end. Until it does, the server accepts no release and no other deploy. First ask the person named below whether it is still running in the terminal it was started from. If it is, leave it alone: without its hold, the next deploy could switch the server at the same time. Only once you know that it has ended, for example because that computer was switched off, release the hold: run the command below, if there is one, as root on the server";
         }
         # A wait for a machine key, from a converging host's newest waiting
         # line until a later converged line; no hold, activation or push
@@ -1764,7 +1766,7 @@ in
           ];
           for = "0s";
           severity = "warning";
-          annotations.summary = "This server refuses the current release: the release expects a machine key, the key the server opens its secrets with, that the server does not have. It keeps running what it has. If you replaced this server's key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key the release names. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. This ends once the server has taken a release";
+          annotations.summary = "This server refuses the current release, because the release expects a machine key that the server does not have. The machine key is what a server decrypts its secrets with. The server keeps running its current system. If you replaced its key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key the release expects. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. The alert ends once the server has deployed a release";
         }
         # The merges to main that no release contains, one post each morning,
         # from release-record's newest reading of the forge within a day. At severity info and
@@ -1806,7 +1808,7 @@ in
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "The newest commit on the branch deploy, where servers take their releases from, is not a release you signed. Nothing to do now: servers that follow releases refuse this commit and keep what they run, and your next just release lists it and goes on top of it, which ends this. Do not move the branch back. If this is still here, or back, after that release, something keeps writing to the branch: only your GitHub credential and nixbot's App can, so look at ${repositoryUrl}/commits/deploy and at your GitHub security log. If you just started signing with a new security key, deploy magnetite: this then ends by itself too";
+          annotations.summary = "The newest commit on the branch deploy, from which servers fetch releases, is not a release you signed. Nothing to do now: the servers refuse this commit and keep their current system. Your next `just release` lists it and adds a release on top of it, which ends this alert. Do not force-push the branch back. If the alert stays or returns after that release, something keeps pushing to the branch. Only your GitHub credential and nixbot's App can, so check ${repositoryUrl}/commits/deploy and your GitHub security log. If you just started signing with a new security key, deploy magnetite, which also ends the alert";
         }
         # A login a collecting NixOS host's sshd accepted by a method other
         # than a public key, or with a key the declared set
@@ -1867,7 +1869,7 @@ in
               ];
             for = "0s";
             severity = "critical";
-            annotations.summary = "sshd on this host accepted a login with a key the repository does not declare for this account here, or by a method other than a public key; the labels name the account, key type, fingerprint and method, and the value the logins, the first and last time and the source addresses. If login keys changed today, deploy magnetite and then this host; it resolves 12 h after the last such login arrived. Otherwise treat the host as entered: on it run ssh-keygen -lf over /etc/ssh/authorized_keys.d/<account> and ~<account>/.ssh/authorized_keys to find the line and remove a hand-added one, list every login by this fingerprint with just obs sql devloop, and replace what the account could read";
+            annotations.summary = "sshd on this host accepted a login with a key the repository does not declare for this account here, or by a method other than a public key; the labels name the account, key type, fingerprint and method, and the value the logins, the first and last time and the source addresses. If login keys changed today, deploy magnetite and then this host; it resolves 12 h after the last such login arrived. Otherwise treat the host as compromised: on it run ssh-keygen -lf over /etc/ssh/authorized_keys.d/<account> and ~<account>/.ssh/authorized_keys to find the line and remove a hand-added one, list every login by this fingerprint with just obs sql devloop, and replace what the account could read";
           }
         )
         # A viewer Tern let in on a collecting NixOS session host with a key
@@ -1897,7 +1899,7 @@ in
             ];
             for = "0s";
             severity = "critical";
-            annotations.summary = "Tern on this host opened a session for a key the repository does not declare to attach there, or wrote a login line the collector could not take apart; the labels name the account, fingerprint and method, and the value the attaches, the first and last time and the source addresses. If attach keys changed today, deploy magnetite and then this host; if Tern was updated, compare its line (journalctl -u tern-remote -g 'logged in$') with flake.lib.ternAttachRecord's expression; it resolves 12 h after the last such attach arrived. Otherwise treat the host as entered: systemctl stop tern-remote, systemctl kill tern-remote, and find how the key came to be accepted in the unit's --authorized-keys file";
+            annotations.summary = "Tern on this host opened a session for a key the repository does not declare to attach there, or wrote a login line the collector could not take apart; the labels name the account, fingerprint and method, and the value the attaches, the first and last time and the source addresses. If attach keys changed today, deploy magnetite and then this host; if Tern was updated, compare its line (journalctl -u tern-remote -g 'logged in$') with flake.lib.ternAttachRecord's expression; it resolves 12 h after the last such attach arrived. Otherwise treat the host as compromised: systemctl stop tern-remote, systemctl kill tern-remote, and find how the key came to be accepted in the unit's --authorized-keys file";
           }
         )
         # A collecting NixOS host that sent host memory in the last 24 h and
@@ -1957,7 +1959,7 @@ in
           for = "0s";
           severity = "warning";
           annotations = {
-            summary = "The branch main of the repository below does not build. Until it does, only a request that mends it passes the merge queue; an ordinary push mends it as well. There is no second message while it stays red, and one when it is green again";
+            summary = "The build of branch main of the repository below fails. Until it succeeds, only a pull request that fixes the build can pass the merge queue; a direct push can fix it as well. No further message follows while the build fails; one is sent when it succeeds again";
             resolved = "The branch main of the repository below is green again";
           };
         }
@@ -2034,7 +2036,7 @@ in
           for = "0s";
           severity = "info";
           annotations = {
-            summary = "After a green build of main, nixbot checked the texts of the repository below, and they need a look. Nothing is held up by this. The build's page has the step's log, which says what was found or why it could not check. There is no second message while it stays so, and one when nothing is found any more";
+            summary = "After a successful build of main, nixbot's prose check of the repository below reported findings or could not run. This blocks nothing. The build's page has the step's log with the findings or the error. No further message follows while this persists; one is sent when the check passes";
             resolved = "There is no prose finding on main any more: the check below is green";
           };
         }
@@ -2071,8 +2073,65 @@ in
           ];
           for = "20m";
           severity = "warning";
-          annotations.resolved = "Nothing is overdue on main of the repository below any more: its newest commit has a result again, or has waited for one for less than 2 h";
-          annotations.summary = "Nobody knows whether the branch main of the repository below builds: for more than 2 h there is no result for its newest commits. nixbot may be switched off, GitHub's messages may not reach it, it may still be building, or its results may not reach the alerts. Look at the builds' page first. If nothing runs there: on magnetite, sudo systemctl restart nixbot; it then builds the newest commit of main if it missed it. It passes over a commit that it has built before, as the merge queue's landings are; then the next push to main ends this. Where the message says that main was not read from GitHub, look at the merge queue instead: on magnetite, sudo systemctl status gitea-mq";
+          annotations.resolved = "No build result is overdue on main of the repository below: its newest commit has a result again, or has waited for one for less than 2 h";
+          annotations.summary = "The build status of branch main of the repository below is unknown: its newest commits have had no build result for more than 2 h. nixbot may be stopped, GitHub's webhooks may not reach it, it may still be building, or its results may not reach the alert evaluator. Check the builds page first. If no build is running there, run on magnetite: sudo systemctl restart nixbot; it then builds the newest commit of main if it missed that commit. It skips a commit that it has built before, which includes commits merged by the merge queue; in that case the next push to main resolves this alert. If the message says that main was not read from GitHub, check the merge queue instead: on magnetite, sudo systemctl status gitea-mq";
+        }
+        # A day in UTC counts by the committer dates. The bound, 1.8, is the one
+        # below which commits-title refuses a title. A model that writes titles
+        # with the wording rule had 6 of 48 below it and one without the rule 20
+        # of 48, so 20 % lies between the two. At a true rate of 12 %, 50 commits
+        # exceed 20 % by chance in about one case of thirty, and fewer commits
+        # do so more often. A day is judged when rows of it arrive
+        # and for 48 h after the last one, not by its age, so that a Mac that was
+        # offline for days still has them judged; days over two weeks old are
+        # taken for a backfill. A commit scored with two questions counts once, by
+        # the row stored last.
+        (
+          let
+            lookback = "48h";
+          in
+          {
+            alert = "CommitTitlesUnidiomatic";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            database = "devloop";
+            language = "sql";
+            expr = lib.concatStringsSep " " [
+              "WITH scored AS (SELECT to_char(ts, '%Y-%m-%d') AS day, score, received_at, row_number() OVER (PARTITION BY CAST(\"commit\" AS STRING) ORDER BY received_at DESC) AS place"
+              "FROM commit_title WHERE landed AND ts >= date_trunc('day', now() - INTERVAL '14 days')),"
+              "days AS (SELECT day, count(*) AS titles, sum(CASE WHEN score < 1.8 THEN 1 ELSE 0 END) AS low, max(received_at) AS arrived FROM scored WHERE place = 1 GROUP BY day)"
+              "SELECT day, concat(CAST(low AS STRING), ' of ', CAST(titles AS STRING), ' commit titles score below 1.8') AS value"
+              "FROM days WHERE titles >= 50 AND low * 5 > titles AND arrived >= now() - INTERVAL '${sqlSpan lookback}'"
+            ];
+            for = "0s";
+            severity = "warning";
+            annotations.summary = "On the day below, more than 20 % of the commits that landed on main have a subject that a model scores below 1.8 of 3 for how idiomatic it reads. The usual cause is an agent that writes commit messages without the rule commit-wording.md of the skill preferences-git-version-control, or a change of that file. The commits are listed by just obs sql devloop --table 'SELECT project, \"commit\", score FROM commit_title WHERE score < 1.8 ORDER BY ts DESC LIMIT 50', and git show has their subjects";
+          }
+        )
+        # A quiet main has no new row either, so the rule waits for a push that
+        # is not recorded: one that is over 2 days old and later than the last
+        # row the store received. The recording runs once a day. Without any row
+        # there is no alert, since the table exists before stibnite has the job;
+        # a job that never succeeds is reported by LaunchdJobFailed.
+        {
+          alert = "CommitTitleRecordSilent";
+          subjectPrivate = false;
+          endsByClock = null;
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "SELECT '${config.flake.lib.fleetConvergence.built.slug}' AS repository, concat('no commit title was recorded since the push to main on ', ${newYork "min(pushed_at)"}) AS value"
+            "FROM main_event WHERE CAST(project AS STRING) = '${config.flake.lib.fleetConvergence.built.slug}' AND kind = 'moved'"
+            "AND pushed_at >= now() - INTERVAL '30 days' AND pushed_at < now() - INTERVAL '2 days'"
+            "AND pushed_at > (SELECT max(received_at) FROM commit_title)"
+            "HAVING count(*) > 0"
+          ];
+          for = "2h";
+          severity = "warning";
+          annotations = {
+            summary = "No score of a commit title has arrived for over 2 days although main moved, so CommitTitlesUnidiomatic is blind. The job org.nixos.commit-title-record on stibnite writes them once a day; stibnite may have been off, or nobody fetched in the checkout there from which the job reads main. On stibnite, ~/Library/Logs/commit-title-record.log has the last runs, and sudo launchctl kickstart system/org.nixos.commit-title-record starts one";
+            resolved = "Scores of commit titles arrive again";
+          };
         }
         # nixbot runs the effects a tagged commit declares, whether or not the
         # commit was ever on main, and gives them a token that can write check
@@ -2104,7 +2163,7 @@ in
             expr = "max_over_time(${tagPushProbe.unreadSeriesName}[${lookback}]) > 0";
             for = "0s";
             severity = "warning";
-            annotations.summary = "tag-push-probe could not read some lines of nixbot's journal in the last hour, so TagPushed may miss a tag. On magnetite, sudo journalctl -u tag-push-probe --since -2h shows the lines; most likely an update changed nixbot's log format, and pkgs/by-name/tag-push-probe must follow";
+            annotations.summary = "tag-push-probe could not read some lines of nixbot's journal in the last hour, so TagPushed may miss a tag. On magnetite, sudo journalctl -u tag-push-probe --since -2h shows the lines; most likely an update changed nixbot's log format, and pkgs/by-name/tag-push-probe must be adapted to it";
             presence = [ (presence (notifying "tag-push-probe") tagPushProbe.unreadSeriesName) ];
           }
         )
@@ -2135,7 +2194,7 @@ in
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "nixbot finished builds of a repository the merge queue serves, but the queue has accepted no delivery from GitHub since, so it learns of enqueued pull requests and finished checks only from its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
+          annotations.summary = "nixbot finished builds of a repository the merge queue serves, but the queue has accepted no webhook delivery from GitHub since, so it detects enqueued pull requests and finished checks only by its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
         }
         {
           alert = "StoreQueryFailing";
@@ -2193,8 +2252,8 @@ in
             for = "10m";
             severity = "warning";
             annotations = {
-              summary = "The step below, which nixbot starts by the clock for the repository below, has ended no run for too long, so what it does or watches is left undone. nixbot may be off, or the repository switched off there; the step may have been renamed or removed; or its results may not reach the alerts. Look at its runs first. If they go on, sudo systemctl status opentelemetry-collector on magnetite is next. If the step was renamed or removed on purpose, mend its entry in modules/lib/scheduled-steps.nix and deploy magnetite";
-              resolved = "The scheduled step below has ended a run again";
+              summary = "The scheduled nixbot step below, of the repository below, has not finished a run within its maximum interval, so its work or monitoring is not being done. nixbot may be stopped, or the repository disabled in nixbot; the step may have been renamed or removed; or its results may not reach the alert evaluator. Check its runs first. If new runs are listed there, check on magnetite: sudo systemctl status opentelemetry-collector. If the step was renamed or removed on purpose, update its entry in modules/lib/scheduled-steps.nix and deploy magnetite";
+              resolved = "The scheduled step below has finished a run again";
             };
           }
         ]
@@ -2216,8 +2275,8 @@ in
             for = "5m";
             severity = "critical";
             annotations = {
-              summary = "For 5 min visitors have not got the site below; if it begins with auth or accounts, people cannot sign in to the apps either. cinnabar asks for one of its pages every minute as a visitor would and got no answer, a certificate that does not hold, another status than 200 or another page. On cinnabar, sudo journalctl -u web-reach-probe -n 30 --no-pager says which. With several sites named, look at nginx on magnetite first: systemctl status nginx. With one, look at the service behind it";
-              resolved = "Visitors get the site below again";
+              summary = "Visitors have not been able to load the site below for 5 min; if its name begins with auth or accounts, people cannot sign in to the apps either. cinnabar requests one of its pages every minute as a visitor would, and got no response, an invalid certificate, a status other than 200 or a page without the expected text. To see which, run on cinnabar: sudo journalctl -u web-reach-probe -n 30 --no-pager. If several sites are named, check nginx on magnetite first: systemctl status nginx. If only one is, check the service behind it";
+              resolved = "Visitors can load the site below again";
             };
             presence = [ (presence [ "cinnabar" ] "vanixiets_web_visit_success") ];
           }
@@ -2245,7 +2304,7 @@ in
             expr = ''max by (host_name, site) (vanixiets_web_reach{way=~"ipv4|ipv6",answer="served"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="other"}) == 1'';
             for = "2m";
             severity = "critical";
-            annotations.summary = "A web service declared for the mesh only answered a stranger, or its public record names an address other than its server's (a Cloudflare proxy, for one, hides the client's address from the server); compare flake.fleet.webServices with the server's nginx configuration and the name's DNS record";
+            annotations.summary = "A web service that is meant only for our private network responded to a client outside it, or its public DNS record names an address other than its server's, for example a Cloudflare proxy, which hides the client's address from the server. Compare flake.fleet.webServices with the server's nginx configuration and with the site's DNS record";
             presence = map (presence [ "cinnabar" ]) [
               "vanixiets_web_reach"
               "vanixiets_web_reach_record"
@@ -2263,7 +2322,7 @@ in
               ''max by (host_name, site) (vanixiets_web_reach{answer="none"}) == 1 ${visited} or max by (host_name, site) (vanixiets_web_reach_record{record="none"}) == 1 ${visited}'';
             for = "15m";
             severity = "warning";
-            annotations.summary = "For 15 min nothing shows whom a mesh-only web service answers: a public address gave no HTTP answer, or the public record could not be read; an outage of the public resolvers the probe asks looks the same; read web-reach.prom and web-reach-probe's journal on the host";
+            annotations.summary = "For 15 min the probe could not check whether a web service for our private network blocks clients outside it: a public address of its server gave no HTTP response, or its public DNS record could not be read. An outage of the public DNS resolvers looks the same. To see which, read /run/node-exporter-textfile/web-reach.prom on cinnabar. In the lines for the site, vanixiets_web_reach with the answer none and the value 1 means no HTTP response over that IP version; vanixiets_web_reach_record with the record none and the value 1 means the DNS record";
             presence = map (presence [ "cinnabar" ]) [
               "vanixiets_web_visit_success"
               "vanixiets_web_reach"
@@ -2296,8 +2355,8 @@ in
                 for = "0s";
                 severity = "critical";
                 annotations = {
-                  summary = "${app}'s production copy has reported nothing for more than 10 min. It reports every minute, also when nobody visits, so it has stopped, or its reports do not get through. On magnetite, systemctl status ${app}-main shows whether it runs. ${whyNot}: sudo journalctl -u ${app}-main -n 100 --no-pager. If it runs, look at the collector: systemctl status opentelemetry-collector";
-                  resolved = "${app}'s production copy reports again";
+                  summary = "The production instance of ${app} has sent no metrics for more than 10 min. It sends them every minute, even without visitors, so either it has stopped or its metrics do not arrive. On magnetite, systemctl status ${app}-main shows whether it runs. ${whyNot}: sudo journalctl -u ${app}-main -n 100 --no-pager. If it runs, check the collector: systemctl status opentelemetry-collector";
+                  resolved = "The production instance of ${app} sends metrics again";
                 };
               }
               # The share alone would fire on one failed request at night, so five
@@ -2323,8 +2382,8 @@ in
                   for = "0s";
                   severity = "warning";
                   annotations = {
-                    summary = "Pages of ${app}'s production copy fail: in the last 10 min at least 5 requests, and more than 2 % of all, were answered with an error of ${app}'s own (status 500 or higher). Health checks are not counted. The dashboard \"${app}\" shows the error rate by build: https://obs.scientistexperience.net/projects/fleet/dashboards/${app}?var-environment=production. If the errors began with the newest build, revert the commit \"run ${app} ... in production\" on orbifold's main; its message says whether the data has to be put back too";
-                    resolved = "In the last 10 min fewer than 5 requests to ${app}'s production copy failed, or no more than 2 % of them. That is also so when nobody visits, so look at the dashboard \"${app}\" before you call it repaired";
+                    summary = "Requests to the production instance of ${app} fail: in the last 10 min at least 5 requests, and more than 2 % of all, got a server error from ${app} itself (HTTP status 500 or higher). Health checks are not counted. The dashboard \"${app}\" shows the error rate by build: https://obs.scientistexperience.net/projects/fleet/dashboards/${app}?var-environment=production. If the errors began with the newest build, revert the newest commit on orbifold's main that puts a build of ${app} into production (git log --grep='${app} .*production'); its message says whether the data has to be put back too";
+                    resolved = "In the last 10 min fewer than 5 requests to the production instance of ${app} failed, or no more than 2 % of them. This is also the case without any visitors, so check the dashboard \"${app}\" before you consider the problem fixed";
                   };
                 }
               )
@@ -2340,8 +2399,8 @@ in
                 for = "0s";
                 severity = "warning";
                 annotations = {
-                  summary = "${app}'s staging copy has reported nothing for more than 30 min. It reports every minute, also when nobody visits, so it has stopped, or its reports do not get through. Its data is made up, so nobody's work is lost. On magnetite, systemctl status ${app}-stage shows whether it runs, and sudo journalctl -u ${app}-stage -n 100 --no-pager why not. If it runs, look at the collector: systemctl status opentelemetry-collector";
-                  resolved = "${app}'s staging copy reports again";
+                  summary = "The staging instance of ${app} has sent no metrics for more than 30 min. It sends them every minute, even without visitors, so either it has stopped or its metrics do not arrive. It holds only test data, so no user data is at risk. On magnetite, systemctl status ${app}-stage shows whether it runs, and if not, sudo journalctl -u ${app}-stage -n 100 --no-pager shows why. If it runs, check the collector: systemctl status opentelemetry-collector";
+                  resolved = "The staging instance of ${app} sends metrics again";
                 };
               }
             ]
@@ -2350,7 +2409,7 @@ in
             {
               app = "ironstar";
               name = "Ironstar";
-              whyNot = "If a version is waiting or refuses the data, its journal names the command";
+              whyNot = "If a new version is waiting or rejects the database, its journal names the command to run";
             }
             {
               app = "totum";

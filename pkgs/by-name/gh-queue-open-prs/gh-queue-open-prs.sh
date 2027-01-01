@@ -56,7 +56,7 @@ Examples:
   gh-queue-open-prs -n                 # report only
   gh-queue-open-prs                    # authorize every green PR
   gh-queue-open-prs --only 12 15       # queue #12 and #15, both green
-  gh-queue-open-prs --only 12@1a2b3c4d # queue #12 as it was read at 1a2b3c4d
+  gh-queue-open-prs --only 12@1a2b3c4d # queue #12 if its head is still 1a2b3c4d
   gh-queue-open-prs -R sciexp/vanixiets -n    # from any folder
   gh-queue-open-prs -l 20              # authorize at most one batch worth
   gh-queue-open-prs 2956               # authorize all green PRs except #2956
@@ -175,7 +175,7 @@ if $only && [[ ${#only_prs[@]} -eq 0 ]]; then
   exit 1
 fi
 if $only && [[ ${#exclude_prs[@]} -gt 0 ]]; then
-  echo "Error: ${exclude_prs[*]}: a number away from --only names a PR to leave out. Put every PR to queue right after --only." >&2
+  echo "Error: ${exclude_prs[*]}: a PR number that does not directly follow --only excludes that PR. Put every PR to queue directly after --only." >&2
   exit 1
 fi
 
@@ -189,8 +189,8 @@ default_branch=$(jq -r '.default_branch' <<<"$repo_json")
 # rules cannot be helped by allowing auto-merge there.
 if ! ruleset_ids=$(gh api "repos/$repo/rulesets" \
   --jq '.[] | select(.target == "branch" and .enforcement == "active") | .id'); then
-  echo "Error: GitHub gives no rules for $repo, so which checks a PR needs there is not known." >&2
-  echo "In sciexp/orbifold 'just commits propose <commit> <branch> <title>' judges a commit, opens its PR and queues it; run it again without --hold for a PR that was held." >&2
+  echo "Error: could not read the branch rulesets of $repo from GitHub, so its required checks are unknown." >&2
+  echo "In sciexp/orbifold 'just commits propose <commit> <branch> <title>' verifies a commit, opens its PR and queues it; run it again without --hold for a PR that was held." >&2
   exit 1
 fi
 
@@ -375,7 +375,7 @@ if $dry_run; then
     head=$(head_of "$pr")
     as_seen+=("$pr@${head:0:12}")
   done
-  echo "To queue them only as they are now: gh-queue-open-prs -R $repo --only ${as_seen[*]}"
+  echo "To queue them only at these commits: gh-queue-open-prs -R $repo --only ${as_seen[*]}"
   exit 0
 fi
 

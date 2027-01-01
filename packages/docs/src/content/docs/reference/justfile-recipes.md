@@ -26,7 +26,7 @@ A recipe's description is its doc comment, so change the recipe rather than this
 | `just prose-gate` | `rev` | Judge the Markdown and comment lines one jj change adds or edits for stock phrases and long sentences, with the gate as of origin/main |
 | `just publish` | `+args` | Publish a jj change as a pull request, with the publish app as of origin/main |
 | `just rebuild-join` | `+args` | Restack a development join's chains onto main@origin and rebuild the join, with the app as of origin/main |
-| `just release` | `*args` | Release a built main commit, by default the newest proposed one, to every host that follows releases, at once: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main |
+| `just release` | `*args` | Release a built main commit, by default the newest proposed one, to every host that follows releases, at once: print what it adds, ask for yes, and sign it with the plugged-in release key; the app runs as of origin/main |
 
 ## agents
 

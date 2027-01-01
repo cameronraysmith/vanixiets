@@ -64,8 +64,8 @@ echo '{"z": {"condition": true, "reason": "r"}}' >exception-for-z
 
 refused "more than one entry would be a" none none a b a-again
 refused "more than one entry would be b" none a-as-b a b
-refused "name-unused names what no file has: nowhere" none name-unused a b
-refused "another condition than expected has the entry z" exception-for-z a-as-z a b
+refused "name-unused lists entries that no file has: nowhere" none name-unused a b
+refused "these entries have another condition than expected: z" exception-for-z a-as-z a b
 for bad in absent cut list two nothing name-number name-empty; do
   refused "$bad does not give each entry a name" none "$bad" a b
 done
@@ -74,11 +74,11 @@ for bad in cut list empty two nothing; do
   refused "$bad is not one JSON object with entries" none none a "$bad"
 done
 refused "no file to join" none none
-refused "no JSON object is the entry h" none none a bare
-refused "unused names what no file has: nowhere" unused none a b
-refused "another condition than expected has the entry j" none none a branch
-refused "another condition than expected has the entry k" none none a false
-refused "another condition than expected has the entry a" exception-for-a none a b
+refused "these entries are not JSON objects: h" none none a bare
+refused "unused lists entries that no file has: nowhere" unused none a b
+refused "these entries have another condition than expected: j" none none a branch
+refused "these entries have another condition than expected: k" none none a false
+refused "these entries have another condition than expected: a" exception-for-a none a b
 for bad in absent cut list two nothing no-reason no-condition empty-reason; do
   refused "$bad does not give each exception a condition and a reason" "$bad" none a b
 done

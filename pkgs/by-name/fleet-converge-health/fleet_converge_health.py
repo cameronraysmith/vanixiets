@@ -414,7 +414,7 @@ def switch_problem(config, error, closure, before):
         return f"{refused}; the switch names no failed unit" + (f" but {', '.join(sorted(named))}" if named else "")
     left = sorted(unit for unit in stopping if not_stopped(unit, since))
     if left:
-        return f"{refused}; their stop failed and they still run as before the switch: {', '.join(left)}"
+        return f"{refused}; units that failed to stop and still run as before the switch: {', '.join(left)}"
     known = failed & set(before.get("units") or [])
     killed = {unit for unit in failed - known if killed_at_logout(unit)}
     judged = waiting = failed - known - killed
@@ -425,13 +425,13 @@ def switch_problem(config, error, closure, before):
         time.sleep(min(config["probeInterval"], max(0, deadline - time.monotonic())))
     said = f"failed in the switch and work again: {', '.join(sorted(judged)) or 'none'}"
     if stopping:
-        said += f"; their stop failed and they stopped or started anew since: {', '.join(sorted(stopping))}"
+        said += f"; units that failed to stop but have since stopped or restarted: {', '.join(sorted(stopping))}"
     if known:
         said += f"; left out, since they had failed before: {', '.join(sorted(known))}"
     if killed:
         said += f"; left out, since they did not stop in time at a logout: {', '.join(sorted(killed))}"
     if absent:
-        said += f"; not reloaded, since they were logging in or out: {', '.join(absent)}"
+        said += f"; units not reloaded for users who were logging in or out: {', '.join(absent)}"
     print(f"fleet-converge-health: {config['host']}: {said}")
     return None
 
@@ -460,8 +460,8 @@ def restart_needed(config, closure, running, before):
         return None
     return (
         f"comin activated nothing, because the release changes {', '.join(changed)}, which NixOS lists as a switch inhibitor: "
-        f"a component a running system must not be switched to; only a restart takes such a release: as root on {config['host']}, run "
-        f"`nix-env -p {config['profile']} --set {closure} && {closure}/bin/switch-to-configuration boot`, then restart it"
+        f"a component that must not be replaced while the system runs. To apply the release, run as root on {config['host']}: "
+        f"`nix-env -p {config['profile']} --set {closure} && {closure}/bin/switch-to-configuration boot`, then restart {config['host']}"
     )
 
 
@@ -500,11 +500,11 @@ def problems(config, closure, silent, before, unanswered=None, done=True):
         failed_before = before.get("jobs") or {}
         for label, (pid, last, _) in sorted(jobs.items()):
             if label.startswith("org.nixos.") and pid == "-" and last not in ("0", "-") and failed_before.get(label) != last:
-                found.append(f"launchd job {label} last exited {last}")
+                found.append(f"launchd job {label} last exited with status {last}")
         if jobs.get(config["collector"], ["-"])[0] == "-":
             found.append(f"the collector {config['collector']} is not running")
     for name, probe in sorted(silent.items()):
-        found.append(f"the {name} ({probe['address'] if isinstance(probe, dict) else probe}) does not answer")
+        found.append(f"no successful response from the {name} ({probe['address'] if isinstance(probe, dict) else probe})")
     return found
 
 
@@ -554,7 +554,7 @@ def main():
     line = convergence_line(config, deploy, commit, closure)
     appended = run("deploy-record-append", "--file", config["record"], json.dumps(line))
     if appended.returncode != 0:
-        print(f"fleet-converge-health: {host}: could not append the convergence line: {appended.stderr.strip()}", file=sys.stderr)
+        print(f"fleet-converge-health: {host}: could not append the converged entry to the deploy record: {appended.stderr.strip()}", file=sys.stderr)
         return 1
     print(f"fleet-converge-health: {host}: {closure} is healthy and confirmed")
     return 0

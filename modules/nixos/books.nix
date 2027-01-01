@@ -104,7 +104,7 @@ in
           assertion = lib.all (rule: !rule.registerGCRoots) (
             lib.attrValues (config.services.nixbot.branches or { })
           );
-          message = "a rule in services.nixbot.branches registers GC roots, so a branch nobody has judged could replace a book that magnetite shows";
+          message = "a rule in services.nixbot.branches sets registerGCRoots, so a build of a branch other than the default branch could replace a book that magnetite serves";
         }
       ];
 

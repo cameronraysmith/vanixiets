@@ -29,7 +29,7 @@ writeShellApplication {
   text = builtins.readFile ./switching.sh + builtins.readFile ./fleet-deploy-watch.sh;
   passthru.switching = ./switching.sh;
   meta = {
-    description = "Return a host to its previous system unless the fleet deployer confirms it";
+    description = "Roll a host back to its previous system unless the deployment is confirmed in time";
     license = lib.licenses.mit;
     mainProgram = "fleet-deploy-watch";
   };

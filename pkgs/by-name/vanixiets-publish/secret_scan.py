@@ -294,7 +294,7 @@ def main():
         print(f"SECRET_SCAN_FAILED {error}", file=sys.stderr)
         return 1
     for _, path in allowed:
-        print(f"not scanned, its path is allowed: {path}")
+        print(f"not scanned (path is on the allowlist): {path}")
     for finding in findings:
         print(f"SECRET_FOUND {finding.path}:{finding.line}: {finding.rule}", file=sys.stderr)
     return 1 if findings else 0

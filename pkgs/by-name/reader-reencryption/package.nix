@@ -359,8 +359,8 @@ let
             test = "test_the_default_directory_is_in_the_accounts_home_whatever_HOME_says";
           };
           unreadable-key-file-unnoticed = {
-            from = "        if opened.returncode != 0:\n            raise Stop(\n                f\"no identity in reach";
-            to = "        if False:\n            raise Stop(\n                f\"no identity in reach";
+            from = "        if opened.returncode != 0:\n            raise Stop(\n                f\"no available identity can decrypt";
+            to = "        if False:\n            raise Stop(\n                f\"no available identity can decrypt";
             test = "test_an_identity_that_does_not_open_the_stored_keys_is_refused";
           };
           trial-encryption-skipped = {

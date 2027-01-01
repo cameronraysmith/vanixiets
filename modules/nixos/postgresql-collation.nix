@@ -75,7 +75,7 @@ let
     options.vanixiets.postgresqlCollation.parkedDatabases = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      description = "Databases of parked services, which the collation drift receiver leaves out; a service's module sets its database here only while the service is off.";
+      description = "Databases of disabled services, which the collation drift receiver excludes; a service's module adds its database here only while the service is disabled.";
     };
   };
 in

@@ -155,8 +155,8 @@ def passwords(instance):
 def refuse_passwords(instance):
     if reason := passwords(instance):
         refuse(
-            f"{reason}, and this server allows none, so it stays down. "
-            f"As root, `{instance['unit']} forbid-passwords` puts that right and starts it."
+            f"{reason}, and this server allows no passwords, so it does not start. "
+            f"As root, `{instance['unit']} forbid-passwords` removes the passwords, resets the policy and starts the server."
         )
 
 
@@ -589,7 +589,7 @@ def forbid_passwords(instance):
             for cache in ("logs_cache", "state_machine_cache"):
                 shutil.rmtree(pathlib.Path(instance["stateDirectory"], cache), ignore_errors=True)
         subprocess.run(["systemctl", "start", unit], check=True)
-        print("No password is possible again. Accounts that had one:")
+        print("Passwords are disabled again. Accounts that had one:")
         for user, address in had:
             print(address if at_terminal() else user)
 
@@ -630,8 +630,8 @@ def restore(instance, *arguments):
     lack = lacks_deletions(instance, source)
     if lack and not accepted:
         sys.exit(
-            f"Nothing was changed: {lack}. Accounts that were deleted could come back without being named. "
-            "Look for a newer list beside another copy, or restore nevertheless with\n"
+            f"Nothing was changed: {lack}. Accounts that were deleted could be restored without being listed. "
+            "Use a copy with a newer list beside it, or restore without the check with\n"
             f"  {instance['unit']} restore --without-deletions {source}"
         )
     with told(instance, "restore"):

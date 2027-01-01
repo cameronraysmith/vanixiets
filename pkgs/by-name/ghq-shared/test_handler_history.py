@@ -156,7 +156,7 @@ with open(calls) as handle:
     recorded = [json.loads(line) for line in handle]
 checked = sum(len(call["stdin"].split()) for call in recorded if "--batch-check" in " ".join(call["argv"]))
 expected = (f"history not hydrated: {os.path.realpath(l_clone)} (more than 2 blobs missing;"
-            " ghq-sync --hydrate REV makes a revision readable)\n")
+            " to fetch the files of one revision, run ghq-sync --hydrate REV)\n")
 if (reply["exit"] != 0 or expected not in reply["stdout"] or history_token(reply) != "not-hydrated"
         or git("rev-parse", "HEAD", cwd=l_clone) != git("rev-parse", "master", cwd=l_tree)):
     failures.append(f"an update past the history limit must succeed and say it hydrated nothing: {reply}")
@@ -390,7 +390,7 @@ reply = finish(*start({"action": "get", "target": "github.com/o/history-no-filte
                       recording.replace(repr(calls), repr(no_filter_calls))))
 history_calls = [call["argv"] for call in recorded_calls(no_filter_calls)
                  if "--no-write-fetch-head" in call["argv"] or "log" in call["argv"]]
-expected = f"history not hydrated: {os.path.realpath(v_clone)} (the clone records no partial-clone filter;"
+expected = f"history not hydrated: {os.path.realpath(v_clone)} (the clone has no partial-clone filter configured;"
 recorded_filter = offline(v_clone, "config", "--get-all", "remote.origin.partialclonefilter")
 if (reply["exit"] != 0 or expected not in reply["stdout"] or history_token(reply) != "not-hydrated"
         or recorded_filter.returncode != 1 or history_calls):
@@ -568,7 +568,7 @@ for name, limit in (("history-merges", None), ("history-merges-over", 3), ("hist
         failures.append(f"merge fixture: the update must bring in 7 commits, two merges and an octopus: {gained} {merged} {reply}")
     elif limit == 3:
         expected = (f"history not hydrated: {os.path.realpath(clone_dir)} (more than 3 blobs missing;"
-                    " ghq-sync --hydrate REV makes a revision readable)\n")
+                    " to fetch the files of one revision, run ghq-sync --hydrate REV)\n")
         if expected not in reply["stdout"] or history_token(reply) != "not-hydrated" or len(unreadable(clone_dir, gained)) < 4:
             failures.append(f"the blobs a merge's other sides need must count against the history limit: "
                             f"unreadable {unreadable(clone_dir, gained)}, {reply}")

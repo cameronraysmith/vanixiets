@@ -148,7 +148,7 @@ in
                 assert found["git"], "the account saw no command of Git, so it proves nothing"
                 assert not found["with token"], found
             unit = "journalctl -u renovate.service -o cat"
-            service.succeed(f"{unit} | grep -Fx \"this run's token opens: sciexp/ironstar\"")
+            service.succeed(f"{unit} | grep -Fx \"the GitHub token of this run can access: sciexp/ironstar\"")
             started = f"{unit} | grep -c 'Renovate started'"
             before = service.succeed(started)
             for case, opens, said in [
@@ -160,7 +160,7 @@ in
                     answer = json.dumps({"repositories": opens and [{"full_name": name} for name in opens]})
                     service.succeed(f"echo '{answer}' >/var/lib/github/other-answer")
                     service.fail("systemctl start --wait renovate.service")
-                    service.succeed(f"{unit} | grep -F 'open to this token: {said}; wanted: sciexp/ironstar'")
+                    service.succeed(f"{unit} | grep -F 'the GitHub token can access {said}, but must access exactly sciexp/ironstar'")
                     service.fail("test -e /run/renovate/token")
                     assert service.succeed(started) == before
             service.fail(f"{unit} | grep -Ff ${planted}/token")

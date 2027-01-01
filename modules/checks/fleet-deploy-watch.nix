@@ -315,7 +315,7 @@
             # notReturned <case> <text>...: posted so, and nothing says that
             # the host returned; the release is rejected once all the same.
             notReturned() {
-              postSays "$1" urgent "Title: pyrite is NOT back from main mmmm" "''${@:2}"
+              postSays "$1" urgent "Title: pyrite FAILED to roll back main mmmm" "''${@:2}"
               ! grep -q "returned to" "$r/posts" "$r/log" || fail "$1" "claims a return: $(cat "$r/posts" "$r/log")"
               [ "$(rejections)" = 1 ] || fail "$1" "$(rejections) rejected lines, not 1"
               ! grep -q "return" "$r/var/log/deploy-record.jsonl" || fail "$1" "the record claims a return: $(cat "$r/var/log/deploy-record.jsonl")"
@@ -397,7 +397,7 @@
               give 0 --reject hangs "failed unit x.service" || fail "hanging switch" "refused: $(cat "$r/verdicts")"
               ended "hanging switch" 15 || return 0
               hostIs "hanging switch" new old
-              notReturned "hanging switch" "did NOT return to its previous system" "It runs $r/sys/new. A restart starts $r/sys/old."
+              notReturned "hanging switch" "did NOT return to its previous system" "It runs $r/sys/new. A restart boots $r/sys/old."
             }
             unitFails() {
               setup "$os"
@@ -436,7 +436,7 @@
               give 0 --reject partly "failed unit x.service" || fail "$1" "refused: $(cat "$r/verdicts")"
               ended "$1" 7 || return 0
               hostIs "$1" old old
-              notReturned "$1" "is back on its previous system only in part" "The switch back did not end well (status $3), so some units may still be the release's. A restart starts $r/sys/old."
+              notReturned "$1" "is back on its previous system only in part" "The switch back did not end well (status $3), so some units may still be the release's. A restart boots $r/sys/old."
             }
             switchDies() { partlyBack "switch dies" half-fails 1; }
             scriptFails() { partlyBack "script fails" script-fails 4; }
@@ -472,7 +472,7 @@
               ended "return fails" 7 || return 0
               hostIs "return fails" new old
               [ "$(cat "$r/tries")" = test ] || fail "return fails" "tried $(tr '\n' ' ' <"$r/tries"), not once"
-              notReturned "return fails" "did NOT return to its previous system" "It runs $r/sys/new. A restart starts $r/sys/old."
+              notReturned "return fails" "did NOT return to its previous system" "It runs $r/sys/new. A restart boots $r/sys/old."
             }
             startUpFails() {
               setup "$os"
@@ -484,7 +484,7 @@
               give 0 --reject boot "failed unit x.service" || fail "start-up fails" "refused: $(cat "$r/verdicts")"
               ended "start-up fails" 7 || return 0
               [ "$(readlink -f "$r/run/current-system")" = "$r/sys/old" ] || fail "start-up fails" "the host does not run old"
-              notReturned "start-up fails" "could not put its start-up system back" "It runs $r/sys/old. What a restart starts is not certain; it should be $r/sys/old."
+              notReturned "start-up fails" "could not restore its boot default" "It runs $r/sys/old. It is not certain which system a restart boots; it should be $r/sys/old."
             }
 
             # start <id> <activation-wait> <confirm-window> [<rejected-line>]
@@ -742,17 +742,17 @@
               if [ "$os" = Linux ]; then
                 fleet-deploy-watch hang 5 300 "$line" >"$r/log" 2>&1
                 [ "$(posts)" = 0 ] || fail "hanging activation" "posted: $(cat "$r/posts")"
-                printf 'fleet-deploy-watch hang: %s\n' "watching $r/sys/old, with $r/sys/old to start from, as $(id -un)" \
+                printf 'fleet-deploy-watch hang: %s\n' "watching as $(id -un); a rollback restores $r/sys/old and the boot default $r/sys/old" \
                   "the system did not change within 5s" | cmp - "$r/log" || fail "hanging activation" "said: $(cat "$r/log")"
               else
                 fleet-deploy-watch --arm hang 60 300 "$line" >"$r/arm.log" 2>&1
                 fleet-deploy-watch --run >"$r/log" 2>&1
                 [ "$(posts)" = 1 ] || fail "hanging activation" "$(posts) posts, not 1"
                 jq -e 'any(.args[]; . == "Priority: high") and any(.args[]; . == "Title: pyrite has not finished activating main mmmm")
-                  and (.message | startswith("pyrite: the activation of main mmmm (deploy dddd) has not finished after 1 minutes, and nothing was returned.")
+                  and (.message | startswith("pyrite: the activation of main mmmm (release dddd) has not finished after 1 minutes, and nothing was rolled back.")
                     and contains("`just host update-ask pyrite`"))' "$r/posts" >/dev/null \
                   || fail "hanging activation" "wrong post: $(cat "$r/posts" 2>/dev/null)"
-                grep -qxF "fleet-deploy-watch hang: the activation of $r/sys/new has not finished after 1 minutes, and nothing was returned" "$r/log" \
+                grep -qxF "fleet-deploy-watch hang: the activation of $r/sys/new has not finished after 1 minutes, and nothing was rolled back" "$r/log" \
                   || fail "hanging activation" "not said: $(cat "$r/log")"
               fi
               ! rolledBack || fail "hanging activation" "activated beside it"
@@ -804,7 +804,7 @@
               give 0 --reject unchanged "comin activated nothing" || fail "rejected unchanged" "refused: $(cat "$r/verdicts")"
               if ended "rejected unchanged" 7; then
                 rolledBack && fail "rejected unchanged" "rolled back"
-                [ "$(posts)" = 1 ] && jq -e '.message | startswith("pyrite kept its system and will not take main mmmm")' "$r/posts" >/dev/null \
+                [ "$(posts)" = 1 ] && jq -e '.message | startswith("pyrite rejected main mmmm (release dddd): comin activated nothing. It kept its current system and will not deploy this commit again.")' "$r/posts" >/dev/null \
                   || fail "rejected unchanged" "wrong post: $(cat "$r/posts" 2>/dev/null)"
               fi
             }

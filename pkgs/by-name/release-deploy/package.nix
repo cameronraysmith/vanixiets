@@ -35,7 +35,7 @@ symlinkJoin {
       }
   '';
   meta = {
-    description = "Sign a proposed main commit with a steering key and push it as a release";
+    description = "Sign a proposed main commit with a release key and push it as a release";
     license = lib.licenses.mit;
     mainProgram = "release-deploy";
   };

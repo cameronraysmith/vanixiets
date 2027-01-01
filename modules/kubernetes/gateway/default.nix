@@ -63,7 +63,7 @@ in
         domain = lib.mkOption {
           type = lib.types.str;
           example = "192.168.1.2.sslip.io";
-          description = "The domain of every name, which leads to a node.";
+          description = "The parent domain of all host names, which must resolve to a node.";
         };
         hosts = lib.mkOption {
           type = lib.types.attrsOf lib.types.str;
@@ -71,7 +71,7 @@ in
           example = {
             greptimedb = "greptimedb-tls";
           };
-          description = "The first label of each name, and the Secret for its certificate.";
+          description = "The first DNS label of each host name, mapped to the name of the Secret for its TLS certificate.";
         };
       };
 

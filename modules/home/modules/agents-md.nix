@@ -44,17 +44,17 @@ in
                   options = {
                     harness = lib.mkOption {
                       type = lib.types.str;
-                      description = "The harness that cuts the file.";
+                      description = "The agent harness that truncates the file at this size limit.";
                     };
                     bytes = lib.mkOption {
                       type = lib.types.ints.positive;
-                      description = "How much of the file it reads.";
+                      description = "Number of bytes of the file that the harness reads.";
                     };
                   };
                 }
               );
               default = null;
-              description = "The known limit past which a harness cuts the file, if any.";
+              description = "The known size limit at which an agent harness truncates the file, or null for none.";
             };
             fragments = lib.mkOption {
               type = lib.types.listOf lib.types.str;

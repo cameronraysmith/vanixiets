@@ -239,7 +239,7 @@ fetch() (
     for try in 1 2; do
       if value=$("${unlock[@]}" "$@"); then return 0; fi
       [[ $try == 1 && -t 0 ]] || return 1
-      say "That did not open. A first read failing once is known. If the PIN was right, press Return to try once more; otherwise Ctrl-C."
+      say "The decryption failed, which is known to happen on the first attempt. If the PIN was right, press Return to try once more; otherwise Ctrl-C."
       read -r
     done
   }
@@ -299,7 +299,7 @@ fetch() (
   fetch_own() {
     local found id at
     found=$("$python" -B "$here/tables.py" pick-path "$v/out/snapshots.json" "$2" 2>&1) ||
-      { say "$1: $found; the touches for it fall away"; return 1; }
+      { say "$1: $found; the key touches announced for it are not needed"; return 1; }
     read -r id at <<<"$found"
     repository restore "$id" --include "$2" --include "$3" --target "$v/$1" >"$v/out/$1.restore" 2>&1 ||
       { say "restic restore of the copy of $1 failed: $(tail -n 2 "$v/out/$1.restore")"; exit 1; }

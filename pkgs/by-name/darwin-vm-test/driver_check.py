@@ -648,7 +648,7 @@ def case_store_container_small(stub, tmp):
         dvt.make_store_volume(m, STORE_FLOOR)
         raise Failed("a store container 30 GB short of the free space was accepted")
     except RequestedAssertionFailed as e:
-        expect("holds 20000000000 bytes" in str(e), f"the failure does not name the container's size: {e}")
+        expect("has 20000000000 bytes" in str(e), f"the failure does not name the container's size: {e}")
     expect(
         not [c for c in guest_commands(stub) if "/etc/fstab" in c or "mount -mountPoint" in c],
         "the short container was mounted or given an fstab line",

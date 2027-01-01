@@ -174,10 +174,10 @@
       machineKeyRule = self.lib.machineKeyRule pkgs;
       # How the program words each refusal of the rule.
       keyRefusals = {
-        noneInCommon = "not a key sops/machines/alpha/key.json names";
-        noKeyFile = "root@alpha holds no readable key in ";
-        unparsedKeyFile = "root@alpha holds no readable key in ";
-        noIdentity = "root@alpha holds no readable key in ";
+        noneInCommon = "…, but sops/machines/alpha/key.json lists ";
+        noKeyFile = " on root@alpha is missing or unreadable, but ";
+        unparsedKeyFile = " on root@alpha is missing or unreadable, but ";
+        noIdentity = " on root@alpha is missing or unreadable, but ";
         emptyKeyJson = "sops/machines/alpha/key.json names no key";
         noKeyJson = "the commit names no readable machine key for alpha";
         keyJsonNotJson = "the commit names no readable machine key for alpha";
@@ -219,7 +219,7 @@
         keyFromTop = {
           from = ''posixpath.join(self.config["source"]["directory"], "sops/machines"'';
           to = ''posixpath.join("sops/machines"'';
-          ends = ''.outcome == "refused" and (.reason | contains("not a key sops/machines/alpha/key.json names"))'';
+          ends = ''.outcome == "refused" and (.reason | contains("…, but sops/machines/alpha/key.json lists "))'';
         };
         varsOfTop = {
           from = ''f"path:{tree}/{directory}"'';
@@ -264,7 +264,7 @@
         strayAsked = {
           deploy = "stray";
           request = "$m3";
-          ends = refusedFor ''"not released: the newest release is of main"'';
+          ends = refusedFor ''"not released: the newest release contains main only up to"'';
         };
         unmerged = {
           deploy = "release $side signer";
@@ -587,7 +587,7 @@
           ];
           status = 6;
           startsFrom = previousClosure;
-          outcome = ''.outcome == "failed" and .reason == "root@alpha runs ${deployedClosure}, confirmed and healthy, but it is not the start-up system, because a later deploy took over: hold defdefdefdef, set by cameron (session hand), follows this request's; when that deploy did not activate, ask for this one again"'';
+          outcome = ''.outcome == "failed" and .reason == "root@alpha runs ${deployedClosure}, confirmed and healthy, but it is not the start-up system, because a later deploy took over: hold defdefdefdef, set by cameron (session hand), was set after this request's; if that deploy did not activate, repeat this request"'';
         };
         otherSystem = {
           description = "a target that no longer runs the request's closure keeps its start-up system";
@@ -624,7 +624,7 @@
           outcome = ''.outcome == "deployed"'';
           also = ''
             [ ! -e "$t/failed-watcher" ] \
-              && [ "$(head -n 1 "$c/out")" = "fleet-deploy: the rollback watcher fleet-deploy-watch-eeeeeeeeeeee.service on root@alpha ended failed, so a return to an earlier system that it was making may not have completed" ]
+              && [ "$(head -n 1 "$c/out")" = "fleet-deploy: the rollback watcher fleet-deploy-watch-eeeeeeeeeeee.service on root@alpha failed, so a rollback that it had started may not have completed" ]
           '';
         };
         olderHidden = {
@@ -638,7 +638,7 @@
           status = 4;
           activates = false;
           waits = false;
-          outcome = ''.outcome == "busy" and (.id as $id | .reason == "an older deploy of alpha has not finished: hold abcabcabcabc, set by pat (session s-1), until ${ahead}; that session or a steering key releases it; hold \($id) is released")'';
+          outcome = ''.outcome == "busy" and (.id as $id | .reason == "an older deploy of alpha has not finished: hold abcabcabcabc, set by pat (session s-1), until ${ahead}; it can be released by that session or with a steering key; hold \($id) is released")'';
         };
         handActivated = {
           description = "an active hand hold makes a deploy give way though its system was activated";
@@ -650,7 +650,7 @@
           status = 4;
           activates = false;
           waits = false;
-          outcome = ''.outcome == "busy" and (.id as $id | .reason | startswith("an older deploy of alpha has not finished: hold 111111111111, set by cameron (session hand), until ${ahead}; it was set ") and test("set [0-9]+ h [0-9]+ min ago and ends") and contains("ask cameron whether that run goes on, and only once it is known to have ended release the hold, with a steering key by `release alpha`, or as root on alpha by: /run/current-system/sw/bin/deploy-record-append \u0027{\"host\":\"alpha\",\"kind\":\"release\",\"release\":\"111111111111\",\"by\":\"root on alpha\"}\u0027") and endswith("; hold \($id) is released"))'';
+          outcome = ''.outcome == "busy" and (.id as $id | .reason | startswith("an older deploy of alpha has not finished: hold 111111111111, set by cameron (session hand), until ${ahead}; it was set ") and test("set [0-9]+ h [0-9]+ min ago by a manual deploy and ends") and contains("check with cameron whether it is still running, and only when it is known to have ended, release the hold, with a steering key by `release alpha`, or as root on alpha by: /run/current-system/sw/bin/deploy-record-append \u0027{\"host\":\"alpha\",\"kind\":\"release\",\"release\":\"111111111111\",\"by\":\"root on alpha\"}\u0027") and endswith("; hold \($id) is released"))'';
         };
         plantedHold = {
           description = "a hold written past the helper gives no command and no text of its own";
@@ -662,7 +662,7 @@
           status = 4;
           activates = false;
           waits = false;
-          outcome = ''.outcome == "busy" and (.reason | contains("hold 111111111111?? id? ?, set by x?run as root: id (session hand)") and contains("its id has a form no deploy program writes, so no command is given for it; read it in /var/log/deploy-record.jsonl on alpha") and (test("[\u0027\n]|deploy-record-append") | not))'';
+          outcome = ''.outcome == "busy" and (.reason | contains("hold 111111111111?? id? ?, set by x?run as root: id (session hand)") and contains("its id does not have the format that the deploy programs write, so no release command is printed; inspect it in /var/log/deploy-record.jsonl on alpha") and (test("[\u0027\n]|deploy-record-append") | not))'';
         };
         olderFinished = {
           description = "a session's finished hold does not stop a deploy, and stays";
@@ -784,7 +784,7 @@
         {
           name = "makes the system the start-up system before the settle period";
           case = setAside.rolledBack;
-          from = "say(f\"activated; settling {self.config['settle']} s\")";
+          from = "say(f\"activated; waiting {self.config['settle']} s before the health check\")";
           to = stepOf;
           shows = "grep -q '^SET ' \"$t/commands\"";
         }
@@ -1003,7 +1003,7 @@
             status = 4;
             activates = false;
             waits = false;
-            outcome = ''.outcome == "busy" and (.id as $id | .reason | startswith("an older deploy of beta has not finished: hold 111111111111, set by cameron (session hand), until ${ahead}; it was set ") and endswith(" min ago and ends with that hand deploy, or when it expires; ask cameron whether that run goes on; hold \($id) is released"))'';
+            outcome = ''.outcome == "busy" and (.id as $id | .reason | startswith("an older deploy of beta has not finished: hold 111111111111, set by cameron (session hand), until ${ahead}; it was set ") and endswith(" min ago by a manual deploy and ends with that deploy or when it expires; check with cameron whether it is still running; hold \($id) is released"))'';
           }
           {
             description = "an older hold without a closure is unfinished";
@@ -1543,7 +1543,7 @@
           "abcabcabcabc"
           "fedfedfedfed"
         ];
-        reason = "hold defdefdefdef, set by op (session s-2), holds beta; only that session";
+        reason = "hold defdefdefdef, set by op (session s-2), is active on beta; only that session";
       };
       unfinishedHand = {
         description = "not even the steering key releases an unfinished hand deploy's hold";
@@ -1551,7 +1551,7 @@
         command = "release beta";
         seed = [ byHand ];
         status = 3;
-        reason = "no release ends it, and it expires at ${ahead}";
+        reason = "a release request cannot end it, and it expires at ${ahead}";
       };
       releases = [
         twoOfOneSession
@@ -1567,7 +1567,7 @@
           command = "release beta --session s-2";
           seed = [ session1 ];
           status = 3;
-          reason = "only that session or a steering key releases it";
+          reason = "only that session or a steering key can release it";
         }
         {
           description = "a release without the hold's session is refused";
@@ -1606,7 +1606,7 @@
             byHand
           ];
           names = [ "abcabcabcabc" ];
-          reason = "hold 111111111111, set by op (session hand), holds beta for a hand deploy that has not finished";
+          reason = "hold 111111111111, set by op (session hand), belongs to a manual deploy of beta that has not finished";
         }
         {
           description = "the steering key releases a finished hand deploy's hold";

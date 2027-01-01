@@ -71,7 +71,7 @@ activate *FLAGS:
 
 # Pushes the signed commit to deploy, with your own GitHub credentials.
 # Usage: just release [<commit>] [--key HANDLE]    (pkgs/by-name/release-deploy/release_deploy.py)
-[doc('Release a built main commit, by default the newest proposed one, to every host that follows releases, at once: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main')]
+[doc('Release a built main commit, by default the newest proposed one, to every host that follows releases, at once: print what it adds, ask for yes, and sign it with the plugged-in release key; the app runs as of origin/main')]
 [group('activation')]
 [positional-arguments]
 release *args:

@@ -188,7 +188,7 @@ let
           release() {
             cd /
             umount "$mounted" || true
-            zfs destroy ${snapshot} || echo "${snapshot} stays until the next run, which begins by destroying it" >&2
+            zfs destroy ${snapshot} || echo "could not destroy ${snapshot}; the next run destroys it first" >&2
           }
           trap release EXIT
           mkdir -p "$mounted"

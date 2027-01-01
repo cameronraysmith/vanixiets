@@ -634,7 +634,7 @@ in
               [ "$(count converged)$(count rejected)" = 00 ] || fail "$case" "a line was appended: $(cat "$r/var/log/deploy-record.jsonl")"
               [ "$(posts)" = 1 ] || fail "$case" "$(posts) posts, not 1"
               jq -e --arg want "$2" '.topic == "fleet-alerts" and .token == "/fixture/token" and any(.args[]; . == "Priority: high")
-                and any(.args[]; . == "Title: pyrite does not start from main mmmm")
+                and any(.args[]; . == "Title: pyrite could not set main mmmm as the boot default")
                 and (.message | contains("pyrite runs main mmmm") and contains($want))' "$r/posts" >/dev/null \
                 || fail "$case" "wrong post: $(cat "$r/posts" 2>/dev/null)"
             }
@@ -730,7 +730,7 @@ in
               unit slow.service.back active success $((since + 9000))
               judge
               passes
-              grep -q 'failed in the switch and work again: a.x2db.socket, net.target, post.service, slow.service; their stop failed and they stopped or started anew since: anew.service, gone.service$' "$r/health.log" || fail "$case" "wrong units: $(cat "$r/health.log")"
+              grep -q 'failed in the switch and work again: a.x2db.socket, net.target, post.service, slow.service; units that failed to stop but have since stopped or restarted: anew.service, gone.service$' "$r/health.log" || fail "$case" "wrong units: $(cat "$r/health.log")"
             }
             # doesNotRecover <case> <ActiveState> <Result> <start against the switch's> [start itself] [LoadState]
             doesNotRecover() {
@@ -785,7 +785,7 @@ in
               switched "Failed to stop old.service"
               unit old.service active success 1
               judge
-              fails "their stop failed and they still run as before the switch: old.service"
+              fails "units that failed to stop and still run as before the switch: old.service"
               [ "$took" -le 3 ] || fail "$case" "the health check took $took s"
             }
             # A target stays active when a unit it wants failed.
@@ -837,7 +837,7 @@ in
             notReloaded() {
               judge
               passes
-              grep -q "work again: none; not reloaded, since they were logging in or out: $me\$" "$r/health.log" || fail "$case" "wrong users: $(cat "$r/health.log")"
+              grep -q "work again: none; units not reloaded for users who were logging in or out: $me\$" "$r/health.log" || fail "$case" "wrong users: $(cat "$r/health.log")"
               [ "$took" -le 3 ] || fail "$case" "the health check took $took s"
             }
             # The directory is there and the manager not yet up.
@@ -1174,7 +1174,7 @@ in
               setup "unreachable forge" nixos
               rm -r "$r/forge.git"
               judge
-              fails "the forge ($r/forge.git) does not answer"
+              fails "no successful response from the forge ($r/forge.git)"
             }
 
             privateForge() {
@@ -1250,7 +1250,7 @@ in
               setup "darwin failed job, no snapshot" darwin
               printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n' >"$r/launchctl-list"
               judge
-              fails "launchd job org.nixos.broken last exited 78"
+              fails "launchd job org.nixos.broken last exited with status 78"
             }
 
             # A job stopped with the status it had when the gate armed the
@@ -1269,7 +1269,7 @@ in
               printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t78\torg.nixos.broken\n-\t1\torg.nixos.new\n' >"$r/launchctl-list"
               echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
               judge
-              fails "launchd job org.nixos.new last exited 1"
+              fails "launchd job org.nixos.new last exited with status 1"
               jq -e 'select(.kind == "rejected") | .reason | contains("org.nixos.broken") | not' "$r/var/log/deploy-record.jsonl" >/dev/null \
                 || fail "$case" "the reason names the job failed before the arm"
             }
@@ -1279,7 +1279,7 @@ in
               printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t1\torg.nixos.broken\n' >"$r/launchctl-list"
               echo '{"id":"${watchId}","jobs":{"org.nixos.broken":"78"}}' >"$r/failed-at-arm.json"
               judge
-              fails "launchd job org.nixos.broken last exited 1"
+              fails "launchd job org.nixos.broken last exited with status 1"
             }
 
             # A kept-alive job relaunched after a failure runs with its last
@@ -1308,7 +1308,7 @@ in
             }
             needsRestart() {
               unactivated "a release only a restart takes" dbus broker old
-              want="run \`nix-env -p $r/nix/var/nix/profiles/system --set $r/sys/new && $r/sys/new/bin/switch-to-configuration boot\`, then restart it"
+              want="run as root on pyrite: \`nix-env -p $r/nix/var/nix/profiles/system --set $r/sys/new && $r/sys/new/bin/switch-to-configuration boot\`, then restart pyrite"
               [[ $reason == "comin activated nothing, because the release changes dbus-implementation, which "*"$want" ]] \
                 || fail "$case" "wrong reason: $reason"
             }
@@ -1415,7 +1415,7 @@ in
             apart mutantFails killedUnread-manager ${mutants.killedUnread} "failed unit user@" managerKilled
             apart mutantFails anyLoginFailure ${mutants.anyLoginFailure} "the watcher did not return the host" sessionOutOfMemory
             apart mutantFails neverUp ${mutants.neverUp} "the watcher did not return the host" managerNeverUp
-            apart mutantFails withoutCredential ${mutants.withoutCredential} "the forge (${movedSource.source.address}) does not answer" privateForge
+            apart mutantFails withoutCredential ${mutants.withoutCredential} "no successful response from the forge (${movedSource.source.address})" privateForge
             apart mutantFails defaultAgent ${mutants.defaultAgent} "the cache" cacheRefusesTheDefaultAgent
             withoutNixEnv() { unit=$TMPDIR/unit-without-nix-env passing; }
             apart mutantFails unitWithoutNixEnv ${self'.packages.fleet-converge-health} "nix-env could not run" withoutNixEnv

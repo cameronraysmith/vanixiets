@@ -56,12 +56,12 @@ over() {
 twice=$(over '[entries.key] | group_by(.) | map(select(length > 1)[0]) | join(", ")' "$@")
 [ -z "$twice" ] || refuse "more than one entry would be $twice"
 shapeless=$(over '[entries | select(.value | type != "object").key] | join(", ")' "$@")
-[ -z "$shapeless" ] || refuse "no JSON object is the entry $shapeless"
+[ -z "$shapeless" ] || refuse "these entries are not JSON objects: $shapeless"
 unnamed=$(over '($names[0] | keys) - [.[] | keys[]] | join(", ")' "$@")
-[ -z "$unnamed" ] || refuse "$names names what no file has: $unnamed"
+[ -z "$unnamed" ] || refuse "$names lists entries that no file has: $unnamed"
 unused=$(over '($exceptions[0] | keys) - [entries.key] | join(", ")' "$@")
-[ -z "$unused" ] || refuse "$exceptions names what no file has: $unused"
+[ -z "$unused" ] || refuse "$exceptions lists entries that no file has: $unused"
 other=$(over '[entries | select(.value.condition != null and .value.condition != expected(.key)).key] | join(", ")' "$@")
-[ -z "$other" ] || refuse "another condition than expected has the entry $other"
+[ -z "$other" ] || refuse "these entries have another condition than expected: $other"
 over '[entries | .value.condition = expected(.key)] | from_entries' "$@" >"$out.new"
 mv "$out.new" "$out"

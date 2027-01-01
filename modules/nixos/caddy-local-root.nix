@@ -29,7 +29,7 @@
       options.vanixiets.caddyLocalRoot = {
         certFile = lib.mkOption {
           type = lib.types.str;
-          description = "PEM file whose first certificate is the local authority's root; further certificates are ignored by caddy and serve a rotation's overlap for clients.";
+          description = "PEM file whose first certificate is the local authority's root; caddy ignores any further certificates, which clients trust in addition during a rotation of the root.";
         };
         keyFile = lib.mkOption {
           type = lib.types.str;

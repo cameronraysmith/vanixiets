@@ -138,8 +138,8 @@ def main(argv, environment):
         strangers = [file for file, _, _, expected in table if public not in expected]
         if strangers:
             raise Unfit(
-                f"the identity in {VARIABLE} is no reader of {len(strangers)} of the table's {len(table)} files "
-                f"afterwards, {strangers[0]} among them; it is not a reader that stays"
+                f"the identity in {VARIABLE} is not a reader of {len(strangers)} of the table's {len(table)} files "
+                f"after the re-encryption, for example {strangers[0]}; use the identity of a reader that every file keeps"
             )
         commit = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{options['--parent']}^{{commit}}"],
@@ -161,15 +161,15 @@ def report(table, commit, rotated, differs, unopened, parent_unopened, compared,
     """Prints the counts and the names of the files that failed; the exit status."""
     print(f"{ME}: parent commit {commit}")
     print(
-        f"{ME}: {len(table)} files, each opened with the reader that stays alone: "
-        f"{len(table) - len(unopened)} opened, {len(unopened)} not opened"
+        f"{ME}: {len(table)} files, each decrypted with only the identity of the retained reader: "
+        f"{len(table) - len(unopened)} decrypted, {len(unopened)} failed"
     )
     print(
         f"{ME}: {rotated} rotated files compared with their contents at the parent commit: {compared} identical, "
-        f"{len(differs)} differ, {len(parent_unopened)} whose parent version the other identity did not open; "
-        f"{anew} files written anew were opened and not compared"
+        f"{len(differs)} differ, {len(parent_unopened)} whose parent version could not be decrypted with the previous identity; "
+        f"{anew} newly written files were decrypted but not compared"
     )
-    for label, files in (("differs", differs), ("not opened", unopened), ("parent version not opened", parent_unopened)):
+    for label, files in (("differs", differs), ("could not decrypt", unopened), ("could not decrypt the parent version", parent_unopened)):
         for file in files:
             print(f"{ME}: {label}: {file}", file=sys.stderr)
     return 1 if differs or unopened or parent_unopened else 0

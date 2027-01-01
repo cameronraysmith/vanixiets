@@ -46,8 +46,8 @@ _: {
     in
     {
       options.vanixiets.closedPorts = {
-        tcp = portList "TCP ports kept out of those the firewall opens on every interface.";
-        udp = portList "UDP ports kept out of those the firewall opens on every interface.";
+        tcp = portList "TCP ports to remove from the ports that the firewall opens on every interface.";
+        udp = portList "UDP ports to remove from the ports that the firewall opens on every interface.";
       };
 
       config = {

@@ -640,7 +640,7 @@ class Mirror(Case):
 
     def test_a_row_that_the_truth_does_not_have_is_told(self):
         self.store.db.execute("INSERT INTO judgment_episode VALUES ('7', ?, 1)", (UNIT,))
-        self.refused(self.run_command("mirror"), "has 1 that the truth has not")
+        self.refused(self.run_command("mirror"), "1 rows exist only in the store")
 
 
 if __name__ == "__main__":

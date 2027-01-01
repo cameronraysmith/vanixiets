@@ -15,6 +15,7 @@ ompSubagentRules:
   - "Never print a private key or another secret in the clear"
   - "If you see one by accident, stop and quote nothing"
   - "Stop only a process you started yourself"
+  - "Never open an issue"
 ---
 
 ## Operating principles
@@ -44,12 +45,13 @@ Every change made to fix or tune a running system names the observed failure it 
 
 These principles govern artifact-level choices within confirmed intent; ambiguity about the task itself goes to the person steering: ask there, commit here.
 When sections or skills conflict, the more specific scope wins; when in doubt, minimize consumer processing cost (reader or maintainer).
-Offer no flattery, praise, or agreement without a reason: state the reason when you agree, and when an assumption is wrong, say so directly and explain why rather than building on it.
+Offer no flattery, praise or agreement without its reason; when an assumption is wrong, say so directly and explain why rather than building on it.
 
-Never ask a person for a private key, a passphrase or a PIN, accept one that is offered, or enter one for them; the person types it at the program's own prompt.
-Never print a private key or another secret in the clear, read it into output, or run a search that prints it: work by path, size and fingerprint, since a setting that names a key may name its private half.
-If you see one by accident, stop and quote nothing: say which secret it is, where you read it, and that this session's record now holds it, so that the person can replace it.
+Never ask a person for a private key, passphrase or PIN, accept one offered, or enter one for them; they type it at the program's own prompt.
+Never print a private key or another secret in the clear or read it into output, even by a search: work by path, size and fingerprint, as a setting that names a key may name its private half.
+If you see one by accident, stop and quote nothing: say which secret, where you read it, and that this session's record holds it, so that it can be replaced.
 Stop only a process you started yourself, by its pid, never by name or pattern; a service that the task names is stopped by its unit.
+Never open an issue, pull request, discussion or comment in a project that is not ours, nor propose it, unless the person asks; work around its faults, or fork or replace it.
 
 Applied per medium:
 - prose, any writing or editing: `preferences-prose-clarity`

@@ -1,6 +1,6 @@
-# fleet-converge-signers <started with>
+# fleet-converge-signers <comin identity>
 #
-# Restarts comin when it started with something else than <started with>: on
+# Restarts comin when it runs with another identity than <comin identity>: on
 # NixOS the identity of its unit in the activated system, on a Mac that of its
 # launchd job, which covers its configuration, its health check and its list of
 # signers. comin reads all of it only when it starts. comin runs a
@@ -9,7 +9,7 @@
 # takes. FLEET_CONVERGE_SIGNERS_ROOT (prefixed to the paths read or written),
 # _OS and _POST_AFTER (the seconds until a wait is posted) exist for the check.
 if [ "$#" -ne 1 ]; then
-  echo "usage: fleet-converge-signers <started with>" >&2
+  echo "usage: fleet-converge-signers <comin identity>" >&2
   exit 2
 fi
 wanted=$1
@@ -22,7 +22,7 @@ post=$root/etc/fleet-converge/post.json
 health=$root/etc/fleet-converge/health.json
 post_after=${FLEET_CONVERGE_SIGNERS_POST_AFTER:-1800}
 
-# current: whether the running comin started with <started with>.
+# current: whether the running comin has <comin identity>.
 if [ "$os" = Darwin ]; then
   # The job as it is loaded, which an activation leaves so when it installs
   # another one.
@@ -42,7 +42,7 @@ if [ "$os" = Darwin ]; then
       fi
       sleep 1
     done
-    echo "fleet-converge-signers: comin's job is unloaded and could not be loaded again: launchctl bootstrap system $plist" >&2
+    echo "fleet-converge-signers: comin's launchd job is unloaded and could not be reloaded; load it with: launchctl bootstrap system $plist" >&2
     return 1
   }
 else
@@ -94,9 +94,9 @@ report() {
       "comin on $host still runs with its old configuration $((SECONDS / 60)) minutes after that changed: $why. Until it is restarted it checks releases the old way, and if the list of release keys changed, it accepts the old keys. It is restarted as soon as it deploys nothing and no switch runs. If that does not come, read \`comin status\` and comin's log on $host." \
       "$topic" -H "Priority: high" -H "Title: comin on $host still runs with its old configuration"; then
     posted=1
-    echo "fleet-converge-signers: posted the wait: $why"
+    echo "fleet-converge-signers: sent a notification that the restart of comin is delayed: $why"
   else
-    echo "fleet-converge-signers: could not post the wait: $why" >&2
+    echo "fleet-converge-signers: could not send the notification that the restart of comin is delayed: $why" >&2
     post_at=$((SECONDS + post_after / 30 + 1))
   fi
 }
@@ -104,7 +104,7 @@ report() {
 waiting=
 while running && ! current 2>/dev/null; do
   if [ -z "$waiting" ]; then
-    echo "fleet-converge-signers: comin started with something else than $wanted; restarting it once it deploys nothing and no switch runs"
+    echo "fleet-converge-signers: comin runs with an old configuration; restarting it with $wanted once no deployment or switch is running"
     waiting=1
   fi
   if idle; then

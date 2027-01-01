@@ -157,12 +157,12 @@ let
         overlap = mkOption {
           type = types.bool;
           default = false;
-          description = "True asserts it is established that the issuer holds the old and the new value live at once; false asserts nothing and is the safe reading.";
+          description = "True states that the issuer is known to accept the old and the new value at the same time; false states nothing and is the safe default.";
         };
         ends = mkOption {
           type = types.nullOr (types.either (types.enum openEnds) calendarDate);
           default = null;
-          description = "The UTC date on which the issuer ends the value, as YYYY-MM-DD; `never` when it ends the value at no date, `unknown` when nobody has established it. An issued value of a class with the trigger `issuer-expiry` states one of these unless `probe` reads its end; null states nothing. The fleet alert rules SecretValueEndsSoon and SecretValueEnded read the dates, so a replacement updates this with the value.";
+          description = "The UTC date on which the value expires at its issuer, as YYYY-MM-DD; `never` if it does not expire, `unknown` if the date has not been established. An issued value of a class with the trigger `issuer-expiry` must set one of these unless `probe` reads its expiry date; null states nothing. The fleet alert rules SecretValueEndsSoon and SecretValueEnded read the dates, so a replacement updates this with the value.";
         };
         mirrors = mkOption {
           type = types.listOf (types.enum (lib.remove name (lib.attrNames cfg.secrets)));

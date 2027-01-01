@@ -94,7 +94,7 @@ def main():
     lists = [(name, surface["fragments"], surface) for name, surface in data["surfaces"].items()]
     for profile, replaced in data["profiles"].items():
         if not replaced:
-            print(f"the {profile} profile has no list of its own, so its texts are the surfaces' below\n")
+            print(f"the {profile} profile replaces no fragment list, so it loads the same texts as the agents listed below\n")
         for name, fragments in replaced.items():
             if name in data["surfaces"]:
                 lists.append((f"{name} ({profile} profile)", fragments, data["surfaces"][name]))

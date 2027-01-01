@@ -436,18 +436,18 @@
             run fetch-fails beta y
             refused fetch-fails "could not fetch the release, the branch deploy, from $TMPDIR/absent.git; nothing local is deployed instead"
             run below-floor beta y
-            refused below-floor "the release is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
+            refused below-floor "the release is $below, which does not descend from $floor, the oldest commit that may be deployed (modules/lib/secret-rotation/activation-floor.nix), so the machine key it stores for beta may have been replaced since"
 
             run no-release beta y
             refused no-release "could not fetch the release, the branch deploy, from $TMPDIR/no-release.git; nothing local is deployed instead"
             # The newest commit of deploy is unsigned, or signed by a key that
             # is not listed, above a good release.
             run unsigned beta y
-            refused unsigned "''${unsigned:0:12}, the newest commit of deploy, is not signed by a release key this program knows, so it is no release; find out who pushed it, or fetch if the keys changed"
+            refused unsigned "''${unsigned:0:12}, the newest commit of deploy, is not signed by a release key that this program trusts, so it is not a release; find out who pushed it, or, if the release keys changed, fetch the current version of this program"
             run foreign beta y
-            refused foreign "''${foreign:0:12}, the newest commit of deploy, is not signed by a release key this program knows, so it is no release; find out who pushed it, or fetch if the keys changed"
+            refused foreign "''${foreign:0:12}, the newest commit of deploy, is not signed by a release key that this program trusts, so it is not a release; find out who pushed it, or, if the release keys changed, fetch the current version of this program"
             run other-files beta y
-            refused other-files "the signed commit ''${other:0:12} of deploy does not hold the files of one commit of main that it names, so it is no release"
+            refused other-files "the signed commit ''${other:0:12} on branch deploy is not a release: its Main: trailer is missing, or the commit it names is not an ancestor with the same files"
             CLAN_UPDATE_ASK_SIGNERS="" run no-keys beta y
             refused no-keys "this build of the program knows no release key; run it as the flake's app: nix run .#clan-update-ask -- beta"
 
@@ -488,7 +488,7 @@
             [ "$status" = 2 ] || fail recipe-old-release "exit $status, not 2: $(cat "$t/out")"
             ! updated || fail recipe-old-release "the host was updated"
             [ ! -e "$t/record" ] || fail recipe-old-release "the record changed: $(cat "$t/record")"
-            grep -qxF "clan-update-ask: the program of the release ''${rev:0:12} is from before it deployed releases: it takes main, signed or not, so it was not let; release a newer commit with just release and run again; beta not activated" "$t/out" \
+            grep -qxF "clan-update-ask: release ''${rev:0:12} contains an older clan-update-ask that deploys main without verifying a signature, so it was not used; release a newer commit with just release and run again; beta not activated" "$t/out" \
               || fail recipe-old-release "no message saying what to do: $(cat "$t/out")"
             run recipe-fails beta y
             [ "$status" = 3 ] || fail recipe-fails "exit $status, not clan's 3: $(cat "$t/out")"
@@ -578,10 +578,10 @@
               [ "$(reads)" = 0 ] || fail "$c" "comin was waited for: $(cat "$t/log")"
               printf '%s\n' \
                 "clan-update-ask: an older deploy of beta has not finished: hold abcabcabcabc, set by op (session s-1), until $abc_until; hold $(tail -n 1 "$t/record" | jq -r .release) is released" \
-                "clan-update-ask: whether the deploy of hold abcabcabcabc is dead: the hold is 3 h 12 min old; see on beta whether the rollback watcher fleet-deploy-watch-abcabcabcabc runs: cat /var/run/fleet-deploy/watching (it prints abcabcabcabc while the watcher runs); a deploy under way can wait 1 min or more before it starts its watcher" \
-                "clan-update-ask: if it is dead, release hold abcabcabcabc with this command, as root on beta:" \
+                "clan-update-ask: to find out whether the deploy with hold abcabcabcabc still runs (the hold is 3 h 12 min old), check on beta whether its rollback watcher fleet-deploy-watch-abcabcabcabc is active: cat /var/run/fleet-deploy/watching (it prints abcabcabcabc while the watcher runs); a running deploy can wait 1 min or more before it starts its watcher" \
+                "clan-update-ask: if it no longer runs, release hold abcabcabcabc with this command, as root on beta:" \
                 "${append} '{\"host\":\"beta\",\"kind\":\"release\",\"release\":\"abcabcabcabc\",\"by\":\"root on beta\"}'" \
-                "clan-update-ask: after that command a deploy still under way is no longer kept apart from this one: it stops when it finds its hold released before it activates, and goes on beside this one when it is past that; then run just host update-ask beta again" \
+                "clan-update-ask: once the hold is released, nothing prevents two activations at the same time if the older deploy is still running: it stops only if it has not started its activation yet; then run just host update-ask beta again" \
                 "clan-update-ask: gave way to the older deploy" \
                 "clan-update-ask: beta not activated" >"$t/expected"
               tail -n 7 "$t/out" | diff "$t/expected" - || fail "$c" "not the messages expected"
@@ -601,9 +601,9 @@
             run older-hand alpha y
             [ "$status" = 4 ] || fail older-hand "exit $status, not 4: $(cat "$t/out")"
             ! updated || fail older-hand "the host was updated"
-            grep -qxF "clan-update-ask: whether the deploy of hold abcabcabcabc is dead: the hold is 0 h 5 min old, and a hand deploy runs no rollback watcher, so ask raquel whether that run goes on; the hold ends with it, or at $(jq -r .until <<<"$by_hand")" "$t/out" \
+            grep -qxF "clan-update-ask: to find out whether the deploy with hold abcabcabcabc still runs, check with raquel: the hold is 0 h 5 min old and belongs to a manual deploy, which has no rollback watcher to look for; the hold ends with that deploy or at $(jq -r .until <<<"$by_hand")" "$t/out" \
               || fail older-hand "no message naming the person and the expiry: $(cat "$t/out")"
-            ! grep -q -e '^${append} ' -e 'after that command' "$t/out" || fail older-hand "a command that releases a hand deploy's hold was printed: $(cat "$t/out")"
+            ! grep -q -e '^${append} ' -e 'once the hold is released' "$t/out" || fail older-hand "a command that releases a hand deploy's hold was printed: $(cat "$t/out")"
 
             # With its system activated the hold still counts, and the
             # command that releases it comes with its condition; after that
@@ -613,7 +613,7 @@
             run older-hand-activated beta y
             [ "$status" = 4 ] || fail older-hand-activated "exit $status, not 4: $(cat "$t/out")"
             ! updated || fail older-hand-activated "the host was updated"
-            grep -A 1 -xF "clan-update-ask: only once that run is known to have ended, release hold abcabcabcabc with this command as root on beta; a run that still switches would go on beside this one:" "$t/out" \
+            grep -A 1 -xF "clan-update-ask: only when that deploy is known to have ended, release hold abcabcabcabc with this command as root on beta; otherwise two activations could run at the same time:" "$t/out" \
               | grep -q '^${append} ' || fail older-hand-activated "no command that releases the hold under its condition: $(cat "$t/out")"
             ssh root@beta.fixture "$(grep '^${append} ' "$t/out")" || fail older-hand-activated "the printed command failed"
             : >"$t/log"
@@ -629,7 +629,7 @@
               run "$c" beta y
               [ "$status" = 4 ] || fail "$c" "exit $status, not 4: $(cat "$t/out")"
               ! updated || fail "$c" "the host was updated"
-              grep -qxF "clan-update-ask: the id of hold abcabcabcabc?? id? ? has a form no deploy program writes, so no command is given for it; read it in /var/log/deploy-record.jsonl on beta" "$t/out" \
+              grep -qxF "clan-update-ask: the id of hold abcabcabcabc?? id? ? does not have the format that the deploy programs write, so no release command is printed; inspect it in /var/log/deploy-record.jsonl on beta" "$t/out" \
                 && ! grep -qE "^${append} |^run as root|'; id" "$t/out" || fail "$c" "a planted text reached the messages: $(cat "$t/out")"
             done
             planted_seed=$seed
@@ -846,7 +846,7 @@
             if mutant recipe-old-program 's/^  --from-release | --from-main) shift ;;$/  --from-main) shift ;;/' beta; then
               [ "$status" = 2 ] || fail recipe-old-program "exit $status, not 2: $(cat "$t/out")"
               started "recipe $floor" || fail recipe-old-program "the old program went on: $(cat "$t/log")"
-              [ "$(head -n 1 "$t/out")" = "$starting" ] && grep -q "^clan-update-ask: takes the host alone" "$t/out" \
+              [ "$(head -n 1 "$t/out")" = "$starting" ] && grep -q "^clan-update-ask: takes only a host name" "$t/out" \
                 || fail recipe-old-program "the refusal and its explanation were not both printed: $(cat "$t/out")"
             fi
             started_by=$repo/platform/vanixiets/scripts/host-update-ask.sh

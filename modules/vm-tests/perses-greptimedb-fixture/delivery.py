@@ -38,6 +38,9 @@ def delivery_fixture(base):
       records a convergence on it without a commit;
     - zeta to mu, and beta's rollback, carry the change-failure cases.
 
+    Among the commit titles, c1 scores exactly the limit of 1.8, d1 is scored
+    with two questions, and e1 is not on main.
+
     Builds 102 and 108 are stored as before ci_build carried commit_sha
     and merged_pr_number: devloop-classify-builds fills 102's
     merged_pr_number and 108's commit from their attribute rows. Build 103
@@ -227,6 +230,16 @@ def delivery_fixture(base):
         (103, "iets", "0.2.0", 22548578304, 18555000000, 45520, 0, at(3.9)),
         (107, "iets", "0.2.0", 22548578304, 18100000000, 61200, 0, at(48.9)),
     ]
+    titles = [
+        # project, commit, score, rule_version, landed, received_at, ts
+        ("totum", "a1", 1.0, "new", True, at(20.0), at(2.0)),
+        ("kinestar", "b1", 2.5, "new", True, at(20.0), at(3.0)),
+        ("kinestar", "c1", 1.8, "new", True, at(20.0), at(4.0)),
+        ("totum", "d1", 0.5, "old", True, at(20.0), at(5.0)),
+        ("totum", "d1", 2.2, "new", True, at(21.0), at(5.0)),
+        ("totum", "e1", 0.1, "new", False, at(20.0), at(6.0)),
+        ("root", "f1", 1.2, "new", True, at(68.0), at(50.0)),
+    ]
     return [
         'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "pr_number", "branch", "project", "commit_sha", "merged_pr_number") VALUES ' + values(builds),
         'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "finished_at", "commit_sha", "pr_number", "project") VALUES ' + values(attributes),
@@ -235,6 +248,7 @@ def delivery_fixture(base):
         'INSERT INTO "deploy_record" ("host", "kind", "closure", "previous_closure", "commit", "hold", "release", "until", "ts") VALUES ' + values(deploys),
         'INSERT INTO "alert_event" ("rule", "instance", "host", "severity", "state", "fired_at", "ts") VALUES ' + values(alerts),
         'INSERT INTO "eval_run" ("build_id", "evaluator", "evaluator_version", "memory_max_bytes", "memory_peak_bytes", "wall_ms", "exit_status", "ts") VALUES ' + values(evals),
+        'INSERT INTO "commit_title" ("project", "commit", "score", "rule_version", "landed", "received_at", "ts") VALUES ' + values(titles),
     ]
 
 
@@ -357,4 +371,10 @@ DELIVERY_MUTANTS = {
     "convergedQuantileSwap": ("lead-land-to-converged/0", '0.5) AS "p50_s"', '0.9) AS "p50_s"'),
     "deployQuantileSwap": ("lead-land-to-deploy/0", '0.5) AS "p50_s"', '0.9) AS "p50_s"'),
     "restoreQuantileSwap": ("time-to-restore/0", '0.5) AS "p50_s"', '0.9) AS "p50_s"'),
+    "titleEveryScore": ("title-share/0", 'c."place" = 1', "true"),
+    "titleFirstScore": ("title-share/0", 'ORDER BY t."received_at" DESC', 'ORDER BY t."received_at"'),
+    "titleNotOnMain": ("title-share/0", 't."landed" AND ', ""),
+    "titleAtLimit": ("title-share/0", '< 1.8', '<= 1.8'),
+    "titleProjectEveryScore": ("title-projects/0", 'c."place" = 1', "true"),
+    "titleQuantile": ("title-projects/0", 'c."score", 0.5)', 'c."score", 0.9)'),
 }

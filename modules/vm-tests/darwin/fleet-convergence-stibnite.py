@@ -13,8 +13,8 @@ make_source()
 job = take_release()
 gate = machine.succeed("cat /var/log/fleet-converge-gate.log")
 print(gate)
-assert "the release of the watcher 0123456789ab never came to run" in gate, "the leftover of an earlier gate stays"
-assert "activating the start-up system again" not in gate, "a Mac that did not restart was returned"
+assert "the release watched by 0123456789ab never became the running system" in gate, "the leftover of an earlier gate stays"
+assert "reactivating the system it boots by default" not in gate, "a Mac that did not restart was returned"
 # The watcher looks for its confirmation every 5 seconds.
 until("the watcher takes the confirmation", lambda: ": confirmed" in machine.succeed("cat /var/log/fleet-deploy-watch.log"), 1)
 watch = machine.succeed("cat /var/log/fleet-deploy-watch.log")

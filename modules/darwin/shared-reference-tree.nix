@@ -52,11 +52,11 @@ in
             except FileExistsError:
                 fd, owner = os.open(path, flags), writer
         except OSError as error:
-            print(f"shared-reference-tree: {path}: {error.strerror}; leaving its mode", file=sys.stderr)
+            print(f"shared-reference-tree: {path}: {error.strerror}; its file mode is unchanged", file=sys.stderr)
             sys.exit(0)
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_uid != owner or st.st_nlink != 1:
-            print(f"shared-reference-tree: {path} is not a regular file of ${cfg.writer}'s with one link; leaving its mode",
+            print(f"shared-reference-tree: {path} is not a regular file with exactly one hard link, owned by ${cfg.writer}; its file mode is unchanged",
                   file=sys.stderr)
             sys.exit(0)
         os.fchown(fd, writer, writer)
@@ -150,7 +150,7 @@ in
             }
             {
               assertion = transportOpen == [ ];
-              message = "shared-reference-tree: every participant's git must refuse every transport in the shared tree, with an include with condition gitdir:<form>/ setting protocol.allow to never for each of ${toString cfg.rootForms}, no protocol.<name>.allow in its settings, and no include that can apply there setting protocol.<name>.allow or a protocol.allow other than never; not so: ${lib.concatStringsSep "; " transportOpen}.";
+              message = "shared-reference-tree: every participant's git must refuse every transport in the shared tree, with an include with condition gitdir:<form>/ setting protocol.allow to never for each of ${toString cfg.rootForms}, no protocol.<name>.allow in its settings, and no include that can apply there setting protocol.<name>.allow or a protocol.allow other than never; violations: ${lib.concatStringsSep "; " transportOpen}.";
             }
             {
               assertion = lib.all (

@@ -113,7 +113,7 @@ def report_start_up_failure(config, uuid, commit, closure, why):
     check and every run of the gate that tries the step again find the file
     startUpPosted of a post that went; one that did not go is tried again."""
     host = config["host"]
-    said = f"{host}: {closure} is confirmed and runs, but the host does not start from it: {why}"
+    said = f"{host}: {closure} is running and confirmed, but could not be set as the boot default: {why}"
     try:
         with open(config["startUpPosted"]) as f:
             if f.read().strip() == uuid:
@@ -121,13 +121,13 @@ def report_start_up_failure(config, uuid, commit, closure, why):
     except OSError:
         pass
     message = (
-        f"{host} runs main {(commit or '?')[:12]}, healthy and confirmed, but making it the system {host} starts from failed: {why}. "
-        f"Nothing is rolled back; a restart may start the previous system. The gate tries again every 5 minutes. "
-        f"Log: /var/log/fleet-converge-gate.log on {host}."
+        f"{host} runs main {(commit or '?')[:12]}, which is healthy and confirmed, but could not set it as the boot default: {why}. "
+        f"Nothing was rolled back, but a restart may boot the previous system, so avoid restarting {host}. The step is retried every 5 minutes. "
+        f"Log on {host}: /var/log/fleet-converge-gate.log."
     )
-    failed = send_post(config["post"], f"{host} does not start from main {(commit or '?')[:12]}", message, "high")
+    failed = send_post(config["post"], f"{host} could not set main {(commit or '?')[:12]} as the boot default", message, "high")
     if failed is not None:
-        return f"{said}; that could not be posted ({type(failed).__name__})"
+        return f"{said}; sending the notification also failed ({type(failed).__name__})"
     os.makedirs(os.path.dirname(config["startUpPosted"]), exist_ok=True)
     with open(config["startUpPosted"], "w") as f:
         f.write(uuid)
