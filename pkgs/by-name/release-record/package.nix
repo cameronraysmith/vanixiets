@@ -36,7 +36,7 @@ symlinkJoin {
   '';
   meta = {
     description = "Record the releases on the deploy branch and its head";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "release-record";
   };
 }

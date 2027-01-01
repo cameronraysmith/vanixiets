@@ -33,7 +33,7 @@ let
       passthru = { inherit withScript; };
       meta = {
         description = "Show, check, validate and re-key the legacy sops secrets, set the repository's GitHub secrets, and provision bridge keys from Bitwarden";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "vanixiets-secrets";
       };
     };

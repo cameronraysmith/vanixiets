@@ -14,7 +14,7 @@
   text = builtins.readFile ./vanixiets-root.sh;
   meta = {
     description = "Print the directory of the vanixiets checkout one is in, also where another repository holds it";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "vanixiets-root";
   };
 }).overrideAttrs

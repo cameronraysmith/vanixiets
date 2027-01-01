@@ -14,7 +14,7 @@ writeShellApplication {
   text = builtins.readFile ./zen-profile-guard.sh;
   meta = {
     description = "Refuse a Zen profile path that no install in the config root's installs.ini opens";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "zen-profile-guard";
   };
 }

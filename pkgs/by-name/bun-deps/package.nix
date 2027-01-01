@@ -35,7 +35,7 @@ symlinkJoin {
   passthru = { inherit unwrapped; };
   meta = {
     description = "Keep the workspace's bun dependencies within Renovate's version holds: print, check and re-pin holds, re-pin playwright, bump";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "bun-deps";
   };
 }

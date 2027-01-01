@@ -37,7 +37,7 @@ let
       inherit text;
       meta = {
         description = "Run fleet-records, moving full record files and stamping a success";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         platforms = lib.platforms.unix;
       };
     };

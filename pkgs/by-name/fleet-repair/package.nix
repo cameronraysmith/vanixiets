@@ -37,7 +37,7 @@ symlinkJoin {
   '';
   meta = {
     description = "Put a commit from a clone on this disk on one NixOS server, returning it when it is worse than before";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "fleet-repair";
   };
 }

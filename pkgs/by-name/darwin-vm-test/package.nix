@@ -81,7 +81,7 @@ else
     };
     meta = {
       description = "Run a darwin clone test in a disposable Tart clone on stibnite";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "darwin-vm-test";
       platforms = [ "aarch64-darwin" ];
     };

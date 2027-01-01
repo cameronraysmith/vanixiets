@@ -23,7 +23,7 @@ let
       inherit text;
       meta = {
         description = "Join nixbot secrets files into one and give each entry a condition";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "join-effect-secrets";
         platforms = lib.platforms.unix;
       };

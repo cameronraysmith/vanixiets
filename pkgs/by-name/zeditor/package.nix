@@ -17,7 +17,7 @@ writeShellApplication {
   '';
   meta = {
     description = "Open files in the Zed.app that Homebrew installed";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "zeditor";
   };
 }

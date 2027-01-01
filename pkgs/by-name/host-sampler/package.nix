@@ -14,7 +14,7 @@ if stdenv.hostPlatform.isLinux then
     {
       meta = {
         description = "Send one sample a second of a host to a receiver that records it off the host";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "host-sampler";
         platforms = lib.platforms.linux;
       };

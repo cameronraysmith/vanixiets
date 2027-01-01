@@ -57,7 +57,7 @@ title: Stakeholders
 **Responsibilities**:
 - Adapt configuration to their own needs
 - Understand architectural patterns used
-- Follow licensing terms (MIT)
+- Follow licensing terms (Apache-2.0)
 
 **Interests**:
 - Working, production-ready configuration
@@ -180,7 +180,7 @@ Communication occurs through:
 - Documentation explains architectural patterns
 - ADRs document decisions and rationale
 - Repository structure is self-documenting
-- License (MIT) clarifies usage terms
+- License (Apache-2.0) clarifies usage terms
 
 ## Stakeholder needs summary
 

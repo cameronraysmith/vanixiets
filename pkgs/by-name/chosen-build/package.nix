@@ -39,7 +39,7 @@ let
     passthru.tests.cases = callPackage ./test.nix { inherit chosen-build; };
     meta = {
       description = "Start exactly the build that a release names by the SHA-256 of its store path";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "chosen-build";
     };
   };

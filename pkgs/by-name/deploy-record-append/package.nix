@@ -24,7 +24,7 @@ let
       ];
       meta = {
         inherit description;
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = name;
       };
     };

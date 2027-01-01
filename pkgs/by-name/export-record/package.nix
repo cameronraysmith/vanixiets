@@ -25,7 +25,7 @@ symlinkJoin {
   '';
   meta = {
     description = "Record which public commit each push to a monorepo's main became";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "export-record";
     platforms = lib.platforms.unix;
   };

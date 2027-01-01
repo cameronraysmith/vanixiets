@@ -14,7 +14,7 @@ in
 carlySessionsCopy.overrideAttrs (old: {
   meta = {
     description = "Copy omp session files for searching, masked by the telemetry collector's credential rules";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "carly-sessions-copy";
   };
   passthru = (old.passthru or { }) // {

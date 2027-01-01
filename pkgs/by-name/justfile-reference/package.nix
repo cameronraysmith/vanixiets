@@ -14,7 +14,7 @@ writeShellApplication {
   text = builtins.readFile ./justfile-reference.sh;
   meta = {
     description = "Generate the justfile recipe reference page from just --dump";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "justfile-reference";
   };
 }

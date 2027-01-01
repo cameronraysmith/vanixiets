@@ -32,7 +32,7 @@ let
       '';
     meta = {
       description = "Fingerprint authorized_keys lines into SQL VALUES rows of host, account, key type and fingerprint";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "login-envelope-fingerprints";
     };
   };

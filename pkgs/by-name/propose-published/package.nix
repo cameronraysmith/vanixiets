@@ -28,7 +28,7 @@ writeShellApplication {
   + programText;
   meta = {
     description = "Propose for release a commit that another program published as main";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "propose-published";
   };
 }

@@ -13,7 +13,7 @@
   {
     meta = {
       description = "Wait until comin on a host has nothing in progress and no rollback watcher or switch runs there";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "comin-idle-wait";
     };
   }

@@ -20,7 +20,7 @@ writeShellApplication {
   text = builtins.readFile ./docs-diagrams.sh;
   meta = {
     description = "Compile the docs diagrams to optimized SVG, or regenerate the committed fleet map from flake.lib.fleetTopology";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "docs-diagrams";
   };
 }

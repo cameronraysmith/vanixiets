@@ -39,7 +39,7 @@ symlinkJoin {
   '';
   meta = {
     description = "Propose built main commits for release";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "advance-deploy";
   };
   passthru = { inherit branchModule; };

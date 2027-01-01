@@ -542,6 +542,6 @@ stdenv.mkDerivation (finalAttrs: {
 
   meta = {
     description = "Vanixiets documentation site built with Astro Starlight";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
   };
 })

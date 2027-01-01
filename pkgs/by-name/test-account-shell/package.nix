@@ -136,7 +136,7 @@ writeShellApplication {
   '';
   meta = {
     description = "Start a test account's shell without the host's shell contributions, or report what the host gives every account";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "test-account-shell";
   };
 }

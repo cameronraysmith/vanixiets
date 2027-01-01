@@ -78,7 +78,7 @@ symlinkJoin {
   passthru = { inherit modules tools waitingValues; };
   meta = {
     description = "Decide when a converging host may deploy its pending generation";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "fleet-converge-gate";
   };
 }

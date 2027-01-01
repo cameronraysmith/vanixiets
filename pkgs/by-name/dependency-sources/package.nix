@@ -15,7 +15,7 @@ writeShellApplication {
   text = builtins.readFile ./dependency-sources.sh;
   meta = {
     description = "Extract normalized git-forge source URLs of a workspace's first-order dependencies for ghq get";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "dependency-sources";
   };
 }
