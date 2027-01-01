@@ -205,6 +205,7 @@ in
           TOTUM_SIGN_IN_CLIENT = "totum";
           TOTUM_SIGN_IN_SECRET_FILE = "%d/client";
           TOTUM_SIGN_IN_ADMIN = config.vanixiets.rauthy.main.administratorId;
+          TOTUM_SIGN_IN_ACCOUNT_PAGE = "https://${config.vanixiets.rauthy.main.domain}/auth/v1/account";
         }
         // acceptance
         // reporting.environment
@@ -367,7 +368,12 @@ in
         backchannel_logout_uri = "${address}/sign-out/server";
         flows_enabled = [ "authorization_code" ];
         challenges = [ "S256" ];
-        scopes = [ "openid" ];
+        # totum shows everybody their own name and email address.
+        scopes = [
+          "openid"
+          "profile"
+          "email"
+        ];
         # totum takes `mfa` in a token for a passkey, which holds only while the
         # server admits no account without one.
         force_mfa = true;

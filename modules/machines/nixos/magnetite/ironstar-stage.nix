@@ -31,6 +31,7 @@ in
         issuer = "https://auth.scientistexperience.net/auth/v1/";
         client = "ironstar-stage";
         clientSecret = "rauthy-main-client-ironstar-stage";
+        accountPage = "https://auth.scientistexperience.net/auth/v1/account";
         # cinnabar's Caddy ends TLS, and a server of its own admits cinnabar.
         nginx = false;
       };

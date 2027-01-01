@@ -15,8 +15,10 @@ with subtest("0. a trial copy does not start with the system, and a missing buil
 with subtest("1. the page comes over https under each name, and only the trial copy says that it is one"):
     for address in (MAIN, TRIAL):
         status, page = ask(f"{address}/sign-in")
-        assert status == 200 and "Only people who are known to ironstar can come in" in page, f"{status}: {page}"
+        assert status == 200 and "Sign in to see the datasets" in page, f"{status}: {page}"
         assert (NOTICE in page) == (address == TRIAL), page
+        status, page = ask(f"{address}/runs/none", "-H 'Accept: text/html'")
+        assert status == 401 and "Sign in to see the datasets" in page, f"{status}: {page}"
         status, _ = ask(f"{address}/todos")
         assert status == 401, f"a program that has not signed in gets the list: {status}"
 
@@ -86,6 +88,10 @@ with subtest("7. the trial copy behind a proxy on another host has people, entri
     page = browse(f"root.enter(press=None, at={TRIAL!r})")
     assert "Nobody has given you the right" in page and NOTICE in page, page
     name_admin("ironstar-trial", browse(f"root.codes(at={TRIAL!r})")[1])
+    # Rauthy lets people in also where the client may not have all the scopes that ironstar asks for.
+    assert "root@example.org" in browse("root.called()"), "the menu does not say who is signed in"
+    called = browse(f"root.called(at={TRIAL!r})")
+    assert "Number" in called and "@" not in called, called
     browse(f"root.open_list(at={TRIAL!r})")
     browse(f"root.watch_list(at={TRIAL!r})")
     waited = browse("root.add_and_watch('on trial')")
@@ -96,17 +102,25 @@ with subtest("7. the trial copy behind a proxy on another host has people, entri
     listed = browse(f"root.read('/data', at={TRIAL!r})")
     assert all(name in listed for name in DATASETS), listed
     assert browse(f"ben.status(at={TRIAL!r})") == 401, "a right counts at the other ironstar"
-    cookies = [cookie for cookie in browse("root.cookies()") if "ironstar" in cookie[0]]
-    # A cookie that is sent to other names of its domain has a leading dot.
-    assert sorted(domain for _, domain in cookies) == ["ironstar.example.internal", "ironstar.example.org"], cookies
+    # A cookie that is sent to other names of its domain has a leading dot. The name of
+    # somebody is kept only where Rauthy has given it.
+    cookies = sorted(cookie for cookie in browse("root.cookies()") if "ironstar" in cookie[0])
+    assert cookies == [
+        ["__Host-ironstar-called", "ironstar.example.org"],
+        ["__Host-ironstar-session", "ironstar.example.internal"],
+        ["__Host-ironstar-session", "ironstar.example.org"],
+    ], cookies
 
-with subtest("8. signing out at Rauthy ends the session at both"):
+with subtest("8. signing out of an ironstar ends the session there, and at Rauthy at both"):
     assert browse("ben.status()") == 200
     browse("ben.sign_out()")
     signed_out("ben", MAIN)
     assert browse("root.status()") == 200, "somebody else was signed out too"
-    browse("root.sign_out()")
+    # ironstar's own button ends the session there, and the page after it leads to Rauthy's.
+    browse("root.sign_out_here()")
     signed_out("root", MAIN)
+    assert browse(f"root.status(at={TRIAL!r})") == 200, "signing out of one ironstar ended the other's session"
+    browse("root.sign_out_there()")
     signed_out("root", TRIAL)
     browse("root.enter()")
 
