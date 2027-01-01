@@ -1,8 +1,9 @@
 # On-demand test of how a release brings the real totum another build: the
 # module of magnetite with a boot loader's menu, the build found by the SHA-256
-# of its store path, the copy of the data, the notice, and nginx with a
-# certificate of its own. Two programs stand in for totum, of which the second
-# gives the data a form that the first refuses.
+# of its store path, the copy of the data while nothing has it open, how long a
+# release takes the program away, the notice, and nginx with a certificate of
+# its own. Two programs stand in for totum, of which the second gives the data a
+# form that the first refuses.
 #
 # It does not establish: totum itself, a sign-in, the refusal to strangers,
 # which vmTests.x86_64-linux.web-reach covers, or that the machine boots by GRUB,
@@ -28,7 +29,9 @@ in
         pkgs.writers.writePython3Bin "totum" { } ''
           import os
           import pathlib
+          import signal
           import sys
+          import time
           from http.server import BaseHTTPRequestHandler, HTTPServer
 
           if sys.argv[1] in ["copy", "put-back"]:
@@ -41,15 +44,23 @@ in
                       sys.exit("the database was made by a later version")
                   if b"unreadable" in data:
                       sys.exit("an entry cannot be read")
+                  if b"slow" in data:
+                      time.sleep(5)
               pathlib.Path(sys.argv[3]).write_bytes(data)
               sys.exit()
           assert sys.argv[1:] == ["serve"], sys.argv
           assert "TOTUM_STAGE" not in os.environ
           assert pathlib.Path(os.environ["TOTUM_SIGN_IN_SECRET_FILE"]).read_text()
           data = pathlib.Path(os.environ["TOTUM_DATABASE"])
+          # As SQLite's, it is there for as long as the database is open.
+          log = pathlib.Path(f"{data}-wal")
+          if log.exists():
+              sys.exit("another process has the database open")
           form = int(data.read_text().split()[0]) if data.exists() else 0
           if form > ${toString form}:
               sys.exit("the database was made by a later version of the program")
+          signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+          log.touch()
           data.write_text("${toString form} " + " ".join(
               (data.read_text().split()[1:] if form else []) + ["${name}"]
           ))
@@ -66,10 +77,21 @@ in
 
 
           address, port = os.environ["TOTUM_LISTEN"].split(":")
-          HTTPServer((address, int(port)), Answer).serve_forever()
+          try:
+              HTTPServer((address, int(port)), Answer).serve_forever()
+          finally:
+              # Whoever does not wait for the end finds the log.
+              time.sleep(1)
+              log.unlink()
         '';
       one = totum "one" 1;
       two = totum "two" 2;
+      # A release that changes the unit and no build, and whose activation takes
+      # 10 seconds.
+      changed = by: {
+        system.activationScripts.pause = "sleep 10";
+        systemd.services.totum-main.environment.CHANGED_BY = by;
+      };
       nameOf = package: builtins.hashString "sha256" (builtins.unsafeDiscardStringContext "${package}");
       certificate = pkgs.runCommand "certificate" { nativeBuildInputs = [ pkgs.openssl ]; } ''
         mkdir $out
@@ -123,7 +145,17 @@ in
               vanixiets.totum.build = lib.mkDefault (nameOf one);
               specialisation = {
                 new.configuration.vanixiets.totum.build = nameOf two;
+                # Without the release job, which restarts totum too.
+                new-at-switch.configuration = {
+                  vanixiets.totum.build = nameOf two;
+                  systemd.timers.totum-main-release.enable = false;
+                };
                 missing.configuration.vanixiets.totum.build = builtins.hashString "sha256" "no build";
+                changed.configuration = changed "one release";
+                two-steps.configuration = lib.mkMerge [
+                  (changed "another")
+                  { systemd.services.totum-main.stopIfChanged = lib.mkForce true; }
+                ];
               };
               services.observability-notify.units = [ "totum-main-release" ];
               systemd.services.totum-main.serviceConfig.LoadCredential = lib.mkForce [
@@ -172,6 +204,7 @@ in
             ''
               OLD = "${old}"
               NEW = "${old}/specialisation/new"
+              NEW_AT_SWITCH = "${old}/specialisation/new-at-switch"
               MISSING = "${old}/specialisation/missing"
               STAGE = "${books.roots}/checks.x86_64-linux.stage-totum"
               DATA = "/var/lib/totum-main"
@@ -200,6 +233,34 @@ in
                       "curl -sSf --cacert ${certificate}/crt --resolve ${domain}:443:127.0.0.1 "
                       f"https://${domain}/ | grep -x '{text}'",
                       timeout=60,
+                  )
+
+
+              def restart_by(system: str) -> float:
+                  """Seconds without the program, when a switch to this system restarts it."""
+                  def show(name: str) -> str:
+                      return machine.succeed(f"systemctl show -P {name} totum-main").strip()
+
+                  before = show("InvocationID")
+                  switch(system)
+                  assert show("InvocationID") != before, "the switch did not restart it"
+                  ended, began = (show(f"Active{at}TimestampMonotonic") for at in ("Exit", "Enter"))
+                  away = (int(began) - int(ended)) / 1e6
+                  print(f"away for {away} s")
+                  return away
+
+
+              def copies() -> int:
+                  return int(machine.succeed("ls -d /var/lib/totum-main-copies/*-before-${
+                    lib.substring 0 12 (nameOf two)
+                  } | wc -l"))
+
+
+              def said_since(moment: str) -> str:
+                  """What systemd and `choose` say of totum-main's starts."""
+                  return machine.succeed(
+                      f"journalctl --sync; journalctl -u totum-main -o cat --since @{moment} "
+                      "| grep -E '^chosen-build: |code=killed'"
                   )
 
 
@@ -304,6 +365,10 @@ in
                     lib.substring 0 12 (nameOf two)
                   }' /var/lib/posts/all", timeout=60)
 
+              with subtest("the copy is made after the old build has closed the database"):
+                  machine.succeed(f"ls {DATA}/totum.db-wal")
+                  machine.fail("ls /var/lib/totum-main-copies/*/totum.db-wal")
+
               with subtest("the way back, as the module's header says it"):
                   switch(OLD)
                   accept(OLD)
@@ -333,6 +398,57 @@ in
                   )
                   machine.succeed("journalctl -u totum-main -o cat | grep 'is not on this machine'")
                   assert "/nix/store" not in "\n".join(posts()), posts()
+
+              with subtest("a release without another build takes it away only for its restart"):
+                  # The control: stopped before the activation and started after it.
+                  away = restart_by(f"{OLD}/specialisation/two-steps")
+                  assert away > 10, away
+                  away = restart_by(f"{OLD}/specialisation/changed")
+                  assert 1 < away < 10, away
+                  shows("1 one.*")
+
+              with subtest("a build that comes at the switch itself finds the database closed, too"):
+                  machine.succeed("systemctl stop totum-main-release.timer")
+                  machine.wait_until_succeeds(f"{job} | grep -x inactive", timeout=30)
+                  before = copies()
+                  accept(NEW_AT_SWITCH)
+                  machine.wait_until_succeeds(
+                      f"grep -x $(readlink -f {NEW_AT_SWITCH}) /run/start-up-system/path", timeout=60
+                  )
+                  moment = machine.succeed("date +%s.%N").strip()
+                  away = restart_by(NEW_AT_SWITCH)
+                  assert away < 10, away
+                  shows("2 one.* two")
+                  assert copies() == before + 1
+                  machine.fail("ls /var/lib/totum-main-copies/*/totum.db-wal")
+                  # A single start, and none of the release job.
+                  said = said_since(moment)
+                  assert said == "chosen-build: starts the build ${nameOf two}\n", said
+                  starts = "journalctl -u totum-main-release -o cat {} | grep '^Starting '"
+                  machine.succeed(starts.format(""))
+                  machine.fail(starts.format(f"--since @{moment}"))
+
+              with subtest("a start that is killed in `choose` changes nothing, and the next one brings the build"):
+                  before = copies()
+                  machine.succeed(
+                      "systemctl stop totum-main",
+                      "ln -sfn ${one} ${totumBuilds}/production",
+                      f"rm -f {DATA}/totum.db*",
+                      f"cp -a $(ls -d /var/lib/totum-main-copies/* | tail -n 1)/. {DATA}/",
+                      f"echo -n ' slow' >>{DATA}/totum.db",
+                  )
+                  moment = machine.succeed("date +%s.%N").strip()
+                  machine.succeed("systemctl start --no-block totum-main")
+                  machine.wait_until_succeeds("pgrep -u totum-main -f put-back", timeout=30)
+                  assert copies() == before
+                  machine.succeed("readlink ${totumBuilds}/production | grep -x ${one}")
+                  machine.succeed("systemctl restart totum-main")
+                  shows("2 one.* slow two")
+                  assert copies() == before + 1
+                  said = said_since(moment).splitlines()
+                  assert len(said) == 2 and "code=killed" in said[0], said
+                  assert said[1] == "chosen-build: starts the build ${nameOf two}", said
+                  machine.fail("ls -d /var/lib/totum-main-copies.reads-*")
             '';
         };
       };

@@ -183,6 +183,11 @@ in
       config.systemd.services.${name} = {
         description = "totum ${domain}";
         wantedBy = lib.optional (build != null) "multi-user.target";
+        # In one step, so that totum is away for its restart and not for the whole
+        # activation. systemd runs `choose` and starts the next process only after
+        # every process before it has ended, so the database is never open twice.
+        # The stop already follows the new unit, which has no command for it.
+        stopIfChanged = false;
         wants = [ "start-up-system.service" ];
         after = [
           "network.target"
