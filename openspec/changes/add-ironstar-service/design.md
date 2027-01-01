@@ -28,7 +28,7 @@ What shapes the design:
 ### D1: A typed description, and its rendering for NixOS
 
 - **Choice**: two files in `modules/services/ironstar/`, cut as Rauthy's are.
-  - `instance.nix` (`flake.modules.service.ironstar`): the options `package`, `worker`, `bundledDatasets`, `madeUpData`, `signIn`, `collector` and `logFilter`, and what follows from them as read-only values.
+  - `instance.nix` (`flake.modules.service.ironstar`): the options `package`, `programs`, `bundledDatasets`, `madeUpData`, `signIn`, `collector` and `logFilter`, and what follows from them as read-only values.
   - `nixos.nix` (`flake.modules.nixos.ironstar`): adds `port`, `stateDirectory`, the read-only `backupDirectory` and `backupPaths`, `signIn.clientSecret` and `signIn.nginx`, and renders unit, user, directories, secret, nginx, timer and command.
 
   | Value of the description | What it is |
@@ -47,7 +47,7 @@ What shapes the design:
 - **Choice**: `ironstar-<name>.service` runs as the system user of the same name. Its state directory is the only writable path; the tables are the folder `tables` in it, so that one directory holds everything and one file system can link the nightly copy (D6). It has no capabilities and no devices, a system-call filter, and may bind only its own port. Without sign-in it may exchange packets with the loopback addresses only.
 - The start counts as done when `/health/ready` answers, so a deploy or a restore that leaves no working server fails visibly.
 - **Stopping**: the streams of open pages end at once, and the pages ask again until the server is back. Other open requests get 30 seconds and the last telemetry up to 6, so systemd waits 40 before it kills.
-- **Memory**: `MemoryMax` is 2 GiB. Queries share 1 GiB, which a single call of a function on a large value can exceed; the rest is for that call, the program and the worker. One heavy query can still end the server for everybody on it. `Restart = "always"` then brings it back, open pages connect again, and people stay signed in, because sessions are in the database.
+- **Memory**: `MemoryMax` is 2 GiB. Queries share 1 GiB, which a single call of a function on a large value can exceed; the rest is for that call, ironstar itself and its analysis programs. One heavy query can still end the server for everybody on it. `Restart = "always"` then brings it back, open pages connect again, and people stay signed in, because sessions are in the database.
 
 ### D3: What stands in front
 
@@ -131,7 +131,7 @@ What shapes the design:
 ### D8: The runtime test
 
 - **Choice**: `vmTests.x86_64-linux.ironstar`, three systemd-nspawn containers. One runs a real Rauthy and two ironstars, one of them a trial copy; one runs caddy, which ends TLS for the trial copy as the proxy of another host does; one has Chromium with virtual passkeys. The certificates come from an authority made for the test.
-- `modules/vm-tests/ironstar/cases.py` names the cases. The worker is a stand-in that counts the rows it gets.
+- `modules/vm-tests/ironstar/cases.py` names the cases. Its one analysis program counts the rows it gets.
 
 ### D9: The address
 
@@ -148,8 +148,8 @@ What shapes the design:
 
 - **`bundledDatasets`**, on by default, sets `IRONSTAR_BUNDLED_DATASETS`: the start brings in the datasets that the dashboards show. The server answers before they are there, and its pages say so.
 - **`madeUpData`**, off by default, marks a trial copy: it sets `IRONSTAR_NOTICE` to a sentence that stands on top of every page. A host can run such a copy beside the real one, under another name, port and client, and leave it out of its backup.
-- **`worker` is optional.** Without it a run can only count rows. ironstar starts the program as its own child with an empty environment, so the unit's user, memory and system calls hold for it too, and it can read what the server can read, the database included. It may compile code while it runs, so an instance with `worker` has no `MemoryDenyWriteExecute`.
-- **A run goes on after the server was killed.** systemd ends the worker with the server, and the next server makes the attempt again.
+- **`programs` is optional.** Without one a run can only count rows. They lie in a folder of the Nix store, where nobody can add or change one on the server. ironstar starts a program as its own child with an empty environment, so the unit's user, memory and system calls hold for it too, and it can read what the server can read, the database included. It may compile code while it runs, so an instance with `programs` has no `MemoryDenyWriteExecute`.
+- **A run goes on after the server was killed.** systemd ends the program with the server, and the next server makes the attempt again.
 
 ### D11: The package
 

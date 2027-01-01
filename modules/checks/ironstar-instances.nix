@@ -352,14 +352,36 @@
           }
           {
             assertion =
-              !(environment ? IRONSTAR_WORKER)
-              &&
-                (ironstars {
-                  one = alone // {
-                    worker = package;
-                  };
-                }).systemd.services.ironstar-one.environment.IRONSTAR_WORKER == lib.getExe package;
-            message = "the worker is not optional, or the program is not told of it";
+              let
+                inherit
+                  ((ironstars {
+                    one = alone // {
+                      programs.row-counter = package;
+                    };
+                  }).systemd.services.ironstar-one
+                  )
+                  environment
+                  serviceConfig
+                  ;
+              in
+              lib.hasPrefix builtins.storeDir environment.IRONSTAR_PROGRAMS
+              && !serviceConfig.MemoryDenyWriteExecute
+              && !(together.systemd.services.ironstar-main.environment ? IRONSTAR_PROGRAMS)
+              && together.systemd.services.ironstar-main.serviceConfig.MemoryDenyWriteExecute;
+            message = "the analysis programs are not optional, ironstar is not told of them, or they may not compile code";
+          }
+          {
+            assertion =
+              !(builtins.tryEval (
+                builtins.deepSeq
+                  (ironstars {
+                    one = alone // {
+                      programs."../escape" = package;
+                    };
+                  }).systemd.services.ironstar-one.environment
+                  true
+              )).success;
+            message = "a program's name can lead out of its folder";
           }
           {
             assertion =

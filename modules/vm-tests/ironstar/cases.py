@@ -117,7 +117,7 @@ with subtest("9. a restart keeps the log and the sessions"):
 
 with subtest("10. a run ends once, although the server is killed while it works"):
     browse("root.run(data='chemostat@1', seconds=8)")
-    computed = browse("root.run(data='chemostat@1', question='compute')")
+    computed = browse("root.run(data='chemostat@1', program='row-counter')")
     kill_while_it_works()
     ended = wait_for_runs()
     counted = re.findall(r"\b([0-9]+) rows\b", ended)
