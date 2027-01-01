@@ -27,11 +27,12 @@ let
     hosts
     stages
     totumBuilds
+    totumLinkedHosts
     ;
   inherit (config.flake.modules.nixos) start-up-system totum-copy;
   # What a release changes. Null until there is a first build: nothing starts
   # then, and there is no nightly copy.
-  released = "eb78ed5f7006e6c3a97e15a9064014faca918c968bea6463bef4ab5f4214e753";
+  released = "f3cad5ead62f347ffb117bb68c813badec624e6c338b19aa1e2abf93334a3f82";
 
   name = "totum-main";
   domain = "totum.scientistexperience.net";
@@ -44,6 +45,29 @@ in
 {
   flake.lib.totumReleased = released;
   flake.lib.totumAddress = address;
+  # The hosts whose addresses in a question or an answer can be clicked; any other
+  # address stays text. Agents write these texts, so two things decide about a
+  # host: whoever runs it may read what an address carries there, and opening an
+  # address there only shows a page. So no name stands for all names below it,
+  # since those include services where somebody signed in can change something
+  # with one click. The names below sciexp.localhost are previews on the
+  # reader's own computer.
+  flake.lib.totumLinkedHosts = lib.concatStringsSep "," [
+    "sciexp.internal"
+    "scientistexperience.net"
+    "totum.sciexp.internal"
+    "totum.scientistexperience.net"
+    "ironstar.sciexp.internal"
+    "ironstar.scientistexperience.net"
+    "portal.sciexp.internal"
+    "docs.sciexp.internal"
+    "docs.ironstar.sciexp.internal"
+    "docs.kinestar.sciexp.internal"
+    "docs.totum.sciexp.internal"
+    "github.com"
+    "sciexp.localhost"
+    "*.sciexp.localhost"
+  ];
 
   flake.modules.nixos.${name} =
     {
@@ -201,6 +225,7 @@ in
           TOTUM_LISTEN = "127.0.0.1:${toString port}";
           TOTUM_ADDRESS = address;
           TOTUM_SCORES_ADDRESS = "https://files.${domain}";
+          TOTUM_LINKED_HOSTS = totumLinkedHosts;
           TOTUM_SIGN_IN_SERVER = "https://${config.vanixiets.rauthy.main.domain}/auth/v1/";
           TOTUM_SIGN_IN_CLIENT = "totum";
           TOTUM_SIGN_IN_SECRET_FILE = "%d/client";

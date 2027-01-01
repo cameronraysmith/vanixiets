@@ -4,7 +4,12 @@
 # with ironstar's stage is in modules/lib/stages.nix.
 { config, ... }:
 let
-  inherit (config.flake.lib) books hosts stages;
+  inherit (config.flake.lib)
+    books
+    hosts
+    stages
+    totumLinkedHosts
+    ;
   name = "totum-stage";
   domain = "totum.${books.zone}";
   address = "https://${domain}";
@@ -95,6 +100,7 @@ in
             TOTUM_LISTEN = "127.0.0.1:${toString port}";
             TOTUM_ADDRESS = address;
             TOTUM_SCORES_ADDRESS = "https://files.${domain}";
+            TOTUM_LINKED_HOSTS = totumLinkedHosts;
             TOTUM_SIGN_IN_SERVER = "https://${config.vanixiets.rauthy.main.domain}/auth/v1/";
             TOTUM_SIGN_IN_CLIENT = name;
             TOTUM_SIGN_IN_SECRET_FILE = "%d/client";
