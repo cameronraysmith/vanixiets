@@ -61,7 +61,7 @@
         };
 
       # The machines with a key, and the account of each that owns it.
-      holders = { };
+      holders.stibnite = [ "crs58" ];
       marks =
         hosts:
         lib.filterAttrs (_: users: users != [ ]) (

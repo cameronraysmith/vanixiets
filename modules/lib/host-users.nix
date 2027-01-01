@@ -257,6 +257,7 @@ in
       admin = true;
       uid = 501;
       omnigraphClient = true;
+      totumKey = true;
       rootKey.serial = 32720546;
       zenBrowser.profilePath = "3vrjsd9j.Default (release)";
       extraImports = [
