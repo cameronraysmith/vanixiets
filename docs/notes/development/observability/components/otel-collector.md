@@ -131,7 +131,7 @@ Regulators:
 - R8.1, deterministic, build time: `checks.x86_64-linux.otel-redaction` runs each agent's processor stages between an `otlpjsonfile` receiver and a `file` exporter over canary fixtures and asserts the canary is absent, the positive controls are present, and no logs pipeline consumes the local OTLP receiver (ADR-008).
 - R8.2, deterministic, evaluation time: every `greptimedb-users` and `otel-cert` file is owned by a non-worker account with mode `0400`, the store's HTTP bind is loopback, and the omnigent-environment oracle rejects an `OTEL_` name (ADR-008).
 - R8.3, runtime, deferred to the journald-logs slice (CAM-74): the ingress host's `otel-envelope`, the only instance holding a store credential, will list every table's columns from `information_schema.columns` and fail on any `agent`, `devloop` or `fleet` log-table column outside its ADR-004 allow-list; today's script runs `C1` to `C4`, `C5` on darwin, and `B1` to `B6` only (ADR-008).
-- Failure notification: `otel-envelope` sets `OnFailure=observability-notify@%n.service` on NixOS and runs under `observability-notify-run` on darwin, both posting once per failure episode and once on recovery to `fleet-alerts` (ADR-003 Q9; ADR-009 item 11; charter v29).
+- Failure notification: `otel-envelope` sets `OnFailure=observability-notify@%n.service` on NixOS and runs under `observability-notify-run` on darwin, both posting at the first failure, again at a failed run 23 h or more after the last post, and once on recovery to `fleet-alerts` (ADR-003 Q9; ADR-009 item 11; charter v29).
 - The `regulator` (`ro`) user is held by `otel-envelope`, `devloop-reconcile`, `greptimedb-envelope` and `fleet-alert.service` (ADR-007; ADR-008; ADR-009 item 1).
 
 ## Failure prevented

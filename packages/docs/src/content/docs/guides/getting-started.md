@@ -91,21 +91,48 @@ Generate your home's sops age key on this workstation; follow [Workstation age k
 - Appends a home key, generated on this workstation, to `~/.config/sops/age/keys.txt`; each workstation you use has its own
 - Skip this if you're just exploring the configuration
 
+### Before the first activation
+
+Activation changes the whole computer, not only this folder.
+On a Mac:
+
+- **Homebrew uninstalls each app and package that is not in the configuration.**
+- Homebrew installs every app, font and package that the configuration lists.
+- The accounts that the configuration names for this host are set up.
+- The account marked `admin` in `modules/lib/host-users.nix` may then use `sudo` without a password.
+
+`--ask` does not show what Homebrew will uninstall, so compare the two lists yourself.
+Homebrew's list shortens the name of a cask from a tap: `hewigovens/tap/jayjay` in the configuration is `jayjay` there.
+
+```bash
+brew leaves && brew list --cask
+nix eval --json .#darwinConfigurations.<hostname>.config.homebrew --apply 'h: map (x: x.name) (h.casks ++ h.brews)'
+```
+
+To keep a program, add it to `custom.homebrew.additionalCasks` or `custom.homebrew.additionalBrews` in the host's file, `modules/machines/darwin/<hostname>/default.nix`.
+
+:::caution[Activate only a configuration written for your own computer]
+The hosts in this repository are our machines.
+The reserved name blackphos has no machine, but it still names the accounts of two of us: replace them in `modules/lib/host-users.nix` before you use it.
+
+Robots merge into `main` of the public repository before anybody has judged a commit.
+In a clone of `sciexp/vanixiets`, read the commit that you activate, and never use `--main` or `--rev main`.
+If you have access to `sciexp/orbifold`, work in its folder `platform/vanixiets` instead.
+:::
+
 ### Step 6: Activate configuration
 
-If you are locally connected to the machine where you'd like to activate your configuration, you should be able to use the justfile `activate` recipe:
-
-:::caution
-review the contents of the `justfile` to confirm you understand precisely what this will do or do not use it
-
-:::
+On the computer that you want to activate, run the recipe `activate`; with `--ask` it shows which Nix packages change and waits for your yes:
 
 ```bash
 just activate --ask
 ```
 
 This activates the working copy, uncommitted edits included.
-To activate exactly one commit instead, from a clean temporary clone, add `--main` for `origin/main`, or `--rev` with a branch, tag, `pr/<n>` or commit id, which is fetched from `origin` first: `just activate --rev main --ask`, `just host darwin stibnite --rev pr/1234 --unmerged --ask`.
+To activate exactly one commit instead, from a clean temporary clone, add `--rev` with the id of a commit that you have read: `just activate --rev <commit> --ask`.
+The commit is fetched from `origin` first.
+In `platform/vanixiets` of `sciexp/orbifold`, `--rev` may also name a branch, a tag or `pr/<n>`, and `--main` stands for `origin/main`.
+
 The program prints the commit it resolved and whether it is on `main`, and refuses a commit that is not on `main` unless `--unmerged` is given.
 It also refuses a commit from before the re-encryption of every secret to post-quantum readers, whose secrets the hosts' present keys cannot decrypt; the floor is recorded in `modules/lib/secret-rotation/activation-floor.nix`.
 `nix run .#vanixiets-activate -- --help` lists the resolution rules.
@@ -116,8 +143,7 @@ That comes from its use of nix flake apps that call relevant subcommands of the 
 **For NixOS hosts** (local access):
 
 ```bash
-nixos-rebuild switch --flake .#cinnabar
-nixos-rebuild switch --flake .#electrum
+nixos-rebuild switch --flake .#<hostname>
 ```
 
 **For NixOS hosts** (remote or local via clan):
@@ -128,20 +154,12 @@ The build outputs are then transferred to the remote machine over ssh.
 
 ```bash
 clan machines update <hostname>
-
-# Examples:
-clan machines update cinnabar
-clan machines update electrum
 ```
 
 **For darwin hosts** (macOS):
 
 ```bash
 darwin-rebuild switch --flake .#<hostname>
-
-# Examples:
-darwin-rebuild switch --flake .#stibnite
-darwin-rebuild switch --flake .#rosegold
 ```
 
 ## Essential commands

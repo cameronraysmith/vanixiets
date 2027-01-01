@@ -3,7 +3,7 @@
 #
 # flake.lib.observabilityNotifyScripts pkgs { ntfySend; stampDir; hostName;
 # topic ? "fleet-alerts"; logFile ? "<stampDir>/failed.log"; retrySec ? 60;
-# retryDelaySec ? 10; journalctl ? null; } returns the `failed` and
+# retryDelaySec ? 10; repeatSec ? 82800; journalctl ? null; } returns the `failed` and
 # `resolved` scripts, and `failedRetry`, which observability-notify@.service runs on NixOS and which
 # retries `failed` while its post is refused. With `journalctl` the notice of
 # a unit in flake.lib.observabilityNotifyLines has a second line, which
@@ -22,7 +22,8 @@
 # when a run fails after a pass or a first run fails, RESOLVED when a run
 # passes after a posted FAILED. The FAILED of an episode that begins within
 # minIntervalSec of the last one waits for the first run that fails after that
-# time, and is not posted if a run passes before. ntfy-send reads the token through
+# time, and is not posted if a run passes before. A run that fails 23 h or more
+# after the episode's last post posts STILL FAILING. ntfy-send reads the token through
 # NTFY_TOKEN_FILE, set only for its calls; on darwin, as on NixOS, it posts
 # with the store curl and verifies ntfy against caddy's root, at
 # ntfy.sciexp.internal.
@@ -40,6 +41,9 @@ let
       logFile ? "${stampDir}/failed.log",
       retrySec ? 60,
       retryDelaySec ? 10,
+      # 23 h rather than 24, because a nightly job does not end at the same
+      # second each night.
+      repeatSec ? 23 * 3600,
       journalctl ? null,
     }:
     rec {
@@ -67,41 +71,56 @@ let
         fi
       '';
 
-      # One post per failure episode: skip while the stamp says `posted`. A unit
-      # whose last FAILED was posted less than OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC
-      # ago opens a `suppressed` episode instead, which the resolve hooks end
-      # without a post. If it goes on, the first failure after that time
-      # posts the FAILED. A persistent crash loop therefore yields one
-      # FAILED/RESOLVED pair, then at most one new pair per interval per unit;
-      # detecting crash loops by restart rate belongs to S3. A failed post
-      # writes no stamp, so the next failure posts again. Each posted FAILED
-      # appends `<epoch> <unit> <host>` to failed.log; a suppressed episode
-      # and a failed post append nothing.
+      # A failure episode posts FAILED once, and STILL FAILING at a failed run
+      # repeatSec or more after its last post. The stamp holds the episode's
+      # state, the time of its first failure and the number of its failed runs
+      # that got here; a run ended by a shutdown does not, nor one whose post
+      # was refused. A unit whose last post was less than
+      # OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC ago opens a `suppressed` episode
+      # instead, which the resolve hooks end without a post. If it goes on, the
+      # first failure after that time posts the FAILED. A persistent crash loop
+      # therefore yields one FAILED/RESOLVED pair, then at most one new pair per
+      # interval per unit; detecting crash loops by restart rate belongs to S3.
+      # A failed post leaves the stamp as it was, so the next failure posts
+      # again. Each posted FAILED and STILL FAILING appends
+      # `<epoch> <unit> <host>` to failed.log; a suppressed episode and a failed
+      # post append nothing.
       failed = pkgs.writeShellScript "observability-notify-failed" ''
         : "''${OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC:?}"
         unit="$1"
         stamp="${stampDir}/$unit"
         last="${stampDir}/last-failed/$unit"
-        if [ -e "$stamp" ] && [ "$(< "$stamp")" != suppressed ]; then
-          exit 0
-        fi
         now=$(${pkgs.coreutils}/bin/date +%s)
-        if [ -s "$last" ] && [ $((now - $(< "$last"))) -lt "$OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC" ]; then
-          echo suppressed > "$stamp"
+        state=suppressed since=$now runs=1
+        if [ -e "$stamp" ]; then
+          read -r state since runs < "$stamp"
+          # A stamp of an earlier version holds the state alone.
+          since=''${since:-$(< "$last")}
+          runs=''${runs:+$((runs + 1))}
+        fi
+        text="FAILED $unit on ${hostName}"
+        wait=$OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC
+        if [ "$state" = posted ]; then
+          began=$(LC_ALL=C TZDIR=${pkgs.tzdata}/share/zoneinfo TZ=America/New_York \
+            ${pkgs.coreutils}/bin/date -d "@$since" '+%b %-d, %-I:%M %p ET')
+          text="STILL FAILING $unit on ${hostName}"$'\n'"since $began''${runs:+; $runs failed runs reported}"
+          wait=${toString repeatSec}
+        fi
+        if [ -s "$last" ] && [ $((now - $(< "$last"))) -lt "$wait" ]; then
+          echo "$state $since $runs" > "$stamp"
           exit 0
         fi
         ${
           if journalctl == null then
-            ''${ntfySend} "FAILED $unit on ${hostName}" ${topic} || exit 1''
+            ''${ntfySend} "$text" ${topic} || exit 1''
           else
             ''
-              text="FAILED $unit on ${hostName}"
               line=$(${lastLine} "$unit") || true
               ${ntfySend} "$text''${line:+$'\n'$line}" ${topic} || exit 1''
         }
-        echo posted > "$stamp"
         ${pkgs.coreutils}/bin/mkdir -p "${stampDir}/last-failed"
         echo "$now" > "$last"
+        echo "posted $since $runs" > "$stamp"
         # R9.1 counts these lines (design D9). The evaluator, a DynamicUser,
         # reads the log, so it is created world-readable.
         log="${logFile}"
@@ -117,7 +136,8 @@ let
         unit="$2"
         stamp="${stampDir}/$unit"
         if [ -e "$stamp" ] && { [ "$mode" = start ] || [ "''${SERVICE_RESULT:-}" = success ]; }; then
-          if [ "$(< "$stamp")" = suppressed ]; then
+          read -r state _ < "$stamp"
+          if [ "$state" = suppressed ]; then
             ${pkgs.coreutils}/bin/rm -f "$stamp"
           else
             ${ntfySend} "RESOLVED $unit on ${hostName}" ${topic} && ${pkgs.coreutils}/bin/rm -f "$stamp"

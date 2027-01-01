@@ -34,7 +34,8 @@ in
       row = flakeLib.observabilityHosts.${config.networking.hostName};
       # Static data from the host table, as the role's darwinModule reads it.
       agentTelemetry = row.agentTelemetry;
-      langfuse = agentTelemetry && row.langfuse;
+      # The option, which the role sets from the row and a check can force.
+      langfuse = config.vanixiets.otelCollector.langfuse;
       caFile = pkgs.writeText "otel-ca.crt" gens.otel-ca.files."ca.crt".value;
       keyPath = gens.otel-cert.files."key.pem".path;
       langfuseFiles = {
@@ -135,6 +136,7 @@ in
           else
             null;
         recordFiles = config.vanixiets.otelCollector.devloopRecordFiles;
+        inherit langfuse;
       };
       # launchd can start a collector at boot before sops-install-secrets has
       # written the files its settings name; its script polls, bounded, for

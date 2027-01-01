@@ -126,6 +126,26 @@
         stibniteGrpcMetrics =
           self.darwinConfigurations.stibnite.config.services.nix-grpc-daemon.metricsListen;
       };
+      # The same with flake.lib.sendToLangfuse on, whatever its value, so that
+      # the clauses on Langfuse and the mutants judge that path while nothing
+      # is sent. `input` is judged as the switch stands.
+      sendingInput =
+        let
+          inherit (self.lib.observabilityHostsSendingToLangfuse.stibnite) langfuse;
+          otelCollector =
+            (self.darwinConfigurations.stibnite.extendModules {
+              modules = [ { vanixiets.otelCollector.langfuse = lib.mkForce langfuse; } ];
+            }).config.vanixiets.otelCollector;
+        in
+        input
+        // {
+          r = render { inherit langfuse; };
+          fragment = input.fragment // {
+            inherit (otelCollector.darwin) agentSettings;
+          };
+          stibniteAgentSession = otelCollector.agentSessionSettings;
+          stibniteLangfuse = langfuse;
+        };
 
       # An agent-session collector's settings with what may differ by host
       # replaced by placeholders: the host name, TLS and Langfuse key file
@@ -877,9 +897,10 @@
       };
 
       held = clauses input;
-      failing = builtins.attrNames (lib.filterAttrs (_: v: !v) held);
+      failingOf = i: builtins.attrNames (lib.filterAttrs (_: v: !v) (clauses i));
+      failing = failingOf input ++ map (c: "${c}, sending to Langfuse") (failingOf sendingInput);
       unrejected = builtins.attrNames (
-        lib.filterAttrs (_: m: (clauses (m.apply input)).${m.clause}) mutants
+        lib.filterAttrs (_: m: (clauses (m.apply sendingInput)).${m.clause}) mutants
       );
       clauseReport =
         assert lib.assertMsg (
@@ -898,9 +919,11 @@
       # file the daemon runs, validated as the fleet files are; its CA is a
       # darwin store path, so its context is discarded and nothing darwin is
       # built here.
-      agentSessionYaml = yaml.generate "otel-agent-session.yaml" (
-        builtins.fromJSON (builtins.unsafeDiscardStringContext (builtins.toJSON input.stibniteAgentSession))
-      );
+      agentSessionYaml =
+        i:
+        yaml.generate "otel-agent-session.yaml" (
+          builtins.fromJSON (builtins.unsafeDiscardStringContext (builtins.toJSON i.stibniteAgentSession))
+        );
       # The validation's negative control: an unknown key must be refused.
       badYaml = yaml.generate "otelcol-agent-bad.yaml" (
         lib.recursiveUpdate input.r.agent { exporters."otlp_http/ingress".sending_queue.queue_sizee = 1; }
@@ -1171,12 +1194,12 @@
         logFile = "$NOTIFY_STATE/notify.log";
       };
       wrapper = self.lib.observabilityNotifyRun notifyPkgs wrapperArgs;
-      # postEveryFailure: the episode stamp's guard removed, built with
+      # postEveryFailure: the wait of an episode already posted removed, built with
       # minIntervalSec = 0 so the suppression interval cannot hide it.
       wrapperMutant =
         let
           source = builtins.readFile ../lib/observability-notify-run.nix;
-          from = ''if [ -e "$stamp" ] && [ "$(< "$stamp")" != suppressed ]; then'';
+          from = ''if [ "$state" = posted ]; then'';
           mutated =
             assert lib.assertMsg (
               builtins.length (builtins.split (lib.escapeRegex from) source) == 3
@@ -1326,7 +1349,7 @@
             ''
               set -uo pipefail
               printf '%s' ${lib.escapeShellArg clauseReport}
-              for c in agent:${agentYaml} process:${processYaml} agent-session:${agentSessionYaml}; do
+              for c in agent:${agentYaml} process:${processYaml} agent-session:${agentSessionYaml input} agent-session-sending:${agentSessionYaml sendingInput}; do
                 if otelcol-contrib validate --config "''${c#*:}" > "$TMPDIR/v.out" 2>&1; then
                   echo "ok: validate ''${c%%:*}"
                 else

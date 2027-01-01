@@ -15,6 +15,8 @@
   config.flake.brand = {
     logo = ./assets/logo.svg;
     marks = {
+      # Without a ground, for both light and dark pages.
+      plain = ./assets/mark.svg;
       onLight = ./assets/mark-light.svg;
       onDark = ./assets/mark-dark.svg;
       ironstar = ./assets/ironstar.svg;

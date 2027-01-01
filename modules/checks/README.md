@@ -256,7 +256,7 @@ The probe also asks each `mesh` service by its server's public IPv4 and IPv6 add
 
 Each of these judges also runs over fixtures and its mutants in its own check on every pull request.
 - `flake.lib.resolverReloadObligations` (`darwin/resolver-reload.nix`; check `checks.x86_64-linux.darwin-resolver-reload`): the darwin machine checks require a `touch -h` of each managed `/etc/resolver` file after the `/etc` link loop in the rendered activation script, so that configd rereads the files.
-- `flake.lib.meshHostsObligations` (`system/mesh-hosts.nix`; check `checks.x86_64-linux.mesh-hosts-obligations`): every NixOS and darwin machine's hosts entries map every member's and service's names (`flake.lib.fleet.namesOf`), and every web service's name, to exactly the registry's addresses, and no other name under `sciexp.internal` or `vanixiets.internal`.
+- `flake.lib.meshHostsObligations` (`system/mesh-hosts.nix`; check `checks.x86_64-linux.mesh-hosts-obligations`): every NixOS and darwin machine's hosts entries map every member's and service's names (`flake.lib.fleet.namesOf`), and every web service's name, to exactly the registry's addresses, and no other name under `sciexp.internal` or `vanixiets.internal`. The Macs' entries also hold the names of `flake.lib.exactRecords`, and a NixOS host's must not, because systemd-resolved would then hide the domain's mail records.
 - `flake.lib.networkTargetObligations` (`lib/network-targets.nix`; check `checks.x86_64-linux.network-target-obligations`), on every NixOS and darwin machine check:
   - every network export clan may reach the machine through logs in as its `flake.lib.hosts.<name>.deployUser`, because clan targeting a darwin host as root over the mesh fails;
   - the machine's `clan.core.networking.targetHost` is `flake.lib.hosts.<name>.targetHost`, the single deploy address the fleet deployer probes first, so a sleeping host fails in seconds;
@@ -421,7 +421,7 @@ The scan's output counted 28.9 MiB against the scan memory limit, and the larges
 The scan's count grows with the table, about 66 bytes a row.
 On 2026-12-19, over the 10 checks then declared `measured = false`, `ChecksReadyToClassify`'s scan output 121 rows and 64.1 KiB, its largest operator's `peak_mem_used` was 200.5 KiB, and it listed one check.
 
-`fleetAlertRules`'s `withdrawn` keeps a rule rendered and tested but out of the evaluator's and promtool's rules; no rule is withdrawn (`checks/fleet-alert.nix`'s `withdrawnClause`).
+`fleetAlertRules`'s `withdrawn` keeps a rule rendered and tested but out of the evaluator's and promtool's rules; while `flake.lib.sendToLangfuse` is off that is `LangfuseSendFailing`, and otherwise none (`checks/fleet-alert.nix`'s `withdrawnClause`).
 
 ### Weekly test run
 
@@ -456,7 +456,7 @@ A run still going on Sunday morning may therefore be waiting, and its journal na
 The unit's limit of 8 h covers every class limit and these waits.
 
 The failure notice says only that the unit failed; the journal's last line counts the failed and the not run tests.
-The notifier posts once and then not again until the unit has succeeded, so a test that is not run week after week shows in `EnormousTestStale`.
+While the unit keeps failing, each weekly run repeats the notice as `STILL FAILING`, with the time of the first failure and the number of failed runs. Which test is not run week after week shows in `EnormousTestStale`.
 What each test last did, and when it last passed: `SELECT test, max(finished_at) AS last_seen, max(CASE WHEN outcome IN ('passed', 'present') THEN finished_at END) AS last_good FROM runtime_test_result GROUP BY test`, in `devloop`.
 
 Deploy magnetite before pyrite when the table gains a column, because an older store keeps a record but drops the columns its ingest pipeline does not name.

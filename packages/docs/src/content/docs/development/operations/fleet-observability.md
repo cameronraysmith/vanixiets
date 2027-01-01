@@ -356,7 +356,7 @@ A failure posts `FAILED caddy-root-check.service on cinnabar`; `sudo journalctl 
   Every `ntfy-send` refuses the same chain, so every post on every host stops, this `FAILED` notice included, and the report is the external watch's down email about 15 minutes after the dead-man's last accepted ping, with nothing new on `fleet-alerts`.
   On cinnabar, compare `curl -s localhost:2019/config/apps/pki` with the vars' paths and read `sudo journalctl -u caddy --since -1h --no-pager` for the PKI app's errors; deploying cinnabar from `origin/main` restores the configured root.
 - `caddy-root-check: caddy's root expires <notAfter>, within <days> days`: the root expires within 180 days; rotate it as below.
-  The unit stays failed until the rotation, with one notice per failure episode.
+  The unit stays failed until the rotation, with a notice at every weekly run.
 
 caddy stops its local authority once the root has less than the 7-day intermediate lifetime left, from 2035-11-29 14:29:17Z, so after that date no certificate is issued for ntfy and every post stops; the check fails from its first run after 2035-06-09 14:29:17Z, 180 days before the root's expiry.
 
@@ -617,9 +617,10 @@ nix eval --json .#nixosConfigurations.<host>.config.services.observability-notif
 ```
 
 - `FAILED <unit> on <host>` means the unit entered the failed state and a new failure episode began.
+- `STILL FAILING <unit> on <host>` means a run of a unit already reported failed again, 23 hours or more after the last message. Its second line gives the time of the first failure and the number of failed runs. That number is too low if a shutdown ended a run or ntfy refused a message.
 - `RESOLVED <unit> on <host>` means the same unit has since started again, or exited successfully, and the episode is over.
 
-For the few units in `modules/lib/observability-notify-lines.nix`, the last line of the failed run follows on a second line of the notice.
+For the few units in `modules/lib/observability-notify-lines.nix`, the last line of the failed run follows as the last line of the notice.
 The list gives a reason for each unit, because the notice goes to phones. For any other unit, or a last line of another form, read the journal.
 
 A `FAILED fleet-alert.service on magnetite` means that ntfy refused the text of an alert, or that for 3 min it accepted no heartbeat or none of the waiting alerts. `sudo journalctl -u fleet-alert -n 50 --no-pager` on magnetite names the rule of the post that failed.
@@ -633,7 +634,8 @@ A `FAILED perses.service on magnetite` means Perses exited: it was killed, crash
 systemd restarts it 10 s later with no start limit, and its next successful start posts `RESOLVED perses.service on magnetite`; on 2026-11-05 a `SIGKILL` posted the `FAILED` the same second and Perses was active again 11 s later.
 `SystemdUnitFailed` does not watch `perses`, so this notice is its only failure report; read `sudo journalctl -u perses -n 100 --no-pager` and `systemctl show perses -p NRestarts -p MemoryCurrent -p MemoryPeak` on magnetite.
 
-Within one episode the notifier posts once, however many times the unit fails.
+Within one episode the notifier posts `FAILED` once, and `STILL FAILING` at most every 23 hours, however many times the unit fails.
+Only a failed run brings a repeat: a job that runs weekly repeats weekly, and a service that systemd no longer restarts stays silent after its `FAILED`, so `RESOLVED` is the only sign that it is well again.
 It also posts at most one `FAILED` per unit per 15 minutes: a failure within 15 minutes of the last posted `FAILED` opens a suppressed episode, which ends without a message if the unit succeeds soon.
 If the unit fails again after those 15 minutes without a success in between, the `FAILED` is posted then.
 A unit in a crash loop therefore shows one `FAILED`/`RESOLVED` pair, then at most one new pair every 15 minutes, so the messages understate how often it is failing; `SystemdUnitRestartLoop` reports the loop itself.
@@ -649,9 +651,9 @@ Each failure runs one notifier instance, named after the failed unit with a seco
 sudo journalctl -u 'observability-notify@greptimedb-envelope.service.service' --no-pager
 ```
 
-The notifier keeps one stamp per open episode in `/var/lib/observability-notify/<unit>`, containing `posted` or `suppressed`.
-A stamp left behind by a failed `RESOLVED` post silences that unit until its next start or successful exit.
-Each posted `FAILED` also appends one line `<epoch> <unit> <host>` to `/var/lib/observability-notify/failed.log`; a suppressed episode appends nothing.
+The notifier keeps one stamp per open episode in `/var/lib/observability-notify/<unit>`, holding `posted` or `suppressed`, the time of the first failure in seconds since 1970, and the number of failed runs.
+A stamp left behind by a failed `RESOLVED` post joins the unit's next failure to the old episode, unless the unit starts or exits successfully before.
+Each posted `FAILED` and `STILL FAILING` also appends one line `<epoch> <unit> <host>` to `/var/lib/observability-notify/failed.log`; a suppressed episode appends nothing.
 
 Lines of the deployer's record have not the expected form when `FAILED deploy-request-record.service on cinnabar` is posted, and they are missing from `deploy_request`. The unit's journal gives their number, and the next request starts behind them.
 
@@ -1297,7 +1299,7 @@ Then deploy magnetite, as for any agent host, so that its evaluator expects the 
 
 ### Reading FAILED otel-envelope on stibnite
 
-`FAILED otel-envelope on stibnite` and `RESOLVED otel-envelope on stibnite`, without `.service`, are the darwin envelope's own notices, posted by its wrapper `observability-notify-run` with the same once-per-episode rule and 15-minute limit as the NixOS notifier.
+`FAILED otel-envelope on stibnite` and `RESOLVED otel-envelope on stibnite`, without `.service`, are the darwin envelope's own notices, posted by its wrapper `observability-notify-run` with the same rules for repeats and the same 15-minute limit as the NixOS notifier.
 The envelope's output goes to the file named by its plist's `StandardOutPath`:
 
 ```sh
@@ -1306,7 +1308,7 @@ grep '^otel-envelope: ' "$f" | tail -n 5
 ```
 
 That file, `/var/log/otelcol/otel-envelope.log`, also logs the wrapper's posts and any failed post.
-Each posted `FAILED` appends `<epoch> otel-envelope stibnite` to `/var/lib/otel-envelope/notify.log`, which records failures only; the episode stamps are beside it in `/var/lib/otel-envelope`.
+Each posted `FAILED` and `STILL FAILING` appends `<epoch> otel-envelope stibnite` to `/var/lib/otel-envelope/notify.log`, which records failures only; the episode stamps are beside it in `/var/lib/otel-envelope`.
 
 | Line | Meaning | Check first |
 |---|---|---|
@@ -1370,8 +1372,13 @@ Removing `alerter` from `ntfy-env` deletes the user and its token at ntfy's next
 
 ## Querying agent sessions
 
-Agent sessions reach two stores: the `agent` database on magnetite, read with `obs-query`, and the Langfuse Cloud project (EU), read with `langfuse-query`.
-Both are read-only from the workstation, and both run from a vanixiets checkout.
+Agent sessions are stored in the `agent` database on magnetite, read with `obs-query`.
+Magnetite, pyrite and stibnite can also send a copy to the Langfuse Cloud project (EU), read with `langfuse-query`.
+They don't at present: `flake.lib.sendToLangfuse` in `modules/lib/observability-hosts.nix`, the one switch for the fleet, is `false`.
+`langfuse-query` still reads what was sent before, for as long as Langfuse keeps it; a session that is missing there is in the `agent` database.
+Set the switch to `true` and deploy the three hosts to send again: the keys, the configuration and the alert rule `LangfuseSendFailing` all follow it.
+
+Both commands are read-only from the workstation, and both run from a vanixiets checkout.
 
 Use `obs-query` for SQL over what the fleet stored: full-text search with `matches_term` over Claude Code's prompts and responses in `agent.session_event`, its commands, tool input and costs there, and omp's spans with tool arguments and results in `agent.agent_span`.
 It is the only store with Claude Code's full content, and it keeps 30 days.
@@ -1400,7 +1407,7 @@ Langfuse Cloud's v4 API has no traces or sessions resource: a trace is the obser
 Its full-text search is the `matches` operator on `input` and `output`, which matches whole tokens, not substrings inside one, and one request can search only one of the two fields.
 
 The app's key is a Viewer key, so Langfuse's server refuses writes too; the collectors' key is an Application key, which can't read or delete.
-The Viewer key is the clan secrets `langfuse-viewer-public-key` and `langfuse-viewer-secret-key`, encrypted to the operator and no machine, and `clan secrets users add-secret <user> <secret>` for both adds another reader; the Application key is the shared clan var `langfuse/{public,secret}-key`, read by magnetite, pyrite and the operator.
+The Viewer key is the clan secrets `langfuse-viewer-public-key` and `langfuse-viewer-secret-key`, encrypted to the operator and no machine, and `clan secrets users add-secret <user> <secret>` for both adds another reader; the Application key is the shared clan var `langfuse/{public,secret}-key`, encrypted to magnetite, pyrite, stibnite and the operator, and deployed to the three hosts only while `flake.lib.sendToLangfuse` is on.
 `langfuse-query` decrypts its key with the caller's own sops age identity at each run and hands it to the CLI in its environment, never an argument or a file, and exits 1 with one line when the identity cannot decrypt it.
 The wrapper also refuses locally: any action off the allow-list, and any of the CLI's global options but `--json`, exits 2 before a request is made, and `checks.x86_64-linux.langfuse-query` refuses every non-GET operation of the packaged CLI's contract and fails if the app reads any key file but the Viewer key's.
 

@@ -150,8 +150,7 @@ If not, you'll need to create one; see the [Host Onboarding Guide](/guides/host-
 ### Verify the configuration builds
 
 ```bash
-# Replace 'stibnite' with your hostname
-nix build .#darwinConfigurations.stibnite.system --dry-run
+nix build .#darwinConfigurations.<hostname>.system --dry-run
 ```
 
 A successful dry-run means the configuration is valid Nix.
@@ -190,15 +189,14 @@ A pair whose host files disagree does not fall back to the classical key exchang
 
 ## Step 4: Deploy your darwin configuration
 
-Now deploy the configuration to your machine.
+Before the first time, read [what activation changes](/guides/getting-started#before-the-first-activation): it also uninstalls Homebrew programs that are not in the configuration.
+Then deploy the configuration to your machine.
 
 ### Standard deployment
 
 ```bash
-darwin-rebuild switch --flake .#stibnite
+darwin-rebuild switch --flake .#<hostname>
 ```
-
-Replace `stibnite` with your hostname.
 
 Or use the convenient just task:
 

@@ -1,5 +1,5 @@
-# vmTests.x86_64-linux.books: which files a member gets under docs.<name>, and
-# which names get a certificate. VLAN 2 stands in for the tincr mesh, so the
+# vmTests.x86_64-linux.books: which files a member gets under docs.<name> and at
+# the front page's two names, and which names get a certificate. VLAN 2 stands in for the tincr mesh, so the
 # firewall's interface rule is not shown here; nginx's own refusal is.
 {
   config,
@@ -8,10 +8,17 @@
   ...
 }:
 let
-  inherit (config.flake.lib) books mesh;
-  inherit (config.flake.modules.nixos) base-web-reach book-previews books-front;
+  inherit (config.flake.lib) books homepage mesh;
+  inherit (config.flake.modules.nixos)
+    base-web-reach
+    book-previews
+    books-front
+    ;
+  frontPage = config.flake.modules.nixos.homepage;
   serving = config.flake.modules.nixos.books;
   addressOf = mesh.addressOf mesh.instance;
+  # cinnabar's address on the internet, in a network that the member has too.
+  public = "2001:db8::1";
   onMesh = name: {
     virtualisation.vlans = [ 2 ];
     networking.interfaces.eth1.ipv6.addresses = [
@@ -55,6 +62,10 @@ in
       whole = book "site" "whole";
       portal = book "site-portal" "all sites";
       first = book "site-alpha" "first";
+      released = book homepage.check "front page";
+      newest = book homepage.check "newer front page";
+      # What chosen-build calls a build.
+      nameOf = build: builtins.hashString "sha256" (builtins.unsafeDiscardStringContext "${build}");
       # As long as the first, so that only the text tells the two apart.
       second = book "site-alpha" "newer";
       # The same book, served with a fault.
@@ -94,9 +105,11 @@ in
               imports = [
                 base-web-reach
                 book-previews
+                frontPage
                 serving
                 (onMesh "magnetite")
               ];
+              vanixiets.homepage.released = nameOf released;
               # The host's name would bring magnetite's mesh services, which
               # need certificates.
               vanixiets.webReach.meshOnly = { };
@@ -157,6 +170,12 @@ in
                 books-front
                 (onMesh "cinnabar")
               ];
+              networking.interfaces.eth1.ipv6.addresses = [
+                {
+                  address = public;
+                  prefixLength = 64;
+                }
+              ];
               boot.kernel.sysctl."net.ipv6.ip_nonlocal_bind" = 1;
               services.caddy.virtualHosts."listed.test" = {
                 listenAddresses = [ (addressOf "cinnabar") ];
@@ -174,6 +193,12 @@ in
               { pkgs, ... }:
               {
                 imports = [ (onMesh "member") ];
+                networking.interfaces.eth1.ipv6.addresses = [
+                  {
+                    address = "2001:db8::2";
+                    prefixLength = 64;
+                  }
+                ];
                 environment.systemPackages = [ pkgs.curl ];
               };
           };
@@ -254,6 +279,7 @@ in
             with subtest("a member reads a book"):
                 assert get(f"docs.alpha.{zone}") == ("200", "first"), get(f"docs.alpha.{zone}")
                 assert get(f"docs.alpha.{zone}", "/chapter/") == ("200", "chapter")
+                assert get(f"docs.alpha.{zone}", "/plain") == ("200", "first with style.css")
                 assert get(f"docs.{zone}") == ("200", "whole")
                 assert get(f"portal.{zone}") == ("200", "all sites")
 
@@ -313,14 +339,74 @@ in
                     f"docs.secret.{zone}",
                     f"docs.a.b.{zone}",
                     f"alpha.{zone}",
-                    zone,
                     "docs.alpha.example.org",
                 ):
                     assert get(name)[0] == "000", name
                 made = cinnabar.succeed(f"ls {certificates}").split()
                 assert sorted(made) == sorted(
-                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"portal.{zone}", f"ironstar.{zone}", f"totum.{zone}", f"files.totum.{zone}", "listed.test"]
+                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"portal.{zone}", f"ironstar.{zone}", f"totum.{zone}", f"files.totum.{zone}", "listed.test", zone, "${homepage.production}"]
                 ), made
+
+            with subtest("the front page: one name follows main, the other keeps the released build"):
+                stage, production = "${homepage.stage}", "${homepage.production}"
+                link = f"{roots}/checks.x86_64-linux.${homepage.check}"
+                kept = "${homepage.builds}/${nameOf released}"
+                magnetite.succeed(f"ln -s ${private} {link}", "systemctl start homepage-builds.service")
+                for name in (stage, production):
+                    assert "PRIVATE" not in get(name)[1], f"{name} shows a build of another name"
+                magnetite.succeed(f"ln -sfn ${released} {link}")
+                assert get(stage) == ("200", "front page"), get(stage)
+                assert get(production)[0] == "404", "a build that is not kept is shown"
+                magnetite.succeed("systemctl start homepage-builds.service")
+                assert get(production) == ("200", "front page"), get(production)
+                magnetite.succeed(
+                    f"ln -sfn ${newest} {link}",
+                    f"touch -h -d 2000-01-01 {kept}",
+                    "systemctl start homepage-builds.service",
+                )
+                assert get(stage) == ("200", "newer front page"), get(stage)
+                assert get(production) == ("200", "front page"), get(production)
+                magnetite.succeed(f"[ $(stat -c %Y {kept}) -gt 1000000000 ]")
+
+            with subtest("the front page sets nothing in the browser that outlives the certificate"):
+                for name in (stage, production):
+                    headers = Reader(f"--cacert /tmp/root.crt --resolve '{name}:443:{front}' https://{name}").ask("/")[1]
+                    assert "etag" in headers, headers
+                    for forbidden in ("strict-transport-security", "set-cookie"):
+                        assert forbidden not in headers, (name, headers)
+
+            with subtest("nothing on either server records a visit to the front page, also not one that fails"):
+                book = f"docs.{zone}"
+
+                def visit(path, status):
+                    for name in (stage, production, book):
+                        seen = "hidden" if name != book else "shown"
+                        assert get(name, f"/{seen}-{path}")[0] == status, (name, path)
+
+                def recorded(text):
+                    return f"journalctl -u nginx -u caddy | grep -F {text} || grep -rsF --exclude-dir=journal {text} /var/log"
+
+                visit("here", "404")
+                magnetite.wait_until_succeeds(recorded("shown-here"), timeout=30)
+                cinnabar.wait_until_succeeds(recorded("shown-here"), timeout=30)
+                magnetite.succeed("systemctl stop nginx.service")
+                visit("down", "502")
+                cinnabar.wait_until_succeeds("journalctl -u caddy | grep -F shown-down", timeout=30)
+                magnetite.succeed("systemctl start nginx.service")
+                magnetite.wait_for_open_port(${toString books.port})
+                for machine in (magnetite, cinnabar):
+                    for text in ("hidden-here", "hidden-down"):
+                        out = machine.execute(recorded(text))[1]
+                        assert out == "", (machine.name, out)
+
+            with subtest("cinnabar's public address answers neither name"):
+                member.wait_until_succeeds("ping -c 1 -W 1 ${public}", timeout=30)
+                for name in (stage, production):
+                    for scheme, port in (("https", 443), ("http", 80)):
+                        code, out = member.execute(
+                            f"curl -sk --max-time 5 --resolve '{name}:{port}:[${public}]' {scheme}://{name}/"
+                        )
+                        assert code == 7, (name, scheme, code, out)
 
             with subtest("the book of a request has a name of its own, for two weeks"):
                 magnetite.wait_for_unit("postgresql.target")
@@ -384,7 +470,9 @@ in
                 assert alpha.ask(f"/{named}")[1]["cache-control"] == "max-age=31536000, immutable"
                 assert alpha.ask("/style.css")[1]["cache-control"] == "no-cache"
                 assert alpha.ask(f"/{named}", tag)[1]["cache-control"] == "max-age=31536000, immutable"
-                for path in ("/nowhere", "/style.0123456789abcdef.css", "/file-link.html", "/.unchanged"):
+                status, headers, body = alpha.ask("/plain", tag)
+                assert (status, body) == ("304", "") and headers["etag"] == tag, (status, headers, body)
+                for path in ("/nowhere", "/style.0123456789abcdef.css", "/file-link.html", "/file-link", "/.unchanged"):
                     for sent in (None, tag):
                         status, headers, _ = alpha.ask(path, sent)
                         assert status in ("403", "404") and headers["cache-control"] == "no-store" and "etag" not in headers, (path, sent, status, headers)

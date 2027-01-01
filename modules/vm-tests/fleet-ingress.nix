@@ -169,7 +169,15 @@
           # each pipeline's exporter. The collector's queue and telemetry stay
           # where the module puts them.
           pyriteConfig = self.nixosConfigurations.pyrite.config;
-          pyriteSession = pyriteConfig.vanixiets.otelCollector.agentSessionSettings;
+          # With flake.lib.sendToLangfuse on, whatever its value.
+          pyriteSession =
+            (self.nixosConfigurations.pyrite.extendModules {
+              modules = [
+                {
+                  vanixiets.otelCollector.langfuse = lib.mkForce self.lib.observabilityHostsSendingToLangfuse.pyrite.langfuse;
+                }
+              ];
+            }).config.vanixiets.otelCollector.agentSessionSettings;
           pyriteSessionUnit = pyriteConfig.systemd.services.otel-agent-session.serviceConfig;
           # agent.agent_span as an earlier schema created it, the table
           # magnetite holds: without the span keys and the oneshot kind

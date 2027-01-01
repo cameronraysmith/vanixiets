@@ -71,8 +71,8 @@ let
           // lib.optionalAttrs config.madeUpData {
             IRONSTAR_NOTICE = "This is the staging copy, with invented data. What is entered here can be deleted at any time.";
           }
-          // lib.optionalAttrs (config.worker != null) {
-            IRONSTAR_WORKER = lib.getExe config.worker;
+          // lib.optionalAttrs (config.programs != { }) {
+            IRONSTAR_PROGRAMS = place.programsDirectory;
           }
           // lib.optionalAttrs (config.collector != null) {
             OTEL_EXPORTER_OTLP_ENDPOINT = config.collector;
@@ -98,10 +98,13 @@ let
           default = null;
           description = "The ironstar package. Null if the module that runs the instance determines the program itself.";
         };
-        worker = mkOption {
-          type = types.nullOr types.package;
-          default = null;
-          description = "The analysis program: it reads one table from its standard input and writes one to its standard output. ironstar starts it as its child, with the server's user and an empty environment, for each run that somebody hands to it. With null a run can only count rows.";
+        programs = mkOption {
+          type = types.addCheck (types.attrsOf types.package) (
+            programs: lib.all (name: builtins.match "[a-z0-9_-]{1,64}" name != null) (lib.attrNames programs)
+          );
+          default = { };
+          example = lib.literalExpression "{ row-counter = pkgs.row-counter; }";
+          description = "The analysis programs by the names under which people choose them: lower-case letters, digits, `-` and `_`, at most 64. Each reads one table from its standard input and writes one to its standard output. ironstar starts it as its child, with the server's user and an empty environment, and everybody who may use ironstar can run each of them on every dataset. Without one a run can only count rows. A version that does not know the setting ignores it, so there too a run can only count rows.";
         };
         bundledDatasets = mkOption {
           type = types.bool;
@@ -131,11 +134,13 @@ let
 
         render = value (types.functionTo types.raw) ''
           Function from the runtime settings of a host, `{ name, address, port, stateDirectory,
-          tablesDirectory, secretsDirectory }`, to the `arguments` and the
+          tablesDirectory, programsDirectory, secretsDirectory }`, to the `arguments` and the
           `environment` of the program and the path of its `database`. `address`
           is an IPv4 address, and without `signIn` the program refuses one that
           other machines reach. It writes to `stateDirectory` and to
-          `tablesDirectory`, which has to exist. `secretsDirectory` holds the
+          `tablesDirectory`, which has to exist. `programsDirectory` holds an
+          executable for each of `programs` under its name, and nobody else may
+          write to it: what lies there runs as the server. `secretsDirectory` holds the
           files named in `secrets`, read once at the start.
         '' render;
         health =
@@ -147,7 +152,7 @@ let
             (requestSeconds + 10);
         memoryMiB =
           value types.ints.positive
-            "Memory it needs: queries share 1024 MiB, which a single function call on a large value can exceed. The rest was chosen for two workers at a time, and up to five compute at once; an instance with `worker` may need more."
+            "Memory it needs: queries share 1024 MiB, which a single function call on a large value can exceed. The rest was chosen for two workers at a time, and up to five compute at once; an instance with `programs` may need more."
             2048;
         secrets =
           value (types.attrsOf types.raw)

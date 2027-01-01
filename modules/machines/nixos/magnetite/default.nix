@@ -82,6 +82,7 @@ in
         perses-server
         book-previews
         books
+        homepage
         fleet-alert-server
         fleet-records
         omnigraph-server

@@ -169,7 +169,7 @@ The collector therefore survives the store's death and queues, and its queue dep
 
 Every observability regulator and oneshot sets `OnFailure=observability-notify@%n.service`: `otel-envelope`, `devloop-reconcile`, `greptimedb-envelope`, `greptimedb-export`, `greptimedb-schema`, `fleet-alert.service`, `fleet-deadman.service`, magnetite's six existing `zfs-assert-*` and `zfs-set-*` oneshots and ADR-007's three `greptimedb` dataset oneshots (ADR-003 Q9; ADR-007 Decision; ADR-009 item 11).
 The `observability-notify@` template lives in the collector `agent` role on every in-scope NixOS host, cinnabar included, and posts through the existing `ntfy-send` to `ntfy.zt` (ADR-003 Implementation surface).
-It posts once per failure episode to `fleet-alerts` with the `alerter` token, keeps a stamp file per unit, and each notified unit's `ExecStopPost=` posts one `RESOLVED` on the next successful exit (ADR-009 item 11).
+It posts `FAILED` once per failure episode, and `STILL FAILING` at a failed run 23 h or more after the last post, to `fleet-alerts` with the `alerter` token, keeps a stamp file per unit, and each notified unit's `ExecStopPost=` posts one `RESOLVED` on the next successful exit (ADR-009 item 11).
 
 `fleet-alert.timer` on magnetite runs the evaluator every 60 s against the `fleet` database's Prometheus API with a 10 s per-query timeout (ADR-009 item 1).
 From S2 each rule declares its database and query language, and SQL rules, the dev-loop SLO burn rule first, query `devloop` through `/v1/sql` (ADR-009 items 1 and 15; charter v22).

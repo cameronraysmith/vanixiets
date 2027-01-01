@@ -46,6 +46,10 @@ Two services keep one name under `vanixiets.internal` as well, because state is 
 `sciexp.internal` is also the domain of the organization's apps and books (`flake.lib.fleet.siteDomain`): the name services answer it and every name under it that has no record with the mesh address of one host, cinnabar (`flake.lib.fleet.siteHost`), so a new site needs no entry here, and they forward no question about it.
 A record in `flake.lib.meshRecords`, as every member has, wins over that wildcard.
 A name nobody serves, a mistyped machine name included, therefore also leads to cinnabar, whose web server has to refuse it.
+One public domain, the organization's front page, also leads to cinnabar while that page is closed (`flake.lib.exactRecords`, `modules/nixos/homepage.nix`).
+The name services answer that name alone, so its mail records and every name below it still come from the public DNS.
+A Mac has it in its hosts file as well; a NixOS host does not resolve it.
+
 The hosts files leave the sites' names out on purpose.
 When both name services are away, a site's name does not resolve; cinnabar, one of the two, is then away itself, and its sites with it.
 When only magnetite is away, cinnabar goes on answering.
