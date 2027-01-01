@@ -43,6 +43,7 @@ let
 in
 {
   flake.lib.totumReleased = released;
+  flake.lib.totumAddress = address;
 
   flake.modules.nixos.${name} =
     {

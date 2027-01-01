@@ -83,6 +83,10 @@ let
 
   entries = dir: if builtins.pathExists dir then builtins.attrNames (builtins.readDir dir) else [ ];
 
+  # Every recipient of one committed secret file, by kind.
+  recipients =
+    args: lib.genAttrs [ "machines" "groups" "users" ] (kind: entries (path args + "/${kind}"));
+
   generatorTree =
     {
       generator,
@@ -121,6 +125,7 @@ in
       public
       exists
       isRecipient
+      recipients
       generatorTree
       ;
   };

@@ -36,6 +36,7 @@
     "base-nix-tarmac"
     "base-package-order"
     "secrets"
+    "totum-key"
     "base-command-not-found"
     "base-sshd-max-auth-tries"
     "base-sshd-declared-keys"

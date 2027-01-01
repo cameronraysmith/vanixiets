@@ -199,6 +199,92 @@ It starts only on the commit it is told to expect, asks for the recovery key at 
 
 A new NixOS machine that uses the bridge needs its anchor in the `secrets/bridge/` rule and `just secrets update-all-keys` before its configuration evaluates.
 
+## A machine's totum key
+
+totum is a web app in which coding agents put questions to a person and read the answers.
+An agent signs in there with an API key, and each machine whose agents use totum has one key of its own.
+The machine's generator `totum-key` makes the key and encrypts it for that machine, the root keys and the recovery key, so nobody sees or copies it.
+totum only has to learn the key's fingerprint, the SHA-256 of its text, which is public.
+The fingerprint begins with `sha256:`, so that nobody mistakes the digits of a key for it.
+A person enters it on totum's page "Keys" and confirms with a passkey; until then the key opens nothing.
+
+The mark `totumKey` on an account in `modules/lib/host-users.nix` gives the machine a key, which that account owns.
+Its home then has `~/.config/totum/config.json`, in which the program `totum` finds the file of the key under the name "default".
+From the release that brings this file, `totum key set` refuses the name "default" in that account.
+
+A key ends at most 90 days after its fingerprint is entered, and `nix run .#secret-rotation-report` lists it as due 76 days after it was made.
+
+The fingerprint determines who can sign in to totum.
+A change of its file therefore needs the same care as a change of a login key.
+
+### Replacing the key
+
+Enter the new fingerprint before the merge.
+If a release brings a key that totum does not know, every agent on that machine loses access until the fingerprint is entered.
+
+1. Make the new key in a fresh clone ([why](#where-this-flake-is-a-folder-of-a-larger-repository)), on the day on which it is to be merged.
+
+   ```bash
+   export CLAN_NO_COMMIT=1
+   with-root-key --alone clan vars generate <machine> --flake "path:$PWD" --regenerate --generator totum-key
+   git add vars/per-machine/<machine>/totum-key
+   ```
+
+   The command writes into `vars/per-machine/<machine>/totum-key/`: the encrypted key to `key/secret`, and the fingerprint to `fingerprint/value`.
+   The old key stays on the machine and keeps working.
+2. Open a pull request with this folder, and have its reviewers approve the exact commit.
+
+   They confirm three things:
+   - The commit changes only the key's folder, with the exceptions named below.
+   - Only the machine and the group `custodians` are linked as readers of the key.
+   - The fingerprint is `sha256:` and 64 hexadecimal digits.
+
+   The commit of a machine's first key also has the mark and its entry in `holders`.
+   It registers `vars:totum-key` for rotation, if that entry does not exist yet.
+3. Print the fingerprint from the approved commit, never from a chat, where somebody could have put another one.
+
+   ```bash
+   git fetch origin <commit>
+   git show <commit>:./vars/per-machine/<machine>/totum-key/fingerprint/value
+   ```
+
+   Enter it, including `sha256:`, on the page "Keys" with the permissions of the old key and an end at most 90 days away.
+   Confirm with the passkey. Both keys are valid now.
+
+   A key with the permission `answer` can enter answers for the person, except to a question marked `onlyOnPage`, which only the person can answer, on totum's page.
+   Before you enter such a key, totum in production has to have this rule.
+4. Merge the pull request, and confirm that `main` has the same files. The second command then has an empty output.
+
+   ```bash
+   git fetch origin main
+   git diff <commit> origin/main -- vars/per-machine/<machine>/totum-key
+   ```
+
+5. [Release](/development/operations/releasing/#release) a commit that contains the new key, whenever you like.
+6. Once the machine runs the release, run `totum key which` in the account.
+
+   It prints the key's permissions if totum accepts the key.
+   If totum refuses the key, the entered fingerprint is not that of the machine's key.
+   End the new entry on the page "Keys", and compare the fingerprints before you try again.
+7. End the old key on the page "Keys".
+
+If the commit is not merged, end its entry on the page "Keys". Nobody holds the key that fits it.
+
+### Giving another machine a key
+
+Mark the account with `totumKey`, and add the machine to the list `holders` in `modules/checks/totum-key.nix`.
+Then follow the steps above; there is no old key to end.
+The mark and the key have to reach `main` in the same pull request: without the key, the machine's check and `secret-rotation-registry` fail.
+
+For a machine's first key, you can enter the fingerprint before or after the merge and the release.
+The agents there have access once both are done.
+Agents that work already are not affected meanwhile, unless somebody had stored a key named "default" by hand in that account.
+
+### A lost or exposed key
+
+End the key on the page "Keys" at once; the machine's agents stop then.
+Afterwards make a new one with steps 1 to 6.
+
 ## Troubleshooting
 
 **Activation stops with "Machine key check failed":** install the key with the command the message names ([Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key)), then activate again.
