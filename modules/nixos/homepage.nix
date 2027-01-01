@@ -8,7 +8,9 @@
 # 1. `exactRecords` and the `production` site go from this file, and the name
 #    from `serverAliases` in ./books.nix, in a release that every Mac has
 #    activated. A Mac that keeps the line in /etc/hosts shows the page that was
-#    here, whatever the public DNS says.
+#    here, whatever the public DNS says. With them goes the name from
+#    `homepageSites` in ./web-reach-probe.nix, which accepts the fleet's root
+#    alone and would report the public page as away.
 # 2. Then the public record. Were it there before, a phone in the mesh would get
 #    the public page by IPv4 and this one by IPv6, because the name servers pass
 #    the A question on.
@@ -33,6 +35,11 @@ in
 {
   flake.lib.homepage = {
     check = "site-homepage";
+    # What cinnabar's probe asks for every minute (./web-reach-probe.nix).
+    visit = {
+      path = "/";
+      text = "<title>SciExp";
+    };
     stage = fleet.siteDomain;
     production = "scientistexperience.net";
     # The builds that the stage has shown last, each under its SHA-256.

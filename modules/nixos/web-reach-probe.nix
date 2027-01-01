@@ -1,13 +1,17 @@
 # What visitors get from each web service, and strangers from each `mesh` one,
 # asked every minute by a host that serves none of them, is a mesh member and
-# has public addresses of its own. WebSiteUnreachable, WebCertificateEnding,
+# has public addresses of its own. The front page is the exception: the host's
+# own Caddy answers it, so a good answer shows that Caddy and magnetite work, not
+# that another device gets there. WebSiteUnreachable, WebCertificateEnding,
 # MeshServiceOpen and MeshServiceUnproven (./fleet-alert/rules.nix) read it.
 { config, lib, ... }:
 let
   inherit (config.flake.lib)
+    homepage
     hosts
     mesh
     meshWebServices
+    vars
     webReach
     webServices
     ;
@@ -30,9 +34,26 @@ let
       sites = lib.mapAttrsToList (name: site: {
         inherit name;
         inherit (site.visit) path text;
+        authority = site.authority or null;
         resolvers = if site.reach == "mesh" then meshResolvers else publicResolvers;
       }) sites;
     };
+
+  # The front page, which cinnabar's Caddy answers with a certificate of the
+  # fleet's own root.
+  homepageSites =
+    lib.genAttrs ([ homepage.stage ] ++ lib.optional (homepage.released != null) homepage.production)
+      (_: {
+        reach = "mesh";
+        authority =
+          vars.path {
+            machine = "cinnabar";
+            generator = "caddy-root-ca";
+            file = "root.crt";
+          }
+          + "/value";
+        inherit (homepage) visit;
+      });
 
   meshOnly = lib.mapAttrsToList (name: service: {
     inherit name;
@@ -64,7 +85,7 @@ in
       directory = config.vanixiets.nodeExporter.textfileDirectory;
       configFile = pkgs.writeText "web-reach-probe.json" (
         builtins.toJSON (probeConfig {
-          sites = webServices;
+          sites = webServices // homepageSites;
           inherit meshOnly;
         })
       );

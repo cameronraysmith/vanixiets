@@ -246,6 +246,7 @@ The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligation
 
 Each entry's `visit` names a page and a text on it.
 cinnabar's `web-reach-probe` asks for that page every minute as a visitor would: it takes the address from a public resolver, or from a mesh resolver for a `mesh` service, checks the certificate, and expects status 200 and the text.
+It asks for the front page's two names as well (`nixos/homepage.nix`), whose certificates must come from the fleet's own root.
 `WebSiteUnreachable` posts when that has failed for 5 min, and `WebCertificateEnding` when the certificate has 14 days left or fewer.
 `visit` has no default, so an entry without one fails cinnabar's machine check; together with the obligation above, nginx serves no name with a certificate that nobody watches.
 
