@@ -295,6 +295,10 @@
               reason = "its rows are logins a host's own sshd accepts, and this container runs none";
               provenBy = "case loginRecord of vmTests.x86_64-linux.fleet-ingress";
             };
+            commit_title = {
+              reason = "commit-title-record on stibnite writes its rows";
+              provenBy = "vmTests.x86_64-linux.record-files";
+            };
             deploy_request = {
               reason = "the fleet deployer's host sends its rows";
               provenBy = "vmTests.x86_64-linux.record-files";
@@ -335,6 +339,7 @@
                 print(f"ok: firstStart: otlp_http/devloop_{table} sent {_sent(table)}, send_failed 0")
             type_names = {
                 "int64": "Int64",
+                "double": "Float64",
                 "string": "String",
                 "boolean": "Boolean",
                 "timestamp": "TimestampMicrosecond",

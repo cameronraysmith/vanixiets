@@ -232,7 +232,7 @@ let
       program = [
         (lib.concatStrings [
           "    if at is not None and not is_ancestor(at, new):\n"
-          "        raise Refusal(f\"{DEPLOY} moved to {at[:12]} since this release was printed, and the release does not stand on it; run the command again\")\n"
+          "        raise Refusal(f\"{DEPLOY} moved to {at[:12]} after this release was prepared, so the release is no longer based on its head; run the command again\")\n"
           "    try:\n"
           "        pushed = git(\"push\", \"--quiet\", "
         ])
@@ -557,15 +557,15 @@ in
               refused off-main "''${side:0:12} is not on main, though deploy-proposed names it" "yes\n"
               # The newest commit the caller vouches for.
               state "$pside" "$r1"
-              refused main-beside "main is at ''${c6:0:12}, which lies beside ''${side:0:12}" "yes\n" --main "$side"
-              refused main-unknown "the repository does not hold 0123456789ab" "yes\n" --main 0123456789abcdef0123456789abcdef01234567
-              released outsider-passed-by "$c5" "$r1 $c5" "WARNING: 1 commit on deploy-proposed outside the history of ''${c6:0:12}" --main "$c6"
+              refused main-beside "main is at ''${c6:0:12}, which has diverged from ''${side:0:12}" "yes\n" --main "$side"
+              refused main-unknown "the repository has no commit 0123456789ab" "yes\n" --main 0123456789abcdef0123456789abcdef01234567
+              released outsider-passed-by "$c5" "$r1 $c5" "WARNING: ignoring 1 commit on deploy-proposed outside the history of ''${c6:0:12}" --main "$c6"
               state "$pside" "$r1"
               refused outsider-asked "main ''${side:0:12} was not proposed" "yes\n" --main "$c6" "$side"
               # main holds more than the caller vouches for, and all of it was proposed.
               state "$p6" "$r1"
               refused main-ahead-asked "main ''${c6:0:12} was not proposed" "yes\n" --main "$c5" "$c6"
-              released main-ahead "$c5" "$r1 $c5" "WARNING: 1 commit on deploy-proposed outside the history of ''${c5:0:12}" --main "$c5"
+              released main-ahead "$c5" "$r1 $c5" "WARNING: ignoring 1 commit on deploy-proposed outside the history of ''${c5:0:12}" --main "$c5"
               # main is not yet where the caller says it must come to.
               state "$p5" "$r1"
               git -C "$dir/origin.git" update-ref refs/heads/main "$c5"
@@ -588,7 +588,7 @@ in
               released on-trailered "$c6" "$trailered $c6" "on the current release, main ''${c5:0:12}"
               [[ $said = *$'\n'"Release 3, main $c6"$'\n'* ]] || fail on-trailered "$said"
               state "$p5" "$lone"
-              released other-keys "$c5" "$lone $c5" "WARNING: no commit on deploy is signed by a listed steering key, so this program sees no release"
+              released other-keys "$c5" "$lone $c5" "WARNING: no commit on deploy is signed by a listed release key, so this program sees no release"
               [[ $said != *"above the newest release"* ]] || fail other-keys "$said"
 
               state "$p5" "$r1"
@@ -639,7 +639,7 @@ in
               during sign "git -C origin.git update-ref refs/heads/deploy $r5"
               case=deploy-moved-while-signing
               run "yes\n"
-              if [ "$status" != 1 ] || [[ $said != *"since this release was printed, and the release does not stand on it"* ]] \
+              if [ "$status" != 1 ] || [[ $said != *"after this release was prepared, so the release is no longer based on its head"* ]] \
                 || [ "$(head_of deploy)" != "$r5" ]; then
                 fail "$case" "status $status, deploy $(head_of deploy): $said"
               fi

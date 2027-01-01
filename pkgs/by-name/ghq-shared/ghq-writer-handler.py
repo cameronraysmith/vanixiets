@@ -719,7 +719,7 @@ def read_record(path):
     for line in lines:
         parsed = RECORD_LINE.match(line)
         if not parsed:
-            raise HistoryFailed(f"{RECORD} holds a line that is neither a ref nor a boundary")
+            raise HistoryFailed(f"{RECORD} contains a line that is neither a ref nor a shallow boundary")
         oid, ref, boundary = parsed.groups()
         if boundary:
             shallow.add(boundary.decode())
@@ -916,14 +916,14 @@ def hydrate_history(path, env, config, ranges):
     limit = config.get("historyLimit", HISTORY_LIMIT)
     recorded = git(path, env, "config", "--get", "remote.origin.partialclonefilter")
     if recorded.returncode == 1:
-        return History("not-hydrated", f"history not hydrated: {path} (the clone records no partial-clone filter;"
-                                       " ghq-sync --hydrate REV makes a revision readable)\n")
+        return History("not-hydrated", f"history not hydrated: {path} (the clone has no partial-clone filter configured;"
+                                       " to fetch the files of one revision, run ghq-sync --hydrate REV)\n")
     if recorded.returncode:
         raise HistoryFailed(f"{label(recorded.args)} exited {recorded.returncode}", recorded.stderr)
     missing = missing_blobs(path, {**env, "GIT_NO_LAZY_FETCH": "1"}, ranges, limit)
     if missing is None:
         return History("not-hydrated", f"history not hydrated: {path} (more than {limit} blobs missing;"
-                                       " ghq-sync --hydrate REV makes a revision readable)\n")
+                                       " to fetch the files of one revision, run ghq-sync --hydrate REV)\n")
     fetched = fetch_blobs(path, env, missing, recorded.stdout.strip().decode())
     return History(f"hydrated:{fetched}", f"hydrated history: {path} ({fetched} objects fetched)\n")
 
@@ -951,12 +951,12 @@ def run_get(request, argv, config, env, session):
         session.boundary = True
         commit, branch = blocked
         results.append(subprocess.CompletedProcess([], 0, b"", (
-            f"shallow boundary between the local branch and upstream's: {path} (the copy holds {commit} without"
-            f" its history, and it lies between the local branch and upstream's {branch})\n"
-            f"to repair it: ghq-sync --deepen {FULL_DEEPEN} {path} then ghq-sync -u {path} (that deepen hides none"
-            " of the history the copy holds, where a smaller one can; if the update still fails with git's"
-            " fast-forward refusal and without this line, upstream rewrote its branch and this boundary was not the"
-            " cause; ghq-sync --help, under --deepen, says what the deepen costs and names the other repair)\n"
+            f"shallow boundary between the local branch and upstream's: {path} (the clone has commit {commit} without"
+            f" its parents, between the local branch and upstream's {branch}, so git cannot fast-forward)\n"
+            f"to repair it: ghq-sync --deepen {FULL_DEEPEN} {path} then ghq-sync -u {path} (a smaller depth can hide"
+            " history that the clone already has; if the update still fails to fast-forward but does not print this"
+            " message, upstream rewrote its branch; for the cost of the deepen and the alternative, see --deepen in"
+            " ghq-sync --help)\n"
             ).encode()))
     shallow = None
     if request.get("tags") is True:

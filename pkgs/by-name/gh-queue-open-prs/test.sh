@@ -89,7 +89,7 @@ expect "a running one with --pending" 0 "Authorized: 1" "$(merge 14)" --only 14 
 expect "one that is not open" 1 "Refused: #99 is no open PR of o/r." "" --only 12 99
 expect "one that is queued already" 0 "#15 is queued already." "$(merge 12)" --only 15 12
 expect "no number" 1 "at least one PR" "" --only
-expect "a number away from --only" 1 "names a PR to leave out" "" --only 12 -n 11
+expect "a number away from --only" 1 "excludes that PR" "" --only 12 -n 11
 
 auto_merge false
 expect "a repository that does not allow auto-merge" 1 "does not allow auto-merge" "" --only 12

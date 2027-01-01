@@ -84,6 +84,12 @@
                   user = "deployer";
                 };
 
+                # The file that commits-title-record appends to on stibnite.
+                vanixiets.otelCollector.devloopRecordFiles.commit-title = {
+                  file = "/var/log/commit-title.jsonl";
+                  table = "commit_title";
+                };
+
                 services.fleet-records.rulesFile = rules;
                 systemd.timers.fleet-records.wantedBy = lib.mkForce [ ];
                 systemd.services.fleet-records.serviceConfig.LoadCredential = [
@@ -251,6 +257,32 @@
                   until("the next request", lambda: sql('SELECT count(*) FROM "deploy_request"') == [[2]])
                   until("the unit after it", lambda: "inactive" in store.execute("systemctl is-active deploy-request-record.service")[1])
                   assert len(store.succeed(f"cat {REQUESTS}").splitlines()) == 2
+
+              with subtest("commitTitle"):
+                  def scored(commit, score, version="c46c77ad5d18"):
+                      """One line as commits-title-record writes it."""
+                      return json.dumps({
+                          "ts": at(600), "project": "root", "commit": commit * 40, "score": score,
+                          "model": "typesafe/jev-1.14-20261014", "rule_version": version, "landed": True,
+                      })
+
+                  def record_titles(*lines):
+                      store.succeed(f"echo {shlex.quote(chr(10).join(lines))} >> /var/log/commit-title.jsonl")
+
+                  # A whole number, a second question, and a run that scores a commit again.
+                  record_titles(scored("a", 1.49), scored("b", 2), scored("a", 2.5, "0123456789ab"))
+                  until("the first titles", lambda: sql('SELECT count(*) FROM "commit_title"') == [[3]])
+                  record_titles(scored("a", 1.51))
+                  until("the second score", lambda: sql("""SELECT count(*) FROM "commit_title" WHERE "score" = 1.51""") == [[1]])
+                  got = sql(
+                      'SELECT "project", "commit", "score", "model", "rule_version", "landed", CAST("ts" AS BIGINT), "received_at" >= "ts" '
+                      'FROM "commit_title" ORDER BY "score"'
+                  )
+                  when = (int(START.timestamp()) - 600) * 10**6
+                  assert got == [
+                      ["root", commit * 40, score, "typesafe/jev-1.14-20261014", version, True, when, True]
+                      for commit, score, version in (("a", 1.51, "c46c77ad5d18"), ("b", 2.0, "c46c77ad5d18"), ("a", 2.5, "0123456789ab"))
+                  ], got
 
               with subtest("secondRun"):
                   closure = store.succeed("readlink -f /run/current-system").strip()

@@ -51,8 +51,9 @@ let
     };
     removal-dated-by-the-run = {
       program =
-        mutant "removal-dated-by-the-run" "return \"due\", \"now\", [\"held by a removed reader\"]"
-          "return \"due\", as_of, [\"held by a removed reader\"]";
+        mutant "removal-dated-by-the-run"
+          "return \"due\", \"now\", [\"readable by a reader that was removed since\"]"
+          "return \"due\", as_of, [\"readable by a reader that was removed since\"]";
       test = "Dates.test_a_removed_reader_makes_a_value_due_unless_destroyed";
     };
     expiry-lead-ignored = {

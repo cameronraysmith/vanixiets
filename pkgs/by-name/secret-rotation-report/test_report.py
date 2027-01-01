@@ -710,7 +710,7 @@ class Grants(unittest.TestCase):
 
     def test_a_sealed_row_stays_unknown_with_its_reason(self):
         question = self.unknown(self.built(lambda probe: [{"sealed": True}]))
-        self.assertIn("is sealed", question)
+        self.assertIn("is encrypted", question)
 
     def test_an_unreachable_host_stays_unknown_with_its_reason(self):
         def unreachable(probe):

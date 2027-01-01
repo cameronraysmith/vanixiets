@@ -53,7 +53,7 @@ Listener:
 - No API listener: `http.enable_api_server` stays unset, because ADR-002's standalone server reads the main listener and no vhost proxies to the store (ADR-002 Decision, charter v28; ADR-007 Decision).
 - The embedded dashboard at `/dashboard/`, and the dashboards API `GET /v1/dashboards`, `POST /v1/dashboards/{name}` and `DELETE /v1/dashboards/{name}`, whose saves and deletes the store rejects for `ro` users (ADR-002 Context).
 - OTLP ingest at `/v1/otlp/v1/{metrics,traces,logs}`, HTTP with protobuf only, since all three handlers reject JSON and no OTLP/gRPC service exists at `v1.2.1` (ADR-001 Context).
-- PromQL at `/v1/prometheus/api/v1`, including `/query` and `/query_range`; the Prometheus `/metadata` route is absent at 1.2.1 (ADR-001 Context, ADR-009 Context).
+- PromQL at `/v1/prometheus/api/v1`, including `/query` and `/query_range`; `/metadata` returns type and unit of each metric at 1.3.3, also for tables that 1.2.1 created, with an empty `help`; at 1.2.1 the route is absent (ADR-001 Context, ADR-009 Context).
 - SQL over HTTP at `/v1/sql` (ADR-002 Context).
 - `/ready`, read by the envelope probe after start (ADR-006 R6.4).
 - Prometheus remote read and write at `/v1/prometheus/{read,write}`, enabled because `v1.2.1` registers the PromQL query API only together with them (`GreptimeTeam/greptimedb@179ff8e50:src/frontend/src/server.rs:130-158`); loopback-only and authenticated, and only `collector` (`wo`) and `admin` (`rw`) can write (ADR-007 Decision, charter v13).

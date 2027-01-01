@@ -100,22 +100,22 @@ let
             };
             look = mkOption {
               default = null;
-              description = "The marks, as SVG files, and with them our colors on the pages of the server. Without it they look as Rauthy makes them.";
+              description = "Logos, as SVG files, for the server's pages. Setting this option also applies the organization's colors to them; without it the pages have Rauthy's default appearance.";
               type = types.nullOr (
                 types.submodule {
                   options = {
                     onLight = mkOption {
                       type = types.path;
-                      description = "The organisation's mark on a light page, for every app without its own.";
+                      description = "The organization's logo for light pages, used for every app without its own logo.";
                     };
                     onDark = mkOption {
                       type = types.path;
-                      description = "The same on a dark page; also the icon in the browser's tab.";
+                      description = "The organization's logo for dark pages, also used as the favicon.";
                     };
                     clients = mkOption {
                       type = types.attrsOf types.path;
                       default = { };
-                      description = "An app's own mark, by its id.";
+                      description = "Logos of individual apps, by client ID.";
                     };
                   };
                 }
@@ -272,7 +272,7 @@ let
           {
             # The journal tag nginx writes takes 32 characters.
             assertion = lib.all (name: builtins.match "[a-z][a-z0-9]{0,14}" name != null) (lib.attrNames cfg);
-            message = "vanixiets.rauthy: an instance's name is at most 15 lower-case letters and digits: ${toString (lib.attrNames cfg)}.";
+            message = "vanixiets.rauthy: an instance's name must be a lower-case letter followed by at most 14 lower-case letters and digits: ${toString (lib.attrNames cfg)}.";
           }
           {
             assertion = lib.allUnique (lib.concatMap portsOf instances);

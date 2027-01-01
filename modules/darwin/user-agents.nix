@@ -44,7 +44,7 @@ in
         {
           assertion =
             lib.all (agent: lib.hasInfix (loads agent) calls) agents && !lib.hasInfix "/launchctl" calls;
-          message = "nix-darwin's activation loads user agents in another form than modules/darwin/user-agents.nix stands in for, so without a session of ${config.system.primaryUser} it would end half way";
+          message = "nix-darwin's activation script loads user agents with commands that the launchctl wrapper in modules/darwin/user-agents.nix does not intercept, so activation would abort midway when ${config.system.primaryUser} has no desktop session";
         }
       ];
     };

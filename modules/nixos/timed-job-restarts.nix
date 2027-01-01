@@ -69,7 +69,7 @@ in
       assertions = [
         {
           assertion = names == [ ];
-          message = "timed-job-restarts: a switch on ${config.networking.hostName} would cut and repeat a run of ${lib.concatStringsSep ", " names}, each started by a timer with no limit of at most ${toString limit} s, and wait for its end. Set `restartIfChanged = false` on it, or a TimeoutStartSec up to that limit.";
+          message = "timed-job-restarts: activating a new configuration on ${config.networking.hostName} could interrupt a run of ${lib.concatStringsSep ", " names}, start it again and wait for it to finish. These oneshot services are started by a timer and have no start timeout of at most ${toString limit} s. Set `restartIfChanged = false` on each, or a TimeoutStartSec of at most ${toString limit} s.";
         }
       ];
     };

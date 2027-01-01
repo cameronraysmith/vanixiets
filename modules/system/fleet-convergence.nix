@@ -53,14 +53,14 @@ let
           default = lib.elem name fleetConvergence.enrolled;
           defaultText = lib.literalExpression "lib.elem config.networking.hostName flake.lib.fleetConvergence.enrolled";
           internal = true;
-          description = "Whether the machine converges by pulling the deploy branch with comin.";
+          description = "Whether this machine pulls releases from the deploy branch and deploys them with comin.";
         };
         signers = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = fleetConvergence.signers;
           defaultText = lib.literalExpression "flake.lib.fleetConvergence.signers";
           internal = true;
-          description = "The public key lines comin accepts a head signed by, and no other.";
+          description = "The SSH public keys whose signatures comin accepts on a release; it accepts no others.";
         };
         health = lib.mkOption {
           type = lib.types.nullOr lib.types.package;
@@ -74,14 +74,14 @@ let
           default = pkgs.ntfy-send;
           defaultText = lib.literalExpression "pkgs.ntfy-send";
           internal = true;
-          description = "The ntfy client the rollback watcher and the gate post to the convergence topic with.";
+          description = "The ntfy client that sends notifications about convergence.";
         };
         notifyTokenFile = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = config.vanixiets.secrets.ntfy-alerter.files.token.path or null;
           defaultText = lib.literalExpression "the ntfy-alerter token's path, which every collecting host of flake.lib.observabilityHosts has";
           internal = true;
-          description = "The alerter token those posts carry; root-only.";
+          description = "Path of the ntfy access token for these notifications; the file is readable by root only.";
         };
       };
 
@@ -265,7 +265,7 @@ let
 
         systemd.services.fleet-converge-gate = {
           restartIfChanged = false;
-          description = "Judge comin's pending generation";
+          description = "Decide whether comin may deploy its pending generation";
           path = gateTools;
           serviceConfig = {
             Type = "oneshot";
@@ -333,7 +333,7 @@ let
           (lib.mkOrder activationOrder.launchd.cominStays ''
             launchctl() {
               if [[ ''${!#} == ${cominPlist} ]] && command launchctl print system/${cominLabel} &>/dev/null; then
-                echo "${cominLabel} stays loaded; fleet-converge-signers loads it anew once it deploys nothing" >&2
+                echo "${cominLabel} stays loaded; fleet-converge-signers reloads it once no deployment is running" >&2
                 return 0
               fi
               command launchctl "$@"
@@ -352,7 +352,7 @@ let
                 "\n  launchctl load -w '${cominPlist}'\n"
               ]
               && !lib.hasInfix "/launchctl" text;
-            message = "fleet-convergence: nix-darwin's activation reloads comin's job in another form than this module stands in for, so a release that changes the job would end its own activation";
+            message = "fleet-convergence: nix-darwin's activation script reloads comin's launchd job with commands that this module does not intercept, so a release that changes the job would stop its own activation";
           }
         ];
 

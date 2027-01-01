@@ -92,7 +92,7 @@ The package is the upstream 0.55.1 release, not nixpkgs' 0.54.0, for the advisor
 The release tarball carries exactly the plugin archives its tag's `plugin.yaml` pins, so `plugin.yaml` is both the version record and the install check's oracle, and the lint check runs the same `percli` and archives as the server, so no tooling-version assertion is needed.
 
 The four costs this record named against a standalone server under charter v11 are each answered.
-The plugins unpack to disk from a curated set of seven archives, 63 MiB, re-extracted at each start, rather than 257 MiB of tmpfs counted against the unit; the Kanidm client mirrors `omnigent`'s; the encryption key is a clan vars generator; and the upgrade obligation is `pkgs/by-name/perses-bin/update.sh`, run as `nix run .#update-perses-bin`.
+The plugins unpack to disk from a curated set of ten archives, 88 MiB, re-extracted at each start, rather than 257 MiB of tmpfs counted against the unit; the Kanidm client mirrors `omnigent`'s; the encryption key is a clan vars generator; and the upgrade obligation is `pkgs/by-name/perses-bin/update.sh`, run as `nix run .#update-perses-bin`.
 The server measured about 72 MiB resident before the design and 64 MB at deployment, under a 256 MiB ceiling.
 
 The hostname is `obs.scientistexperience.net`, the operator's decision of 2026-11-04, amending Q6; the vhost sits behind Kanidm login, which web-verification D9 keeps off `vanixiets.net`.
@@ -136,7 +136,8 @@ Perses exits when Kanidm's OIDC discovery fails at start, so `perses.service` re
 `magnetite` runs a second long-running service, bounded at 256 MiB and killed by the kernel after the evaluator and before the store (`OOMScoreAdjust` 900 > 600 > 500); its failures reach `fleet-alerts` through the notifier, and `SystemdUnitFailed` does not see it, because the collector's unit list does not include it.
 The views are unavailable whenever the store is, and their queries count against the store's own memory ceiling (ADR-007).
 Grafana community dashboards reach the repository only through `percli migrate --online` against a local Perses server, followed by rewriting their datasources to `greptimedb-promql` and `greptimedb-sql`.
-The query editor shows no PromQL metric help until GreptimeDB serves `/metadata`, which first ships in the 1.3 line (`research/greptimedb.md` R12).
+The query editor shows no PromQL metric help.
+GreptimeDB 1.2.1 has no `/metadata` route (`research/greptimedb.md` R12); 1.3.3 has it and returns type and unit, but an empty `help` for every OTLP metric, and the datasource's `allowedEndpoints` does not contain the path.
 Log and trace views arrive with S7, which adds their plugins to the curated set; trace panels depend on GreptimeDB's stored trace columns matching the plugin's names (`research/perses.md` R8).
 The embedded dashboard remains the operator's tunnelled fallback, and its datasources still take the database from the browser's connection settings.
 `sso-gateway` stays disabled, and `openspec/changes/sso-gateway/` keeps its open tasks.

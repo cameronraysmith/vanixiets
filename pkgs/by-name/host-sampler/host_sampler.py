@@ -472,7 +472,7 @@ def summary(r):
     elif r["echoAfterSample"] >= 5:
         text += f" Echo replies outlasted the samples by {r['echoAfterSample']:.0f} s: the kernel answered while userspace was stalled."
     else:
-        text += " Echo replies stopped with the samples: a panic, a hard hang or a reset from outside; read pstore and set the gap against the watchdog's bounds."
+        text += " Echo replies stopped with the samples: a panic, a hard hang or a reset from outside; read pstore, and compare the gap with the watchdog's timeouts."
     if r["maxLate"]:
         text += f" Largest sampler lateness in its last {len(r['samples'])} samples: {r['maxLate']} ms."
     return text

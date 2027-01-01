@@ -29,7 +29,7 @@ let
         entries=${lib.escapeShellArg entries} out=${lib.escapeShellArg out}
         # GRUB starts the first entry, whatever the submenus of former systems hold.
         first=$(grep -m 1 -oE '(^|[[:space:]])init=[^[:space:]]+' "$entries") || {
-          echo "$entries starts no system" >&2
+          echo "$entries has no boot entry with an init= parameter" >&2
           exit 1
         }
         system=''${first#*init=}

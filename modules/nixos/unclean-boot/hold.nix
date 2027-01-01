@@ -48,12 +48,12 @@ in
         count = lib.mkOption {
           type = lib.types.ints.between 1 50;
           default = 2;
-          description = "Unclean ends within `window` that create the hold file.";
+          description = "Number of unclean shutdowns within `window` after which the hold file is created.";
         };
         window = lib.mkOption {
           type = lib.types.ints.positive;
           default = 3600;
-          description = "Seconds back from a boot within which earlier boots that followed an unclean end count toward `count`.";
+          description = "Length in seconds of the period before a boot in which earlier boots after an unclean shutdown count toward `count`.";
         };
         holdFile = lib.mkOption {
           type = lib.types.strMatching "/var/lib/unclean-boot/[A-Za-z0-9._-]+";

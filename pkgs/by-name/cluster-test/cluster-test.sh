@@ -188,7 +188,7 @@ stopped=
 
 up_cluster() {
   local target=.#vmTests.$system.cluster-$name.driverInteractive driver port
-  [ -t 0 ] || die "up is for somebody at a terminal, whose end also ends the machines; test needs none"
+  [ -t 0 ] || die "up must run at a terminal, because the machines are stopped when it closes; cluster-test test needs no terminal"
   for port in 12222 16443 "$page_port"; do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
       die "port $port of this computer is taken, perhaps by a cluster that is up"

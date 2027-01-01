@@ -43,6 +43,11 @@
     ],
     "links": [
       {
+        "name": "Requests",
+        "url": "/projects/fleet/dashboards/requests?var-app=ironstar&var-environment=$environment",
+        "renderVariables": true
+      },
+      {
         "name": "Host deployments",
         "url": "/projects/fleet/dashboards/host-deployments"
       },

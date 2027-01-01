@@ -232,7 +232,7 @@
             mutant post_silent 's/why="comin.s status.*/:/'
             mutant post_locked 's/why="another process.*/:/'
             mutant post_once 's/posted=1/:/'
-            mutant post_failing 's/^    echo "fleet-converge-signers: could not post.*/&\n    exit 1/'
+            mutant post_failing 's/^    echo "fleet-converge-signers: could not send.*/&\n    exit 1/'
             mutant post_failing 's/^    post_at=.*/    posted=1/'
             mutant darwin_changed 's/if ! running && launchctl bootstrap/if launchctl bootstrap/'
             mutant darwin_changed 's/^    launchctl bootout .*/    launchctl kickstart -k "$job"/'

@@ -29,7 +29,7 @@ let
     ) "user.slice has no MemoryHigh"
     ++
       lib.optional (sliceConfig ? MemoryMax && sliceConfig.MemoryMax != null)
-        "user.slice has MemoryMax ${builtins.toJSON sliceConfig.MemoryMax}; the guard is soft and kills nothing";
+        "user.slice has MemoryMax ${builtins.toJSON sliceConfig.MemoryMax}; this guard must only throttle, so set MemoryHigh alone, because MemoryMax invokes the OOM killer";
 in
 {
   flake.lib.userSliceGuard = {

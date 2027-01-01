@@ -359,7 +359,7 @@ def scan_for_secrets(rev, main, descriptions, shown):
             f" or an entry to {secret_scan.CONFIG}; nothing pushed"
         )
     for commit, path in allowed:
-        say(f"secret scan left out in {commit[:12]}, its path is allowed: {path}")
+        say(f"secret scan skipped in {commit[:12]} (path is on the allowlist): {path}")
     say(f"secret scan: {len(scanned)} of {len(carried)} commits scanned, no secret found")
 
 

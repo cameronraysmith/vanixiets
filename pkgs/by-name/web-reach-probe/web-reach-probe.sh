@@ -135,9 +135,9 @@ series() { # <name> <file> <help>
   find "$scratch" -mindepth 2 -name "$2" -exec cat {} +
 }
 {
-  series vanixiets_web_visit_success visit 'Whether a visitor of the site got status 200, the expected text and a certificate that holds.'
-  series vanixiets_web_certificate_expiry_timestamp_seconds expiry 'When the certificate a visitor of the site got ends.'
-  series vanixiets_web_reach reach 'What a stranger got from a mesh-only web service, by the way he asked.'
-  series vanixiets_web_reach_record record "Whether a mesh-only web service's public record names its own server."
+  series vanixiets_web_visit_success visit 'Whether a visitor of the site got status 200, the expected text and a valid certificate.'
+  series vanixiets_web_certificate_expiry_timestamp_seconds expiry 'Expiry time of the certificate served to a visitor of the site, as Unix time.'
+  series vanixiets_web_reach reach 'Whether a client outside the mesh got this answer from a mesh-only web service over this IP version.'
+  series vanixiets_web_reach_record record "Whether the public DNS record of a mesh-only web service names its own server, another address, or could not be read."
 } >"$out.tmp"
 mv -f -- "$out.tmp" "$out"

@@ -169,7 +169,7 @@ def read_record(texts):
             raise Unreadable(f"line {number} is not JSON: {text.strip()[:200]}")
         kind = kind_of(line) if isinstance(line, dict) else None
         if kind is None:
-            raise Unreadable(f"line {number} is of no known kind: {text.strip()[:200]}")
+            raise Unreadable(f"line {number} has an unknown kind or invalid fields: {text.strip()[:200]}")
         try:
             ts = parse_ts(line["ts"])
             if kind == "hold":
@@ -291,7 +291,7 @@ def decide(config, facts, generation, entries_or_error, now):
     if isinstance(entries_or_error, Unreadable):
         refuse("record", f"the deploy record is unreadable: {entries_or_error}")
     elif main is None:
-        refuse("trailer", "the deploy commit names no single Main: commit")
+        refuse("trailer", "the release commit does not have exactly one Main: trailer")
     else:
         entries = entries_or_error
         if config.get("observeOnly"):
@@ -300,12 +300,12 @@ def decide(config, facts, generation, entries_or_error, now):
             refuse("deploying", "comin reports a deployment in progress")
         hold = active_hold(entries, now)
         if hold is not None:
-            refuse("hold", f"held by {hold['by']} at {hold['commit'][:12]} until {hold['until']}")
+            refuse("hold", f"held by {hold['by']} at commit {hold['commit'][:12]} until {hold['until']}")
         # Another deploy or convergence is not settled: its watcher may still
         # be returning the host, and comin can read idle meanwhile.
         watchers = facts.get("watchers")
         if watchers is None:
-            refuse("watcher", f"whether a rollback watcher runs could not be read: {facts.get('watchersUnread')}")
+            refuse("watcher", f"could not determine whether a rollback watcher is running: {facts.get('watchersUnread')}")
         elif watchers:
             result["watchers"] = watchers
             refuse("watcher", f"the rollback watcher {', '.join(watchers)} runs")
@@ -323,22 +323,22 @@ def decide(config, facts, generation, entries_or_error, now):
         # rejected line names the Main: commit, which is a good one and may
         # be released again.
         proofs = {
-            "other-files": ("ownFiles", f"{deploy[:12]} has other files than its main {main[:12]}"),
-            "off-main": ("onMain", f"{main[:12]} is not on main as last fetched"),
-            "unproposed": ("proposed", f"{main[:12]} is not on deploy-proposed as last fetched"),
+            "other-files": ("ownFiles", "has the same files as the release", f"the files in release {deploy[:12]} differ from those in its main commit {main[:12]}"),
+            "off-main": ("onMain", "is on main", f"{main[:12]} is not on main as last fetched"),
+            "unproposed": ("proposed", "is on deploy-proposed", f"{main[:12]} is not on deploy-proposed as last fetched"),
         }
-        unread = [name for name, _ in proofs.values() if facts.get(name) is None]
+        unread = [claim for name, claim, _ in proofs.values() if facts.get(name) is None]
         if unread:
-            refuse("unproven", f"comin's repository cannot show for main {main[:12]}: {', '.join(unread)}")
-        for code, (name, text) in proofs.items():
+            refuse("unproven", f"could not verify in comin's repository that main {main[:12]} {', '.join(unread)}")
+        for code, (name, _, text) in proofs.items():
             if facts.get(name) is False:
                 refuse(code, text)
         attributed = attributed_commit(entries)
         if attributed is None:
             if main != facts.get("headMain"):
-                refuse("backward", f"no commit is attributed to the host and main {main[:12]} is not the deploy head's")
+                refuse("backward", f"no commit is recorded as deployed on this host, and main {main[:12]} is not the one released at the head of deploy")
         elif facts.get("descends", {}).get(attributed) is not True:
-            refuse("backward", f"main {main[:12]} does not descend from {attributed[:12]}, the host's newest attributed commit")
+            refuse("backward", f"main {main[:12]} does not descend from {attributed[:12]}, the newest commit recorded as deployed on this host")
         # A host with no attributed commit has no base for comin's ancestry check
         # or the backward rule (a reinstall empties both), so it waits until a
         # push attributes one; an activation alone, which a reinstall also
@@ -346,7 +346,7 @@ def decide(config, facts, generation, entries_or_error, now):
         # This wait is recorded before the machine key's on purpose: the alert
         # rules read a host's newest waiting line, and a push ends this one only.
         if attributed is None:
-            refuse("needs-push", f"no commit is attributed to {host}, which only a push deploy to it does")
+            refuse("needs-push", f"no commit is recorded as deployed on {host}; only a push deploy to it records one")
             wait("needs-push")
         # The commit's secrets open with the machine key it names. Any identity
         # counts: a replaced key stands before the earlier one, and either may
@@ -357,21 +357,21 @@ def decide(config, facts, generation, entries_or_error, now):
         # check the file is only a claim.
         held, named = facts.get("heldKeys"), facts.get("namedKeys")
         if held is None:
-            refuse("machine-key-unknown", f"the public halves of the identities in {config['keyFile']} could not be derived")
+            refuse("machine-key-unknown", f"the public keys of the age identities in {config['keyFile']} could not be derived")
         elif named is None:
-            refuse("machine-key-unknown", f"comin's repository cannot show the keys {config['keyJson']} names at main {main[:12]}")
+            refuse("machine-key-unknown", f"could not read the machine keys in {config['keyJson']} at main {main[:12]} from comin's repository")
         elif not set(held) & set(named):
             short = lambda keys: ", ".join(k[:16] + "…" for k in keys) or "none"  # noqa: E731
-            refuse("machine-key", f"main {main[:12]} names the machine key {short(named)} for {host}, which holds {short(held)}")
+            refuse("machine-key", f"main {main[:12]} expects machine key {short(named)} on {host}, whose key file has {short(held)}")
             wait("machine-key")
         if config.get("laptop"):
             idle, on_ac = facts.get("idleSeconds"), facts.get("onAC")
             if config["idleSeconds"] is not None and (idle is None or idle < config["idleSeconds"]):
-                refuse("laptop-active", f"the console was active {idle if idle is not None else 'at an unknown time'} s ago")
+                refuse("laptop-active", "the console's idle time could not be read" if idle is None else f"the console was last used {idle:.0f} s ago; it must be idle for {config['idleSeconds']} s")
             if on_ac is not True:
-                refuse("laptop-battery", "the host is not on AC power")
+                refuse("laptop-battery", "the host is not on AC power" if on_ac is False else "whether the host is on AC power could not be read")
         if facts.get("withoutSession"):
-            refuse("no-session", f"no desktop session of {', '.join(facts['withoutSession'])}, whose home needs one to activate")
+            refuse("no-session", f"{', '.join(facts['withoutSession'])} must be logged in at the desktop, because their home configuration cannot be activated without a desktop session")
         # Last, since its answer comes from a program of the new system.
         if config.get("nixbotMetrics") and not result["refusals"]:
             refusal = nixbot_refusal(config, facts.get("nixbot"), facts.get("nixbotSince"), now)
@@ -408,7 +408,7 @@ def ask_nixbot(config, system):
     skips the switch's sync of the store, which waits for every running
     build's writes."""
     if system is None:
-        why, output = "comin names no system of this generation", ""
+        why, output = "comin reports no system path for this generation", ""
     else:
         why, output = read_bounded(
             [f"{system}/bin/switch-to-configuration", "dry-activate"],
@@ -782,22 +782,22 @@ def judge_fixture(path):
 
 # What a person does about a lasting refusal, by its code.
 REFUSAL_HINTS = {
-    "hold": "It converges once the hold expires or root on {host} ends it, as releasing.md shows under End a hold.",
-    "watcher": "It converges once no rollback watcher runs.",
-    "activating": "It converges once that activation has ended.",
-    "unproven": "It judges again every minute. If it goes on, read `comin status` and the branches origin/main and origin/deploy-proposed in comin's repository on {host}.",
-    "off-main": "It judges again every minute. If it goes on after comin's next fetch, find out who signed that release, and release a commit of main.",
-    "unproposed": "It judges again every minute. If it goes on after comin's next fetch, see whether the commit was built and proposed, and release one that was.",
-    "other-files": "No later run accepts it. Find out how that release was made before you sign another; the next release replaces it.",
-    "needs-push": "Push-deploy it (just host update-ask {host}), which attributes a commit to it; it then converges.",
-    "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one the release names; "
-                   "otherwise find who changed {key_json}.",
-    "machine-key-unknown": "Run `age-keygen -y {key_file} >/dev/null` as root on {host}, and read {key_json} on main.",
-    "no-watcher": "It tries again every minute, and takes no release without the watcher that would return it. "
-                  "What the watcher itself said stands before this in the log on a Mac, and in `journalctl -u fleet-converge-gate` on a server.",
-    "nixbot-step": "The switch could cut the step off, and nixbot does not finish it then. It converges at a moment without one. If one hangs, stop it on nixbot's page.",
-    "nixbot-busy": "It converges once nixbot runs no build, or once its time limit for them is over.",
-    "nixbot-unknown": "It does not pass by itself. If the text names the dry activation, run that by hand as root on {host}; otherwise see whether nixbot runs there.",
+    "hold": "The deployment proceeds once the hold expires. To release the hold earlier, follow \"End a hold\" in releasing.md as root on {host}.",
+    "watcher": "The deployment proceeds once no rollback watcher is running.",
+    "activating": "The deployment proceeds once that activation has finished.",
+    "unproven": "{host} retries every minute. If this persists, check `comin status` and the branches origin/main and origin/deploy-proposed in comin's repository on {host}.",
+    "off-main": "{host} retries every minute. If this persists after comin's next fetch, find out who signed the release, and release a commit that is on main.",
+    "unproposed": "{host} retries every minute. If this persists after comin's next fetch, check whether the commit was built and proposed, and release one that was.",
+    "other-files": "Retrying cannot fix this. Find out how the release was made before you sign another; the next release replaces it.",
+    "needs-push": "Run `just host update-ask {host}` once. This push deploy records the deployed commit, and {host} then follows releases.",
+    "machine-key": "If the machine key was replaced on purpose, run `just host update-ask {host}` with a root key plugged in to install the key the release expects; "
+                   "otherwise find out who changed {key_json}.",
+    "machine-key-unknown": "Run `age-keygen -y {key_file} >/dev/null` as root on {host} to check the key file, and check {key_json} on main.",
+    "no-watcher": "{host} retries every minute and deploys nothing without the watcher, which rolls back a failed release. "
+                  "The watcher's own error is just before this entry in the log on a Mac, and in `journalctl -u fleet-converge-gate` on a server.",
+    "nixbot-step": "The switch could interrupt the step, and nixbot would not resume it. The deployment proceeds once no step is pending or running. If a step hangs, stop it on nixbot's page.",
+    "nixbot-busy": "The deployment proceeds once nixbot is running no builds, or once the time limit for waiting on them has passed.",
+    "nixbot-unknown": "This does not resolve by itself. If the reason names `dry-activate`, run that command by hand as root on {host}; otherwise check whether nixbot is running there.",
 }
 
 
@@ -855,11 +855,11 @@ def refusal_step(config, held, generation, result, now):
     if code == "watcher" and result["watchers"]:
         hint += f" A watcher ends by itself; {ending(host, result['watchers'])}."
     message = (
-        f"{host} has refused generation {held['uuid']} (main {main}) since {held['since']}: {code}: {text}. "
-        f"{hint} Log: /var/log/fleet-converge-gate.log on {host}."
+        f"{host} has refused to deploy main {main} since {held['since']}: {code}: {text}. "
+        f"{hint} Log on {host}: /var/log/fleet-converge-gate.log, generation {held['uuid']}."
     )
     return {**held, "posted": True}, {
-        "title": f"{host} refuses main {main}", "message": message, "priority": "high" if urgent else "default"}
+        "title": f"{host} refuses to deploy main {main}", "message": message, "priority": "high" if urgent else "default"}
 
 
 def track_refusal(config, generation, result, now):
@@ -920,11 +920,11 @@ def track_waiting(config, generation, result, now):
             write_file(config["waiting"], json.dumps(held))
         labels = f'code="{wait["code"]}",commit="{(main_of(generation.get("message")) or "")[:12]}"'
         write_file(path, (
-            f"# HELP {WAITING_SERIES} Since when the host's gate refuses the pending release with this code.\n"
+            f"# HELP {WAITING_SERIES} Unix time since which this host has refused the pending release for the reason in the label code.\n"
             f"# TYPE {WAITING_SERIES} gauge\n"
             f"{WAITING_SERIES}{{{labels}}} {held['since']:.0f}\n"))
     except OSError as e:
-        log(config, [f"fleet-converge-gate: {config['host']}: cannot keep why the release waits: {e}"])
+        log(config, [f"fleet-converge-gate: {config['host']}: could not update the metric for the refused release: {e}"])
 
 
 def remove(path):
@@ -1064,7 +1064,7 @@ def finish_confirmation(config, darwin=sys.platform == "darwin"):
             return
         watchers, unread = watchers_now()
         if watchers is None:
-            log(config, [f"fleet-converge-gate: {config['host']}: whether a rollback watcher runs could not be read: {unread}; an interrupted confirmation, if any, stays"])
+            log(config, [f"fleet-converge-gate: {config['host']}: could not determine whether a rollback watcher is running: {unread}; an interrupted confirmation, if any, stays unfinished"])
         if watchers != []:
             return
         try:
@@ -1101,7 +1101,7 @@ def finish_confirmation(config, darwin=sys.platform == "darwin"):
         runs, starts = (os.path.realpath(config[path]) for path in ("currentSystem", "profile"))
         if runs != closure or (verdict is None and starts != closure):
             if verdict == "confirmed":
-                log(config, [f"fleet-converge-gate: {config['host']}: the start-up system is {closure}, but the host now runs {runs}; no convergence line written"])
+                log(config, [f"fleet-converge-gate: {config['host']}: {closure} is the boot default, but the host now runs {runs}; not recording the release as converged"])
             return
         append_held(config, convergence_line(config, deploy, main, closure))
         log(config, [f"fleet-converge-gate: {config['host']}: finished the interrupted confirmation of {closure} (main {(main or '?')[:12]})"])
@@ -1165,7 +1165,7 @@ def record_unchanged(config):
         # activation were read above has changed them by now.
         runs, starts = (os.path.realpath(config[path]) for path in ("currentSystem", "profile"))
         if runs != closure or starts != closure:
-            log_once(config, f"fleet-converge-gate: {config['host']}: comin does not deploy {deploy[:12]} (main {(main_of(git.get('selected_commit_msg')) or '?')[:12]}): it deployed that system last, {closure}, but the host runs {runs} and starts from {starts}")
+            log_once(config, f"fleet-converge-gate: {config['host']}: comin does not deploy {deploy[:12]} (main {(main_of(git.get('selected_commit_msg')) or '?')[:12]}), because it deployed the same system last: {closure}. But the host now runs {runs} and would boot {starts}")
             return
         log(config, result["log"])
         for line in result["append"]:
@@ -1232,9 +1232,9 @@ def return_after_restart(config):
         return
     if os.path.getmtime(path) > started_at() and os.path.realpath(config["profile"]) == os.path.realpath(config["currentSystem"]):
         os.remove(path)
-        log(config, [f"fleet-converge-gate: {config['host']}: the release of the watcher {watch_id} never came to run; nothing to return"])
+        log(config, [f"fleet-converge-gate: {config['host']}: the release watched by {watch_id} never became the running system; nothing to roll back"])
         return
-    log(config, [f"fleet-converge-gate: {config['host']}: restarted before the release of the watcher {watch_id} was confirmed; activating the start-up system again"])
+    log(config, [f"fleet-converge-gate: {config['host']}: restarted before the release watched by {watch_id} was confirmed; reactivating the system it boots by default"])
     subprocess.run([config.get("watchCommand", "fleet-deploy-watch"), "--return", watch_id, release], check=False)
 
 
@@ -1253,7 +1253,7 @@ def judge_once(config, handed):
     try:
         state = await_submission(config, handed["uuid"]) if handed else comin_state(config)
     except COMIN_FAILURES as e:
-        log(config, [f"fleet-converge-gate: {config['host']}: comin status failed ({type(e).__name__}); nothing judged"])
+        log(config, [f"fleet-converge-gate: {config['host']}: comin status failed ({type(e).__name__}); no release was checked"])
         note_idle(config, True)
         if config.get("waitingMetric"):
             remove(config["waitingMetric"])
@@ -1315,7 +1315,7 @@ def hand_off(config, darwin=sys.platform == "darwin"):
     try:
         subprocess.run(start, check=True, timeout=COMIN_TIMEOUT)
     except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
-        log(config, [f"fleet-converge-gate: {config['host']}: could not start the gate after the build of {note['uuid']} ({type(e).__name__}); the timer judges it"])
+        log(config, [f"fleet-converge-gate: {config['host']}: could not start the gate after the build of {note['uuid']} ({type(e).__name__}); the timer will start it"])
         return 1
     return 0
 
@@ -1360,7 +1360,7 @@ def await_submission(config, uuid):
         if time.monotonic() >= deadline:
             break
         time.sleep(SUBMIT_POLL)
-    log(config, [f"fleet-converge-gate: {config['host']}: comin did not submit generation {uuid or '(unnamed)'} within {wait} s of its build; judging what is pending"])
+    log(config, [f"fleet-converge-gate: {config['host']}: comin did not submit generation {uuid or '(unnamed)'} within {wait} s of its build; checking whichever generation is pending"])
     if state is None:
         raise failure
     return state

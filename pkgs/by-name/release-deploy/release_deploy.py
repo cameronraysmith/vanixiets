@@ -157,13 +157,13 @@ def in_history(expected, proposed):
         raise Refusal(f"--main {expected!r} is not a full commit id")
     git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", expected, check=False)
     if git("cat-file", "-e", f"{expected}^{{commit}}", check=False).returncode != 0:
-        raise Refusal(f"the repository does not hold {expected[:12]}, which the caller vouches for; it is perhaps not published yet")
+        raise Refusal(f"the repository has no commit {expected[:12]}, which --main names as the newest trusted commit; it may not be published yet")
     if not is_ancestor("refs/heads/main", expected) and not is_ancestor(expected, "refs/heads/main"):
-        raise Refusal(f"main is at {out('rev-parse', 'refs/heads/main')[:12]}, which lies beside {expected[:12]}, the newest commit the caller vouches for; find out who wrote it")
+        raise Refusal(f"main is at {out('rev-parse', 'refs/heads/main')[:12]}, which has diverged from {expected[:12]}, the newest commit trusted by --main; find out who pushed it")
     history = set(out("rev-list", expected).split())
     found = [main for main in proposed if main in history]
     if len(found) < len(proposed):
-        say(f"WARNING: {commits(len(proposed) - len(found))} on {PROPOSED} outside the history of {expected[:12]}, the newest commit the caller vouches for; passed by. Find out who proposed them.")
+        say(f"WARNING: ignoring {commits(len(proposed) - len(found))} on {PROPOSED} outside the history of {expected[:12]}, the newest commit trusted by --main. Find out who proposed them.")
     if not found:
         raise Refusal(f"no commit in the history of {expected[:12]} was proposed")
     return found
@@ -174,7 +174,7 @@ def steering_key(given, allowed_signers, private):
     if given is None:
         handles = os.path.join(private, "handles")
         os.mkdir(handles)
-        say("Reading the steering key from the security key: have only the one you sign with plugged in.")
+        say("Reading the release key from the security key: have only the one you sign with plugged in.")
         say("The PIN it asks for is the security key's FIDO2 PIN, not its PIV or OpenPGP one.")
         if ssh_keygen("-q", "-K", "-N", "", cwd=handles).returncode != 0:
             raise Refusal(f"no key was read from a security key.\n{WHY}\nNothing was signed")
@@ -215,7 +215,7 @@ def publish(new):
     """Pushes new to deploy without any force."""
     at = fetch_branch(DEPLOY)
     if at is not None and not is_ancestor(at, new):
-        raise Refusal(f"{DEPLOY} moved to {at[:12]} since this release was printed, and the release does not stand on it; run the command again")
+        raise Refusal(f"{DEPLOY} moved to {at[:12]} after this release was prepared, so the release is no longer based on its head; run the command again")
     try:
         pushed = git("push", "--quiet", "origin", f"{new}:refs/heads/{DEPLOY}", check=False)
         holds = remote_head(DEPLOY)
@@ -258,14 +258,14 @@ def release(remote, allowed_signers, machines, servers, given, expected, asked, 
         say(f"  not the newest: {newer} newer proposed commit{'s stay' if newer > 1 else ' stays'} unreleased")
     if current is None:
         if head:
-            say(f"  WARNING: no commit on {DEPLOY} is signed by a listed steering key, so this program sees no release and cannot say whether this commit is older than what the servers run. That is expected right after a steering key was replaced. If you replaced none, stop here and ask.")
+            say(f"  WARNING: no commit on {DEPLOY} is signed by a listed release key, so this program sees no release and cannot say whether this commit is older than what the servers run. That is expected right after a release key was replaced. If you replaced none, stop here and ask.")
         say(f"  {'what it adds cannot be listed' if head else 'the first release'}: it covers everything on main up to this commit, {commits(int(out('rev-list', '--count', '--no-merges', main)))} since the repository's first, the newest being")
         say(changes(main, "--no-merges", "-1")[0][0][1])
     else:
         say(f"  on the current release, main {current[:12]} (deploy {head[:12]})")
         say_added(f"{current[:12]}..{main[:12]}", machines)
     if current and strays:
-        say(f"  WARNING: {commits(len(strays))} on {DEPLOY} above the newest release, signed by no steering key or naming no single main commit. No server takes them; this release goes on top and carries nothing of their files:")
+        say(f"  WARNING: {commits(len(strays))} on {DEPLOY} above the newest release, without a release key's signature or without exactly one Main: commit. Servers refuse them; this release goes on top and includes none of their files:")
         for commit in strays[:UPDATES_SHOWN]:
             say("    " + "".join(c if c.isprintable() else "?" for c in out("log", "-1", "--format=%h %cs %an: %s", commit)))
     say(f"  TO {names(servers)}: each takes it as soon as its own rules allow, whether or not another rejects it.")
@@ -288,13 +288,13 @@ def release(remote, allowed_signers, machines, servers, given, expected, asked, 
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="release-deploy", allow_abbrev=False, description="Sign a proposed main commit with a steering key and push it as a release.")
+    parser = argparse.ArgumentParser(prog="release-deploy", allow_abbrev=False, description="Sign a proposed main commit with a release key and push it as a release.")
     parser.add_argument("--remote", required=True, help="repository to release in")
-    parser.add_argument("--allowed-signers", required=True, help="allowed-signers file of the steering keys")
+    parser.add_argument("--allowed-signers", required=True, help="allowed-signers file of the release keys")
     parser.add_argument("--updates-by", action="append", default=[], metavar="EMAIL", help="author address of a program that merges updates; its commits are listed last")
     parser.add_argument("--server", action="append", required=True, metavar="NAME", help="a server that follows releases")
-    parser.add_argument("--key", help="handle file of the steering key; read from the security key when not given")
-    parser.add_argument("--main", metavar="COMMIT", help="the newest commit on main that the caller vouches for; nothing outside its history is offered")
+    parser.add_argument("--key", help="handle file of the release key; read from the security key when not given")
+    parser.add_argument("--main", metavar="COMMIT", help="the newest commit on main that the caller trusts; commits outside its history are ignored")
     parser.add_argument("commit", nargs="?", help="proposed main commit; the newest when not given")
     args = parser.parse_args()
     key = args.key and os.path.abspath(args.key)

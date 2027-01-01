@@ -207,7 +207,7 @@ records() {
     esac
   done
   [ ! -x "$append" ] || return 0
-  echo "vanixiets-activate: $target has no deploy record yet, so nothing notes which commit it runs" >&2
+  echo "vanixiets-activate: $append is not installed on $target, so the deploy record will not show which commit was activated" >&2
   return 1
 }
 
@@ -290,9 +290,9 @@ recorded() {
   done < <(tail -n +2 <<<"$after")
   if [ "$on_main" = true ] && [ "$(head -n 1 <<<"$after")" = "$closure" ]; then
     release_line "$host" "$hold" "$by" && hold=
-    echo "vanixiets-activate: recorded $base, a commit of the servers' main, as what $host runs"
+    echo "vanixiets-activate: recorded in the deploy record that $host runs commit $base of $VANIXIETS_ACTIVATE_SOURCE (branch main)"
   else
-    echo "vanixiets-activate: $host runs what the servers' main does not hold, so it takes no release until $expires; activate main to end that earlier, or run: sudo $append '$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$by" '{$host, kind: "release", release: $hold, $by}')'"
+    echo "vanixiets-activate: $host runs a configuration that is not on main of $VANIXIETS_ACTIVATE_SOURCE, so deploy hold $hold blocks releases on $host until $expires; to release the hold earlier, activate main or run: sudo $append '$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$by" '{$host, kind: "release", release: $hold, $by}')'"
     hold=
   fi
   return "$status"

@@ -191,9 +191,9 @@ def bring(instance, command, state, versions, before):
     if own < form and (kept / str(own)).exists():
         copy = kept / str(own) / DATABASE
         print(
-            f"The data have form {form}, which this ironstar is too old for, so it serves nothing.\n"
-            f"`{instance['unit']} restore {copy}`, as root, goes back to the data as they were when it had them.\n"
-            f"What was entered since then is lost with that. A release with the ironstar before this one keeps it.",
+            f"The data has format version {form}, which this ironstar is too old to read, so it does not serve.\n"
+            f"`{instance['unit']} restore {copy}`, as root, restores the data to its last state in a format that this ironstar can read.\n"
+            f"Data entered since then is lost. To keep it, deploy a release with the newer ironstar that wrote it.",
             flush=True,
         )
         tell_waiting(versions)
@@ -215,7 +215,7 @@ def bring(instance, command, state, versions, before):
 
     after = try_build(instance, command, kept / str(form))
     if after != form:
-        print(f"This ironstar gives the data form {after} in place of {form}. It waits until the host starts from this system.", flush=True)
+        print(f"This ironstar migrates the data from format version {form} to {after}. It waits until this system is the one that the host boots.", flush=True)
         tell_waiting(versions)
         while not starts_from(instance):
             time.sleep(0.5)

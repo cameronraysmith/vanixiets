@@ -1,0 +1,375 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "requests",
+    "project": "fleet",
+    "tags": [
+      "apps"
+    ]
+  },
+  "spec": {
+    "display": {
+      "name": "Requests",
+      "description": "Single requests to a web app: which were slow, failed or were refused."
+    },
+    "duration": "24h",
+    "variables": [
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "app",
+          "display": {
+            "name": "App"
+          },
+          "allowMultiple": false,
+          "allowAllValue": false,
+          "defaultValue": "totum",
+          "plugin": {
+            "kind": "PrometheusLabelValuesVariable",
+            "spec": {
+              "datasource": {
+                "kind": "PrometheusDatasource",
+                "name": "greptimedb-promql"
+              },
+              "labelName": "service_name",
+              "matchers": [
+                "http_server_request_duration_seconds_count{__schema__=\"app\"}"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "environment",
+          "display": {
+            "name": "Environment"
+          },
+          "allowMultiple": false,
+          "allowAllValue": false,
+          "defaultValue": "staging",
+          "plugin": {
+            "kind": "PrometheusLabelValuesVariable",
+            "spec": {
+              "datasource": {
+                "kind": "PrometheusDatasource",
+                "name": "greptimedb-promql"
+              },
+              "labelName": "deployment_environment_name",
+              "matchers": [
+                "http_server_request_duration_seconds_count{__schema__=\"app\",service_name=\"$app\"}"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "links": [
+      {
+        "name": "ironstar",
+        "url": "/projects/fleet/dashboards/ironstar"
+      },
+      {
+        "name": "totum",
+        "url": "/projects/fleet/dashboards/totum"
+      },
+      {
+        "name": "Host health",
+        "url": "/projects/fleet/dashboards/host-health?var-host_name=magnetite"
+      }
+    ],
+    "panels": {
+      "spread": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Duration of requests",
+            "description": "The 200 slowest requests in the time range, without health checks. A red dot is a failed request. Click a dot to see its steps. The duration ends when the answer begins, so an open event stream does not count as slow. Requests of agents that waited for news in vain are left out."
+          },
+          "plugin": {
+            "kind": "ScatterChart",
+            "spec": {
+              "sizeRange": [
+                9,
+                10
+              ],
+              "link": "/projects/fleet/dashboards/request-steps?var-trace=${traceId}"
+            }
+          },
+          "queries": [
+            {
+              "kind": "TraceQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTraceQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT s.\"trace_id\", concat(s.\"span_attributes.http.request.method\", ' ', s.\"span_attributes.http.route\") AS \"span_name\", s.\"service_name\", s.\"span_id\", s.\"parent_span_id\", s.\"span_status_code\", s.\"timestamp\", s.\"duration_nano\"\nFROM \"app\".\"span\" AS s\nWHERE s.\"service_name\" = '$app' AND s.\"resource_attributes.deployment.environment.name\" = '$environment'\n  AND s.\"timestamp\" >= to_timestamp_millis($__from) AND s.\"timestamp\" < to_timestamp_millis($__to)\n  AND s.\"span_attributes.http.route\" NOT LIKE '/health%'\n  AND s.\"span_attributes.app.outcome\" <> 'nothing'\nORDER BY s.\"duration_nano\" DESC\nLIMIT 200"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "failed": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Failed and refused requests",
+            "description": "The 50 newest. Failed: the app could not do what was asked, for example an answer with a 5xx status. Refused: a rule, a missing permission or a wrong address stood against it, for example an answer with a 4xx status. The app can report either in an answer with status 200. Click a request to see its steps. Times in New York."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "defaultColumnHidden": true,
+              "columnSettings": [
+                {
+                  "name": "began",
+                  "header": "Time",
+                  "hide": false,
+                  "width": 150
+                },
+                {
+                  "name": "request",
+                  "header": "Request",
+                  "hide": false,
+                  "dataLink": {
+                    "url": "/projects/fleet/dashboards/request-steps?var-trace=${__data.fields[\"trace\"]:raw}",
+                    "title": "Show the steps of this request",
+                    "openNewTab": false
+                  }
+                },
+                {
+                  "name": "status",
+                  "header": "Status",
+                  "hide": false,
+                  "align": "center",
+                  "width": 90
+                },
+                {
+                  "name": "outcome",
+                  "header": "Result",
+                  "hide": false,
+                  "align": "center",
+                  "width": 110,
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "failed"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "refused"
+                        }
+                      },
+                      "textColor": "#b7791f"
+                    }
+                  ]
+                },
+                {
+                  "name": "took",
+                  "header": "Duration (ms)",
+                  "hide": false,
+                  "align": "right",
+                  "width": 130
+                },
+                {
+                  "name": "open",
+                  "header": "Open requests",
+                  "hide": false,
+                  "align": "center",
+                  "width": 130
+                },
+                {
+                  "name": "build",
+                  "header": "Build",
+                  "hide": false,
+                  "width": 130
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT s.\"timestamp\" AS \"ts\", 0 AS \"value\", to_char(s.\"timestamp\" AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', '%b %-d, %H:%M:%S') AS \"began\",\n       concat(s.\"span_attributes.http.request.method\", ' ', s.\"span_attributes.http.route\") AS \"request\", CAST(s.\"span_attributes.http.response.status_code\" AS VARCHAR) AS \"status\", s.\"span_attributes.app.outcome\" AS \"outcome\",\n       CAST(round(s.\"duration_nano\" / 1000000.0, 1) AS VARCHAR) AS \"took\", CAST(s.\"span_attributes.app.requests.open\" AS VARCHAR) AS \"open\", substr(s.\"resource_attributes.service.version\", 1, 12) AS \"build\",\n       s.\"trace_id\" AS \"trace\"\nFROM \"app\".\"span\" AS s\nWHERE s.\"service_name\" = '$app' AND s.\"resource_attributes.deployment.environment.name\" = '$environment'\n  AND s.\"timestamp\" >= to_timestamp_millis($__from) AND s.\"timestamp\" < to_timestamp_millis($__to)\n  AND s.\"span_attributes.http.route\" NOT LIKE '/health%'\n  AND s.\"span_attributes.app.outcome\" IN ('failed', 'refused')\nORDER BY s.\"timestamp\" DESC\nLIMIT 50"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "slow": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Slowest requests",
+            "description": "The 50 slowest, without those of agents that waited for news in vain. totum's GET /agent/record can take up to 25 seconds, because an agent waits there for news. \"Open requests\" is how many the app was answering at that moment, with this one. Click a request to see its steps. Times in New York."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "defaultColumnHidden": true,
+              "columnSettings": [
+                {
+                  "name": "began",
+                  "header": "Time",
+                  "hide": false,
+                  "width": 150
+                },
+                {
+                  "name": "request",
+                  "header": "Request",
+                  "hide": false,
+                  "dataLink": {
+                    "url": "/projects/fleet/dashboards/request-steps?var-trace=${__data.fields[\"trace\"]:raw}",
+                    "title": "Show the steps of this request",
+                    "openNewTab": false
+                  }
+                },
+                {
+                  "name": "status",
+                  "header": "Status",
+                  "hide": false,
+                  "align": "center",
+                  "width": 90
+                },
+                {
+                  "name": "outcome",
+                  "header": "Result",
+                  "hide": false,
+                  "align": "center",
+                  "width": 110,
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "failed"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "refused"
+                        }
+                      },
+                      "textColor": "#b7791f"
+                    }
+                  ]
+                },
+                {
+                  "name": "took",
+                  "header": "Duration (ms)",
+                  "hide": false,
+                  "align": "right",
+                  "width": 130
+                },
+                {
+                  "name": "open",
+                  "header": "Open requests",
+                  "hide": false,
+                  "align": "center",
+                  "width": 130
+                },
+                {
+                  "name": "build",
+                  "header": "Build",
+                  "hide": false,
+                  "width": 130
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT s.\"timestamp\" AS \"ts\", 0 AS \"value\", to_char(s.\"timestamp\" AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', '%b %-d, %H:%M:%S') AS \"began\",\n       concat(s.\"span_attributes.http.request.method\", ' ', s.\"span_attributes.http.route\") AS \"request\", CAST(s.\"span_attributes.http.response.status_code\" AS VARCHAR) AS \"status\", s.\"span_attributes.app.outcome\" AS \"outcome\",\n       CAST(round(s.\"duration_nano\" / 1000000.0, 1) AS VARCHAR) AS \"took\", CAST(s.\"span_attributes.app.requests.open\" AS VARCHAR) AS \"open\", substr(s.\"resource_attributes.service.version\", 1, 12) AS \"build\",\n       s.\"trace_id\" AS \"trace\"\nFROM \"app\".\"span\" AS s\nWHERE s.\"service_name\" = '$app' AND s.\"resource_attributes.deployment.environment.name\" = '$environment'\n  AND s.\"timestamp\" >= to_timestamp_millis($__from) AND s.\"timestamp\" < to_timestamp_millis($__to)\n  AND s.\"span_attributes.http.route\" NOT LIKE '/health%'\n  AND s.\"span_attributes.app.outcome\" <> 'nothing'\nORDER BY s.\"duration_nano\" DESC\nLIMIT 50"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Which requests were slow or went wrong?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/spread"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/failed"
+              }
+            },
+            {
+              "x": 0,
+              "y": 15,
+              "width": 24,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/slow"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

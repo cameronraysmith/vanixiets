@@ -378,7 +378,7 @@ in
             watchersUnread = "No such file or directory";
           };
           code = "watcher";
-          reason = "could not be read: No such file or directory";
+          reason = "could not determine whether a rollback watcher is running: No such file or directory";
         };
         activating = {
           set.facts.activating = true;
@@ -399,7 +399,7 @@ in
             }
           ];
           code = "record";
-          reason = "line 3 is of no known kind";
+          reason = "line 3 has an unknown kind or invalid fields";
         };
         unknown-key-set = {
           record = baseRecord ++ [
@@ -904,7 +904,7 @@ in
           from = ''"/bin/sh", "-c", WATCHERS'';
           to = ''"sh", "-c", WATCHERS'';
           case = "stopped";
-          says = "whether a rollback watcher runs could not be read: [Errno 2] No such file or directory: 'sh'";
+          says = "could not determine whether a rollback watcher is running: [Errno 2] No such file or directory: 'sh'";
         };
         neverEnds = {
           from = "        if own_watcher(config, watch_id, watchers_now()[0] or []) is None:";
@@ -1001,8 +1001,8 @@ in
             says = "unattributed: accepted, not needs-push";
           };
           identityWritten = {
-            from = [ "which holds {short(held)}\")" ];
-            to = [ "which holds {open(config['keyFile']).read()}\")" ];
+            from = [ "whose key file has {short(held)}\")" ];
+            to = [ "whose key file has {open(config['keyFile']).read()}\")" ];
             case = "notHeld";
             says = "notHeld: an identity was written";
           };
@@ -1570,9 +1570,9 @@ in
               refusal_judge "$gate" false 2026-11-30T13:00:01.000Z "$held"
               [ "$(sent)" = 1 ] || echo "refusal: $(sent) posts over an hour, not 1"
               jq -se 'map(select(.status == 0)) | .[0] | .topic == "${self.lib.fleetConvergence.topic}" and .token == "/fixture/token"
-                and any(.args[]; . == "Priority: default") and any(.args[]; . == "Title: cinnabar refuses main 222222222222")
-                and (.message | contains("cinnabar has refused generation ${base.generation.uuid} (main 222222222222)")
-                  and contains("hold") and contains("root on cinnabar ends it"))' "$REFUSAL_ROOT/posts" >/dev/null 2>&1 \
+                and any(.args[]; . == "Priority: default") and any(.args[]; . == "Title: cinnabar refuses to deploy main 222222222222")
+                and (.message | contains("cinnabar has refused to deploy main 222222222222 since") and contains("generation ${base.generation.uuid}")
+                  and contains("hold: held by") and contains("To release the hold earlier"))' "$REFUSAL_ROOT/posts" >/dev/null 2>&1 \
                 || echo "refusal: wrong post: $(cat "$REFUSAL_ROOT/posts" 2>/dev/null)"
               refusal_judge "$gate" false 2026-11-30T14:00:00.000Z "$held"
               [ "$(sent)" -le 1 ] || echo "refusal: posted a second time"
@@ -1607,7 +1607,7 @@ in
               [ "$(sent)" -le 1 ] || echo "refusal: other files were posted a second time"
               jq -se --arg deploy "${builtins.substring 0 12 base.generation.deploy}" 'length == 1 and (.[0]
                 | any(.args[]; . == "Priority: high")
-                and (.message | contains("other-files: \($deploy) has other files than its main 222222222222")))' \
+                and (.message | contains("other-files: the files in release \($deploy) differ from those in its main commit 222222222222")))' \
                 "$REFUSAL_ROOT/posts" >/dev/null 2>&1 \
                 || echo "refusal: wrong post of other files: $(cat "$REFUSAL_ROOT/posts" 2>/dev/null)"
             }
@@ -2124,7 +2124,7 @@ in
                 expect("posts after the hour", len(posts), 1)
                 title, message, priority = posts[0]
                 expect("the post", (title, priority, "no-watcher: the rollback watcher did not start (exit status 64)" in message, "every minute" in message),
-                       ("fixture refuses main " + "a" * 12, "default", True, True))
+                       ("fixture refuses to deploy main " + "a" * 12, "default", True, True))
                 judged(False, 90)
                 expect("posts of the same failure", len(posts), 1)
                 judged(True)
@@ -2453,7 +2453,7 @@ in
                 release_state "$headA" "$deploy"
                 writes_nothing unchangedNotRunning
                 writes_nothing unchangedNotRunning
-                times=$(grep -cF "comin does not deploy ''${deploy:0:12} (main ''${main:0:12}): it deployed that system last, $F/sys/new, but the host runs $F/sys/old" "$F/gate.log" 2>/dev/null || true)
+                times=$(grep -cF "comin does not deploy ''${deploy:0:12} (main ''${main:0:12}), because it deployed the same system last: $F/sys/new. But the host now runs $F/sys/old" "$F/gate.log" 2>/dev/null || true)
                 [ "$times" = 1 ] || echo "unchangedNotRunning: logged ''${times:-0} times for the $name release"
               done
             }
@@ -2584,7 +2584,7 @@ in
               finishable
               echo "Failed to connect to bus" >"$TMPDIR/bus-down"
               nothing unread
-              grep -q 'whether a rollback watcher runs could not be read: .*Failed to connect to bus' "$F/log" || echo "unread: the cause is not logged: $(cat "$F/log")"
+              grep -q 'could not determine whether a rollback watcher is running: .*Failed to connect to bus' "$F/log" || echo "unread: the cause is not logged: $(cat "$F/log")"
               rm "$TMPDIR/bus-down"
             }
             live

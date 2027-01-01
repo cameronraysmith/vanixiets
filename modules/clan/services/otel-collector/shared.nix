@@ -54,13 +54,14 @@ let
     devloop_deploy_record = mib 4;
     devloop_eval_run = mib 4;
     devloop_runtime_test_result = mib 1;
-    # Thirteen devloop tables beyond those 53 MiB, 1 MiB each where no other
+    # Fourteen devloop tables beyond those 53 MiB, 1 MiB each where no other
     # number stands. That holds months of main's few dozen pushes, the
     # scheduled runs and the merge queue's few dozen lines a day. It also holds
     # the alert evaluator's few transitions, the deployer's few requests, and
     # the 96 heads of `deploy`, the releases and main's 192 heads a day.
     # What fleet-records makes of them is about 40 rows an hour. Of the
-    # fleet's accepted logins it holds days.
+    # fleet's accepted logins it holds days, and of the titles of main's
+    # commits, about 300 a day at 300 B, a week.
     devloop_mq_event = mib 1;
     devloop_main_event = mib 1;
     devloop_scheduled_run = mib 1;
@@ -75,6 +76,7 @@ let
     devloop_release = mib 1;
     devloop_deploy_head = mib 1;
     devloop_main_head = mib 1;
+    devloop_commit_title = mib 1;
   };
 
 in

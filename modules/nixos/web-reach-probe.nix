@@ -83,7 +83,7 @@ in
         vanixiets.nodeExporter.textfileWriters = [ writer ];
 
         systemd.services.web-reach-probe = {
-          description = "What visitors and strangers get from each web service";
+          description = "Probe each web service as a visitor and from outside the mesh";
           wants = [ "network-online.target" ];
           after = [ "network-online.target" ];
           serviceConfig = {
@@ -103,7 +103,7 @@ in
         };
 
         systemd.timers.web-reach-probe = {
-          description = "Every minute: what visitors and strangers get from each web service";
+          description = "Every minute: probe each web service as a visitor and from outside the mesh";
           wantedBy = [ "timers.target" ];
           timerConfig = {
             OnBootSec = "1min";

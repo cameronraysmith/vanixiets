@@ -119,7 +119,7 @@ def public_halves(pub, names):
     if unfinished:
         raise Refuse(
             f"{pub} holds {', '.join(unfinished)}: a key-generation step stopped before storing that key's "
-            "private half, so nobody holds it. Run that step again."
+            "private half, so that private half is lost. Run that step again."
         )
     stray = sorted(present - set(names) - set(OUTPUTS))
     if stray:
@@ -159,7 +159,7 @@ class Tree:
             return
         if len(old_hits) != 1 or new_hits:
             raise Refuse(
-                f"{file}: {what} holds neither {short(current)}, which the plan expects, nor the new recipient, exactly once"
+                f"{file}: {what} must contain either {short(current)}, which the plan expects, or the new recipient, exactly once and not both"
             )
         self.texts[file] = re.sub(old_form, lambda m: m.group(0).replace(current, new), text, flags=re.M)
         self.changed.add(file)
@@ -214,7 +214,7 @@ def recipient_of(reader, halves, named, tree):
         raise Refuse(f"the plan lists the reader {reader}, which is neither a key of the plan, an anchor nor a clan user")
     listed = [k["publickey"] for k in json.loads(tree.text(user))]
     if len(listed) != 1:
-        raise Refuse(f"{user} lists {len(listed)} keys, so the plan's reader {reader} names no one key")
+        raise Refuse(f"{user} lists {len(listed)} keys, so the reader {reader} in the plan is ambiguous")
     return listed[0]
 
 
@@ -244,7 +244,7 @@ def survey(root, pub, plan):
     for recipient in halves.values():
         holders = [a for a, r in named.items() if r == recipient]
         if len(holders) > 1:
-            raise Refuse(f".sops.yaml would name {short(recipient)} under {', '.join(holders)}")
+            raise Refuse(f".sops.yaml would list {short(recipient)} under more than one anchor: {', '.join(holders)}")
 
     def resolve(reader):
         return recipient_of(reader, halves, named, tree)
@@ -299,7 +299,7 @@ def survey(root, pub, plan):
         if row is None:
             raise Refuse(f"the plan gives {file} new readers, and no such encrypted file exists")
         if old not in row[1] and not set(limited[(file, old)]) <= row[3]:
-            raise Refuse(f"{file} neither names {short(old)} nor already names the readers the plan gives it in its place")
+            raise Refuse(f"{file} has neither the reader {short(old)} nor the readers that the plan replaces it with")
 
     lines.append("# file\treaders removed\treaders added in their place\treaders afterwards")
     for file, remove, add, after in table:

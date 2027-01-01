@@ -198,6 +198,16 @@
     [0, "sciexp/ironstar", 2, {"to": "ms"}],
     [0, "unknown", 1, {"to": "ms"}]
   ],
+  "title-share/0": [
+    [{"day": 0}, 0.25],
+    [{"day": 1}, null],
+    [{"day": 2}, 1.0]
+  ],
+  "title-projects/0": [
+    [0, "root", 1, 1.2, "100%", {"to": "ms"}],
+    [0, "totum", 2, 1.6, "50%", {"to": "ms"}],
+    [0, "kinestar", 2, 2.15, "0%", {"to": "ms"}]
+  ],
   "tile-build/0": [
     [{"to": "ms"}, 18000.0]
   ],

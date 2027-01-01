@@ -35,7 +35,7 @@ in
           type = lib.types.str;
           readOnly = true;
           default = "https://${fullName}.${namespace}.svc.cluster.local/acme/acme/directory";
-          description = "Where an ACME client starts.";
+          description = "URL of the ACME directory for ACME clients.";
         };
       };
 

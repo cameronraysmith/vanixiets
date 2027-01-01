@@ -92,6 +92,13 @@
 # counted over a start under a new id and under the same one, without refusals,
 # health checks or what was counted before. Each mutant changes an answer.
 #
+# CommitTitlesUnidiomatic returns a day on which more than a fifth of at least
+# 50 landed titles score below 1.8, each commit by its last stored row, while the
+# last row of the day arrived in the last 48 h. CommitTitleRecordSilent returns a
+# row once a push to main over 2 days old is later than the last stored title,
+# and none for an empty table. Each mutant changes
+# an answer.
+#
 # Every SQL rule of the table executes without an error, with the fixtures'
 # names and thresholds. New SQL rules are included automatically.
 #
@@ -2006,6 +2013,102 @@ in
                     ("stepAnyStep", "CAST(step AS STRING) ORDER BY", "'any' ORDER BY"),
                 ):
                     rejects(name, STEP, old, new, lambda query: sorted(rows(query)), failing)
+
+            with subtest("the rules about commit titles judge each day by itself and wait for a push that is not recorded"):
+                LOW = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "CommitTitlesUnidiomatic")
+                UNRECORDED = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "CommitTitleRecordSilent")
+                NOON = NOW - NOW % (24 * HOUR) - 12 * HOUR
+                TITLES: list[float] = []
+
+                def landed(day, *scores, commit=None, version="one", on_main=True, received=HOUR):
+                    """Commits of the day so many before yesterday, each with one of the scores."""
+                    values = []
+                    for score in scores:
+                        TITLES.append(score)
+                        values.append(
+                            f"('root', '{commit or len(TITLES)}', {score}, 'typesafe/jev-1.14', '{version}', {str(on_main).lower()}, "
+                            f"'{at(received)}', '{at(NOW - NOON + day * 24 * HOUR)}')"
+                        )
+                    sql(
+                        "admin",
+                        'INSERT INTO "commit_title" ("project", "commit", "score", "model", "rule_version", "landed", "received_at", "ts") VALUES '
+                        + ", ".join(values),
+                    )
+
+                def day_of(days):
+                    return datetime.datetime.fromtimestamp(NOON - days * 24 * HOUR, datetime.timezone.utc).strftime("%Y-%m-%d")
+
+                def pushed(days_ago, project="sciexp/orbifold"):
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_event" ("project", "kind", "commit_sha", "pushed_at", "ts") VALUES '
+                        f"('{project}', 'moved', '{days_ago}', '{at(days_ago * 24 * HOUR)}', '{at(days_ago * 24 * HOUR)}')",
+                    )
+
+                sql("admin", """DELETE FROM "main_event" WHERE "project" = 'sciexp/orbifold'""")
+                assert rows(LOW) == [] and rows(UNRECORDED) == []
+                pushed(3)
+                pushed(2.5)
+                pushed(1)
+                pushed(4, "s/other")
+                # No title was ever recorded, as before the job is installed.
+                assert rows(UNRECORDED) == []
+                # Yesterday: 11 of 50 are low, one of them by a later answer to
+                # another question. One is at the bound by its later answer.
+                landed(0, 1.0, 1.79, *[1.0] * 8, *[2.5] * 38)
+                landed(0, 2.5, commit="twice", received=2 * HOUR)
+                landed(0, 1.2, commit="twice", version="two")
+                landed(0, 2.5, commit="bound", received=2 * HOUR)
+                landed(0, 1.8, commit="bound", version="two")
+                landed(0, *[0.5] * 5, on_main=False)
+                # The day before: 10 of 50, which is not more than a fifth.
+                landed(1, *[1.0] * 10, *[2.5] * 40)
+                # A day that arrives late, as after days without a network.
+                landed(6, *[0.5] * 50)
+                # The rows of one day arrived long ago, and one is a backfill.
+                landed(5, *[0.5] * 50, received=60 * HOUR)
+                landed(20, *[0.5] * 50)
+                low_days = [
+                    [day_of(6), "50 of 50 commit titles score below 1.8"],
+                    [day_of(0), "11 of 50 commit titles score below 1.8"],
+                ]
+                got = sorted(rows(LOW))
+                print(f"CommitTitlesUnidiomatic: {got}", flush=True)
+                assert got == low_days, got
+                for name, old, new in (
+                    ("titleAnyShare", "low * 5 > titles", "low > 0"),
+                    ("titleManyMore", "titles >= 50", "titles >= 51"),
+                    ("titleBoundIncluded", "score < 1.8", "score <= 1.8"),
+                    ("titleEachVersion", " WHERE place = 1", ""),
+                    ("titleFirstAnswer", "ORDER BY received_at DESC", "ORDER BY received_at"),
+                    ("titleNotLanded", "landed AND ", ""),
+                    ("titleByItsAge", "INTERVAL '14 days'", "INTERVAL '2 days'"),
+                    ("titleBackfill", "INTERVAL '14 days'", "INTERVAL '30 days'"),
+                    ("titleForGood", " AND arrived >= now() - INTERVAL '48 hours'", ""),
+                ):
+                    rejects(name, LOW, old, new, lambda query: sorted(rows(query)), low_days)
+                # The rows arrived an hour ago, after every push.
+                assert rows(UNRECORDED) == []
+                rejects("titleOnceSilent", UNRECORDED, "AND pushed_at > (SELECT", "AND pushed_at < (SELECT", rows, [])
+                # A few titles on a quiet day do not count.
+                sql("admin", 'DELETE FROM "commit_title"')
+                landed(0, *[0.5] * 49)
+                assert rows(LOW) == []
+                # The last row arrived between the two older pushes.
+                sql("admin", 'DELETE FROM "commit_title"')
+                landed(0, 0.5, received=66 * HOUR)
+                pushed(2.6, "s/other")
+                unrecorded = [["sciexp/orbifold", f"no commit title was recorded since the push to main on {minute(60 * HOUR)}"]]
+                got = rows(UNRECORDED)
+                print(f"CommitTitleRecordSilent: {got}", flush=True)
+                assert got == unrecorded, got
+                for name, old, new in (
+                    ("titleWaitsLonger", "INTERVAL '2 days'", "INTERVAL '3 days'"),
+                    ("titleAnyRepository", "WHERE CAST(project AS STRING) = 'sciexp/orbifold' AND", "WHERE"),
+                    ("titleByCommitTime", "max(received_at)", "max(ts)"),
+                ):
+                    rejects(name, UNRECORDED, old, new, rows, unrecorded)
+                sql("admin", """DELETE FROM "main_event" WHERE "project" = 'sciexp/orbifold' OR "commit_sha" = '2.6' OR "commit_sha" = '4'""")
 
             with subtest("the rules about scheduled steps tell a red one from a silent one"):
                 CLOCK_RED = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "ScheduledStepFailed")

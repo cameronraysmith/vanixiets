@@ -20,7 +20,8 @@ usage: vanixiets-check <subcommand> [arguments]
       uncached for the host's system configuration, its class read from
       flake.lib.hosts
   identity [systems] [rev] [workers] [evaluators]
-      run both iets identity oracles at rev, each taken from rev's commit; rev
+      check at rev that the alternative evaluator iets produces the same
+      derivations as stock nix-eval-jobs and nix, with rev's own checks; rev
       is required in a jj checkout and defaults to HEAD in a plain git clone;
       systems default "x86_64-linux aarch64-darwin", workers 2, evaluators
       commit|path (default commit)

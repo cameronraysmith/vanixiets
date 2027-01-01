@@ -195,7 +195,7 @@ class Reencrypt(unittest.TestCase):
         result = s.reencrypt(table, "c1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("0 were decrypted again", result.stdout)
-        self.assertIn("2 are no longer decrypted by the identity in reach", result.stdout)
+        self.assertIn("2 can no longer be decrypted with the available identity", result.stdout)
         self.assertEqual(set(s.readers(files[0])), {s.key["p1"], s.key["p2"]})
         self.assertEqual(s.readers(files[1]), [s.key["p1"]])
         for f in files:
@@ -213,7 +213,7 @@ class Reencrypt(unittest.TestCase):
         table = s.table(("secrets/home.yaml", ["c1"], ["p2"], ["p1", "p2"]))
         result = s.reencrypt(table, "p1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("1 were decrypted again and compared byte for byte; 0 are no longer", result.stdout)
+        self.assertIn("1 were decrypted again and compared byte for byte; 0 can no longer", result.stdout)
 
         s.encrypt_yaml("secrets/home.yaml", ["c1", "p1"])
         before = (s.root / "secrets/home.yaml").read_bytes()
@@ -363,8 +363,8 @@ class Reencrypt(unittest.TestCase):
             (f"../home.yaml\t{c1}\t{p1}\t{p1}\n", "is not a path below the root"),
             (f"{s.root}/secrets/home.yaml\t{c1}\t{p1}\t{p1}\n", "is not a path below the root"),
             (f"secrets/home.yaml\t{c1}\t\t\n", "would be left with no reader"),
-            (f"secrets/home.yaml\t{c1}\t{p1}\t{c1},{p1}\n", "name one removed or lack one added"),
-            (f"secrets/home.yaml\t{c1}\t{p1}\t{s.key['p2']}\n", "name one removed or lack one added"),
+            (f"secrets/home.yaml\t{c1}\t{p1}\t{c1},{p1}\n", "include a removed reader or lack an added one"),
+            (f"secrets/home.yaml\t{c1}\t{p1}\t{s.key['p2']}\n", "include a removed reader or lack an added one"),
             (f"secrets/home.yaml\t{c1}\t{p1}\t{p1}\n" * 2, "secrets/home.yaml is listed twice"),
         ):
             table.write_text(text)
@@ -435,9 +435,9 @@ class Compare(unittest.TestCase):
     def test_every_file_opens_and_each_rotated_file_holds_what_it_held(self):
         result = self.compare()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("3 files, each opened with the reader that stays alone: 3 opened, 0 not opened", result.stdout)
+        self.assertIn("3 files, each decrypted with only the identity of the retained reader: 3 decrypted, 0 failed", result.stdout)
         self.assertIn("2 rotated files compared with their contents at the parent commit: 2 identical, 0 differ", result.stdout)
-        self.assertIn("1 files written anew were opened and not compared", result.stdout)
+        self.assertIn("1 newly written files were decrypted but not compared", result.stdout)
         self.assertEqual(result.stderr, "")
 
     def test_a_changed_unencrypted_value_is_reported_by_file_name_only(self):
@@ -460,25 +460,25 @@ class Compare(unittest.TestCase):
         home.write_text(home.read_text().replace("in the clear", "tampered with"))
         result = self.compare()
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"not opened: {self.HOME}", result.stderr)
-        self.assertIn("2 opened, 1 not opened", result.stdout)
+        self.assertIn(f"could not decrypt: {self.HOME}", result.stderr)
+        self.assertIn("2 decrypted, 1 failed", result.stdout)
 
     def test_a_file_the_staying_reader_does_not_open_is_reported(self):
         self.s.encrypt_binary(self.KEY, ["new"], content=b"a new key\n")
         result = self.compare()
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"not opened: {self.KEY}", result.stderr)
+        self.assertIn(f"could not decrypt: {self.KEY}", result.stderr)
 
     def test_a_parent_version_the_other_identity_does_not_open_is_reported(self):
         result = self.compare(leaving="new")
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"parent version not opened: {self.HOME}", result.stderr)
+        self.assertIn(f"could not decrypt the parent version: {self.HOME}", result.stderr)
         self.assertIn("0 identical, 0 differ, 2 whose parent version", result.stdout)
 
     def test_an_identity_that_is_not_a_reader_that_stays_is_refused(self):
         result = self.compare(staying="old")
         self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("is no reader of 3 of the table's 3 files afterwards", result.stderr)
+        self.assertIn("is not a reader of 3 of the table's 3 files after the re-encryption", result.stderr)
         absent = self.compare(staying=None)
         self.assertEqual(absent.returncode, 2, absent.stdout)
         self.assertIn("REENCRYPTION_RECOVERY_KEY holds 0 age identities", absent.stderr)
@@ -716,7 +716,7 @@ class Apply(unittest.TestCase):
         self.generate()
         key_json = self.s.root / "sops/machines/mach/key.json"
         key_json.write_text(key_json.read_text().replace(self.s.key["mach"], self.s.key["stranger"]))
-        self.assert_refused("sops/machines/mach/key.json: publickey holds neither")
+        self.assert_refused("sops/machines/mach/key.json: publickey must contain either")
 
     def test_a_stored_private_half_that_is_absent_is_refused(self):
         self.generate()
@@ -738,12 +738,12 @@ class Apply(unittest.TestCase):
         self.generate()
         rules = self.s.root / ".sops.yaml"
         rules.write_text(rules.read_text().replace("creation_rules:", f"  - &twin {self.s.key['k3d-new']}\ncreation_rules:"))
-        self.assert_refused(".sops.yaml would name")
+        self.assert_refused(".sops.yaml would list")
 
     def test_a_gain_whose_file_cannot_take_it_is_refused(self):
         self.generate()
         self.s.encrypt_yaml("secrets/home.yaml", ["root", "recovery"])
-        self.assert_refused("secrets/home.yaml neither names")
+        self.assert_refused("secrets/home.yaml has neither the reader")
         (self.s.root / "secrets/home.yaml").unlink()
         self.assert_refused("the plan gives secrets/home.yaml new readers, and no such encrypted file exists")
 
@@ -1102,9 +1102,9 @@ class Replace(unittest.TestCase):
             self.assertIn(f"ok {name}: ", shown)
         self.assert_finished(p)
         self.assertTrue(p.private.exists())
-        self.assertIn("7 files, each opened with the reader that stays alone: 7 opened, 0 not opened", shown)
+        self.assertIn("7 files, each decrypted with only the identity of the retained reader: 7 decrypted, 0 failed", shown)
         self.assertIn("4 rotated files compared with their contents at the parent commit: 4 identical, 0 differ", shown)
-        self.assertIn("3 files written anew were opened and not compared", shown)
+        self.assertIn("3 newly written files were decrypted but not compared", shown)
         self.assertIn("3 of 3 stored keys are the ones their public halves belong to", shown)
         self.assertIn("every step is done and the comparison passed", shown)
         self.assertIn(f"k3d: gh secret set < {p.private / 'k3d'}", shown)
@@ -1305,7 +1305,7 @@ class Replace(unittest.TestCase):
         shutil.rmtree(p.private)
         shown = self.assert_refused(p, f"{p.pub / 'k3d'} is there and {p.private / 'k3d'} is not")
         self.assertIn("the re-encryption is finished and this command has nothing left to do", shown)
-        self.assertIn("nobody holds that key", shown)
+        self.assertIn("that key is lost", shown)
         self.assertRegex(shown, rf"rm -f [^`]*{re.escape(str(p.pub / 'k3d'))} ")
 
         (p.pub / "k3d").unlink()
@@ -1458,10 +1458,10 @@ class Replace(unittest.TestCase):
         self.assert_refused(p, "changes this procedure does not make: notes.txt")
 
     def test_a_leaf_that_was_to_be_gone_is_refused(self):
-        self.assert_refused(self.prepared(leaf=True), "the leaf old-leaf is to be gone before the re-encryption")
+        self.assert_refused(self.prepared(leaf=True), "the entry old-leaf must be removed from the encrypted files before the re-encryption")
 
     def test_an_identity_that_does_not_open_the_stored_keys_is_refused(self):
-        self.assert_refused(self.prepared(), f"no identity in reach opens {Prepared.RUN1_KEY}", identity="stranger")
+        self.assert_refused(self.prepared(), f"no available identity can decrypt {Prepared.RUN1_KEY}", identity="stranger")
 
     def test_a_commit_other_than_the_expected_one_is_refused(self):
         p = self.prepared()
@@ -1469,7 +1469,7 @@ class Replace(unittest.TestCase):
         self.assert_refused(p, f"is {p.head()}, not {p.expect}, which this run was told to expect")
 
     def test_an_identity_that_opens_only_the_first_stored_key_is_refused(self):
-        self.assert_refused(self.prepared(second="unreadable"), f"no identity in reach opens {Prepared.RUN2_KEY}")
+        self.assert_refused(self.prepared(second="unreadable"), f"no available identity can decrypt {Prepared.RUN2_KEY}")
 
     def test_readers_sops_cannot_encrypt_to_are_refused(self):
         p = self.prepared()

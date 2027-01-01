@@ -1,0 +1,92 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "request-steps",
+    "project": "fleet",
+    "tags": [
+      "apps"
+    ]
+  },
+  "spec": {
+    "display": {
+      "name": "Request steps",
+      "description": "What took the time in one request. Open it by a click on a request in \"Requests\"."
+    },
+    "duration": "24h",
+    "variables": [
+      {
+        "kind": "TextVariable",
+        "spec": {
+          "name": "trace",
+          "display": {
+            "name": "Trace ID",
+            "hidden": true
+          },
+          "value": "none"
+        }
+      }
+    ],
+    "links": [
+      {
+        "name": "Requests",
+        "url": "/projects/fleet/dashboards/requests"
+      }
+    ],
+    "panels": {
+      "steps": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Steps of the request",
+            "description": "Click a bar to see everything recorded about that step. The request_id of the first bar also stands on each line about this request in the log on the server. Empty until you choose a request in \"Requests\". The panel shows at most 500 steps. The store keeps requests for 30 days."
+          },
+          "plugin": {
+            "kind": "TracingGanttChart",
+            "spec": {}
+          },
+          "queries": [
+            {
+              "kind": "TraceQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTraceQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT *\nFROM \"app\".\"span\"\nWHERE trace_id = '$trace'\nORDER BY \"timestamp\"\nLIMIT 500"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "What took the time in this request?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 18,
+              "content": {
+                "$ref": "#/spec/panels/steps"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

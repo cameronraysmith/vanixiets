@@ -117,7 +117,7 @@ def record(remote, allowed_signers, state, releases, heads):
             continue
         main = main_of(commit)
         if main is None:
-            print_once(refused, commit, "it names no single Main: commit")
+            print_once(refused, commit, "it does not have exactly one valid Main: trailer that names a commit")
             continue
         released = main
         position = int(out("rev-list", "--count", commit, "--not", "refs/heads/main"))

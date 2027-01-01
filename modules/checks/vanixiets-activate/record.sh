@@ -175,7 +175,7 @@ suite() {
 
   # A Mac that cannot write a record is activated and says so, once; a preview
   # and another host say nothing of it.
-  local said="vanixiets-activate: mac has no deploy record yet, so nothing notes which commit it runs"
+  local said="vanixiets-activate: $t/append is not installed on mac, so the deploy record will not show which commit was activated"
   again
   rm append
   run auto --main
@@ -186,9 +186,9 @@ suite() {
   run auto
   [ "$(grep -cxF "$said" out)" = 1 ] || fail "no-record, checkout: not said once"
   run auto --main --dry
-  ! grep -q "no deploy record" out || fail "no-record, dry: said"
+  ! grep -q "is not installed" out || fail "no-record, dry: said"
   run darwin elsewhere --main
-  ! grep -q "no deploy record" out || fail "no-record, elsewhere: said"
+  ! grep -q "is not installed" out || fail "no-record, elsewhere: said"
 }
 
 suite
@@ -209,7 +209,7 @@ mutant mutant-changed-is-main 's/|| changed=true/|| changed=false/'
 mutant mutant-own-id 's/--arg commit "\${base:-\$commit}"/--arg commit "$commit"/'
 mutant mutant-never-held 's/^  if \[ "\$on_main" = true \] .*; then$/  if true; then/'
 mutant mutant-keeps-earlier 's/^    \[ -z "\$id" \] ||.*$/    :/'
-mutant mutant-silent '/no deploy record/d'
+mutant mutant-silent '/is not installed/d'
 mutant mutant-no-wait 's/ bash -c)" || status=\$?$/ bash -c)" || true/'
 
 # The program as built, whose caller names an append that does not exist: it

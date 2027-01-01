@@ -122,7 +122,7 @@ def rows(table):
         if not expected:
             raise ValueError(f"{table}:{number}: {file} would be left with no reader")
         if remove & expected or add - expected:
-            raise ValueError(f"{table}:{number}: {file}: the readers afterwards name one removed or lack one added")
+            raise ValueError(f"{table}:{number}: {file}: the final readers include a removed reader or lack an added one")
         out.append((file, remove, add, expected))
     seen = set()
     for file, *_ in out:
@@ -197,8 +197,8 @@ def reencrypt(root, file, remove, add, expected):
     adding = add - current
     if (current - remove) | add != expected:
         raise Stop(
-            f"{file}: removing and adding as the table says would not leave the readers the table expects; "
-            f"the file names {short(current)}"
+            f"{file}: applying the table's removals and additions would not give the final readers that the table lists; "
+            f"the file currently has {short(current)}"
         )
 
     before = path.read_bytes()
@@ -274,8 +274,8 @@ def main(argv):
             print(f"{ME}: {stop}", file=sys.stderr)
             print(
                 f"{ME}: stopped at file {number} of {len(table)}; the {counts['compared'] + counts['kept']} rotated in "
-                f"this run and the {counts['done']} found done are complete, this file and the ones after it are "
-                "untouched. Run it again once the cause is removed.",
+                f"this run and the {counts['done']} rotated earlier are complete, this file and the ones after it are "
+                "unchanged. Fix the cause and run it again.",
                 file=sys.stderr,
             )
             return 1
@@ -285,8 +285,8 @@ def main(argv):
     print(
         f"{ME}: {len(table)} files: {counts['compared'] + counts['kept']} rotated, "
         f"{counts['done']} already had their readers. Of the rotated files, {counts['compared']} were decrypted again "
-        f"and compared byte for byte; {counts['kept']} are no longer decrypted by the identity in reach and are held "
-        "unchanged by each value keeping its iv."
+        f"and compared byte for byte; {counts['kept']} can no longer be decrypted with the available identity; their "
+        "contents were verified as unchanged by comparing each value's IV."
     )
     return 0
 

@@ -52,7 +52,7 @@ def superseded(commit, head):
         return None
     previous = main_of(head)
     if previous is None:
-        raise Refusal(f"the {PROPOSED} head {head[:12]} names no single Main: commit")
+        raise Refusal(f"the {PROPOSED} head {head[:12]} does not have exactly one valid Main: trailer that names a commit")
     if previous == commit:
         return f"{PROPOSED} {head[:12]} already names main {commit[:12]}; nothing to push"
     if git("cat-file", "-e", f"{previous}^{{commit}}", check=False).returncode != 0:

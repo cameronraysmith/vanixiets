@@ -509,7 +509,7 @@ class Publish(Scratch):
         change = self.jj("log", "-r", "@-", "--no-graph", "-T", "change_id").strip()
         result = self.publish("--hold", change, "feature", "feat(y): add y")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"secret scan left out in {self.commit_of(change)[:12]}, its path is allowed: allowed/z.txt\n", result.stdout)
+        self.assertIn(f"secret scan skipped in {self.commit_of(change)[:12]} (path is on the allowlist): allowed/z.txt\n", result.stdout)
 
     def test_a_new_pull_request_says_that_the_scan_configuration_changes(self):
         changed = self.new_change(self.change, "chore: allow a path\n", ".gitleaks.toml", GITLEAKS_TOML + "# more\n")
@@ -745,7 +745,7 @@ regexes = ['''^absent$''']
         (self.work / "allowed").mkdir()
         for name in ("allowed/a.txt", "package-lock.json", "yarn.lock", "b.png"):
             self.stage(name, f"{SECRET}\n")
-        self.assertEqual(self.hook().stdout.splitlines(), ["not scanned, its path is allowed: allowed/a.txt"])
+        self.assertEqual(self.hook().stdout.splitlines(), ["not scanned (path is on the allowlist): allowed/a.txt"])
         self.assert_found("b.png:1", "package-lock.json:1", "yarn.lock:1")
 
     def test_secret_in_a_file_named_like_an_archive_is_found(self):

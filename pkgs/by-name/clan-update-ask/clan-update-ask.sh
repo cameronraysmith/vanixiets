@@ -14,7 +14,7 @@ esac
 host=${1:?$usage}
 shift
 if (($# != 0)) || [[ $host == -* ]]; then
-  echo "clan-update-ask: takes the host alone, since with-root-key runs no other clan machines update option; $usage" >&2
+  echo "clan-update-ask: takes only a host name, because with-root-key allows no other option of clan machines update; $usage" >&2
   exit 2
 fi
 
@@ -59,7 +59,7 @@ if [[ -z $CLAN_UPDATE_ASK_SIGNERS ]]; then
   exit 1
 fi
 if ! git -C "$clone" -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$CLAN_UPDATE_ASK_SIGNERS" verify-commit "$tip"; then
-  echo "clan-update-ask: ${tip:0:12}, the newest commit of deploy, is not signed by a release key this program knows, so it is no release; find out who pushed it, or fetch if the keys changed; $host not activated" >&2
+  echo "clan-update-ask: ${tip:0:12}, the newest commit of deploy, is not signed by a release key that this program trusts, so it is not a release; find out who pushed it, or, if the release keys changed, fetch the current version of this program; $host not activated" >&2
   exit 1
 fi
 # $rev is the commit of main that the release names. Its hold names it too,
@@ -67,14 +67,14 @@ fi
 rev=$(git -C "$clone" log -1 --format='%(trailers:key=Main,valueonly)' "$tip")
 if [[ ! $rev =~ ^[0-9a-f]{40}$ ]] || ! git -C "$clone" merge-base --is-ancestor "$rev" "$tip" ||
   [[ $(git -C "$clone" rev-parse "$rev^{tree}") != "$(git -C "$clone" rev-parse "$tip^{tree}")" ]]; then
-  echo "clan-update-ask: the signed commit ${tip:0:12} of deploy does not hold the files of one commit of main that it names, so it is no release; $host not activated" >&2
+  echo "clan-update-ask: the signed commit ${tip:0:12} on branch deploy is not a release: its Main: trailer is missing, or the commit it names is not an ancestor with the same files; $host not activated" >&2
   exit 1
 fi
 # The package sets the floor `vanixiets-activate --rev` has; it is never read
 # from the clone, so an old commit cannot bring an older floor.
 floor=$CLAN_UPDATE_ASK_FLOOR
 if ! git -C "$clone" merge-base --is-ancestor "$floor" "$rev"; then
-  echo "clan-update-ask: the release is $rev, which does not descend from the floor $floor (modules/lib/secret-rotation/activation-floor.nix), so the machine key it stores for $host may be one that was replaced since; $host not activated" >&2
+  echo "clan-update-ask: the release is $rev, which does not descend from $floor, the oldest commit that may be deployed (modules/lib/secret-rotation/activation-floor.nix), so the machine key it stores for $host may have been replaced since; $host not activated" >&2
   exit 1
 fi
 git -C "$clone" checkout -q --detach "$rev"
@@ -93,7 +93,7 @@ if [[ -z $released ]]; then
   nix --accept-flake-config run "$flake#clan-update-ask" -- --released "$host" || status=$?
   # A program from before --released would deploy main, and refuses the option.
   if ((status == 2)); then
-    echo "clan-update-ask: the program of the release ${rev:0:12} is from before it deployed releases: it takes main, signed or not, so it was not let; release a newer commit with just release and run again; $host not activated" >&2
+    echo "clan-update-ask: release ${rev:0:12} contains an older clan-update-ask that deploys main without verifying a signature, so it was not used; release a newer commit with just release and run again; $host not activated" >&2
   fi
   exit "$status"
 fi
@@ -112,7 +112,7 @@ echo "clan-update-ask: $host from ${rev:0:12}, the signed release (signed $signe
 # (crs58 -> cameron).
 account=$(id -un)
 if [[ ! $account =~ ^[a-z_][a-z0-9_-]*$ ]] || ! person=$(nix eval --raw "$flake#lib.personOf" --apply "f: f \"$account\""); then
-  echo "clan-update-ask: $account is no person of the fleet (flake.lib.personOf), whom the hold on $host would name; $host not activated" >&2
+  echo "clan-update-ask: flake.lib.personOf has no person for the account $account, and the deploy hold on $host must name one; $host not activated" >&2
   exit 1
 fi
 
@@ -222,11 +222,11 @@ if ssh "$target" test -x "$append"; then
     '{$host, kind: "hold", $hold, $by, session: "hand", $commit, $closure, $until}')"; then
     stop 1 "could not append a hold to $host's deploy record"
   fi
-  echo "clan-update-ask: hold $hold on $host until $expires, released when the update ends"
+  echo "clan-update-ask: deploy hold $hold set on $host until $expires; it is released when the update ends"
 elif (($? == 1)); then
-  echo "clan-update-ask: $host has no deploy-record-append, so no gate reads a hold there; activating without one" >&2
+  echo "clan-update-ask: $host has no deploy-record-append, so nothing on it evaluates deploy holds; activating without a hold" >&2
 else
-  echo "clan-update-ask: could not reach $target to hold $host; $host not activated" >&2
+  echo "clan-update-ask: could not reach $target to set a deploy hold on $host; $host not activated" >&2
   exit 1
 fi
 # The record is read after the hold was appended: appends take the record's
@@ -251,29 +251,29 @@ if [[ -n $hold ]]; then
     release "an older deploy of $host has not finished: $why"
     while IFS=$'\t' read -r id by session until age activated; do
       if ! [[ $id =~ ^[0-9a-f]{12}$ ]]; then
-        echo "clan-update-ask: the id of hold $id has a form no deploy program writes, so no command is given for it; read it in /var/log/deploy-record.jsonl on $host"
+        echo "clan-update-ask: the id of hold $id does not have the format that the deploy programs write, so no release command is printed; inspect it in /var/log/deploy-record.jsonl on $host"
         continue
       fi
       by_command=$(jq -cn --arg host "$host" --arg hold "$id" '{$host, kind: "release", release: $hold, by: "root on \($host)"}')
       by_command="$append ${by_command@Q}"
       # Two people deploying by hand settle it between them.
       if [[ $session == hand ]]; then
-        echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old, and a hand deploy runs no rollback watcher, so ask $by whether that run goes on; the hold ends with it, or at $until"
+        echo "clan-update-ask: to find out whether the deploy with hold $id still runs, check with $by: the hold is $age old and belongs to a manual deploy, which has no rollback watcher to look for; the hold ends with that deploy or at $until"
         if [[ $activated == true ]]; then
-          echo "clan-update-ask: only once that run is known to have ended, release hold $id with this command as root on $host; a run that still switches would go on beside this one:"
+          echo "clan-update-ask: only when that deploy is known to have ended, release hold $id with this command as root on $host; otherwise two activations could run at the same time:"
           echo "$by_command"
         fi
         continue
       fi
       see="systemctl is-active fleet-deploy-watch-$id"
       [[ $class != darwin ]] || see="cat /var/run/fleet-deploy/watching (it prints $id while the watcher runs)"
-      echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old; see on $host whether the rollback watcher fleet-deploy-watch-$id runs: $see; a deploy under way can wait $(jq -r '.cominWait / 60 | ceil' <<<"$bounds") min or more before it starts its watcher"
-      echo "clan-update-ask: if it is dead, release hold $id with this command, as root on $host:"
+      echo "clan-update-ask: to find out whether the deploy with hold $id still runs (the hold is $age old), check on $host whether its rollback watcher fleet-deploy-watch-$id is active: $see; a running deploy can wait $(jq -r '.cominWait / 60 | ceil' <<<"$bounds") min or more before it starts its watcher"
+      echo "clan-update-ask: if it no longer runs, release hold $id with this command, as root on $host:"
       echo "$by_command"
       command=1
     done <<<"$older" >&2
     if [[ -n $command ]]; then
-      echo "clan-update-ask: after that command a deploy still under way is no longer kept apart from this one: it stops when it finds its hold released before it activates, and goes on beside this one when it is past that; then run just host update-ask $host again" >&2
+      echo "clan-update-ask: once the hold is released, nothing prevents two activations at the same time if the older deploy is still running: it stops only if it has not started its activation yet; then run just host update-ask $host again" >&2
     fi
     stop 4 "gave way to the older deploy"
   fi
@@ -289,7 +289,7 @@ busy=$(comin-idle-wait "${root[@]}" --prefix "clan-update-ask: " "$host" "$(jq -
 # A touch deploys only the fetched commit: the clone is still at it, with
 # nothing changed or added.
 if [[ $(git -C "$clone" rev-parse HEAD) != "$rev" || -n $(git -C "$clone" status --porcelain --untracked-files=all) ]]; then
-  stop 1 "the clone is no longer the fetched ${rev:0:12} unchanged"
+  stop 1 "the temporary clone no longer matches the fetched commit ${rev:0:12}"
 fi
 # Someone who took this run for dead may have released its hold and deployed.
 if [[ -n $hold ]]; then
@@ -302,8 +302,8 @@ if [[ -n $hold ]]; then
 fi
 cmd=(with-root-key --alone clan machines update "$host" --flake "$flake" "${update[@]}")
 echo "clan-update-ask: updating $host to $rev, the signed release, with the root key: ${cmd[*]}"
-echo "clan-update-ask: expect one PIN prompt and one touch, to open $host's stored machine key for the upload, since only the two YubiKey root keys and the recovery key open it; a second request is a reason to stop with Ctrl-C, not to touch"
-echo "clan-update-ask: this installs the machine key ${rev:0:12} stores for $host over the one $host holds; do not run it for a host whose replaced key is not released yet"
+echo "clan-update-ask: expect one PIN prompt and one touch, to decrypt $host's stored machine key for the upload, since only the two YubiKey root keys and the recovery key can decrypt it; if you are prompted a second time, press Ctrl-C and do not touch the key"
+echo "clan-update-ask: this overwrites the machine key installed on $host with the one stored in ${rev:0:12}; do not continue if the key of $host was replaced and the new key is not released yet"
 "${cmd[@]}" || status=$?
 # The hold ends with the update, whether that activated or not.
 if ((status != 0)); then
