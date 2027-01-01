@@ -83,6 +83,8 @@
         "${member.name} AAAA ${member.address}"
         "not${fleet.siteDomain} A ${elsewhere.A}"
         "${exact.name} AAAA ${exact.address}"
+        # Passed on, so the name must have no public address.
+        "${exact.name} A ${elsewhere.A}"
         "${exact.name} MX ${mail}"
         "below.${exact.name} A ${elsewhere.A}"
         "below.${exact.name} AAAA ${elsewhere.AAAA}"

@@ -5,12 +5,21 @@
 # the fleet's own root.
 #
 # What a public page needs, in this order, when `production` is opened:
-# 1. This file's `exactRecords` and `production` site go, in a release that
-#    every Mac has activated. A Mac that keeps the line in /etc/hosts shows the
-#    page that was here, whatever the public DNS says.
-# 2. Then the public record.
-# Until then nothing may send Strict-Transport-Security for the name: a device
-# without the fleet's root could not pass its warning.
+# 1. `exactRecords` and the `production` site go from this file, and the name
+#    from `serverAliases` in ./books.nix, in a release that every Mac has
+#    activated. A Mac that keeps the line in /etc/hosts shows the page that was
+#    here, whatever the public DNS says.
+# 2. Then the public record. Were it there before, a phone in the mesh would get
+#    the public page by IPv4 and this one by IPv6, because the name servers pass
+#    the A question on.
+# 3. The page of all sites and its documentation still call the address internal.
+# The public page needs a Content-Security-Policy that allows its own files only,
+# as it has here: for a browser it belongs to the same site as the sign-in server
+# and every other name below the domain. Its sentence that no visit is recorded
+# holds for these two servers, not for another host.
+#
+# As long as the page is here, nothing may send Strict-Transport-Security for the
+# name: a device without the fleet's root could not pass its warning.
 { config, ... }:
 let
   inherit (config.flake.lib)
@@ -28,9 +37,9 @@ in
     # The builds that the stage has shown last, each under its SHA-256.
     builds = "/nix/var/nix/gcroots/homepage";
     # What a release changes, once the stage has shown the build: the SHA-256 of
-    # the build's store path, which `chosen-build name` says on magnetite. Null
-    # until there is a first build.
-    released = null;
+    # the build's store path, which `chosen-build name` says on magnetite. With
+    # null, or a build that magnetite has not kept, the address answers 404.
+    released = "8d9f60debd4e6a492f90b06f91106eb3efb491b92f8cc23492ed5005caaf259d";
   };
 
   # A public domain whose bare name alone leads into the mesh. Mail and every
@@ -80,6 +89,12 @@ in
           };
         };
 
+        # Also as soon as a release brings this timer, so that `production`
+        # answers at once if the stage shows the released build.
+        systemd.timers.homepage-builds.timerConfig = {
+          OnActiveSec = "10s";
+          AccuracySec = "1s";
+        };
         systemd.services.homepage-builds = {
           description = "Keep the builds of ${homepage.stage} for ${homepage.production}";
           startAt = "*:0/5";
