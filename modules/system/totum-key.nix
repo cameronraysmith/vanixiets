@@ -214,4 +214,11 @@ in
   fleetObligations.totumKey = {
     inherit failures;
   };
+
+  flake.secretRotation.secrets."vars:${name}" = {
+    origin = "generated";
+    place = "totum";
+    procedure = "regenerate";
+    class = "agent-key";
+  };
 }
