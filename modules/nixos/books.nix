@@ -51,6 +51,7 @@ in
       "style-src 'self' 'unsafe-inline'"
       "img-src 'self' data:"
       "font-src 'self'"
+      "media-src 'self'"
       "connect-src 'self'"
       "frame-src 'self'"
       "frame-ancestors 'self'"
