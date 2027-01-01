@@ -262,6 +262,8 @@ The agent-session collectors of magnetite, pyrite and stibnite can send their sp
 
 Spans still queued for Langfuse when the switch goes off stay on the host in `/var/lib/otel-agent-session/queue/exporter_otlp_http_langfuse_traces`. The collector neither opens nor deletes that file while the exporter is absent, and sends what it holds first when the exporter is back. To keep them from being sent, delete the file while the switch is off.
 
+While the switch is off no host declares the generator `langfuse`, so `clan vars generate` does not find it. To replace the keys, turn the switch on first.
+
 A host sends only if its row in that file sets `langfuse` too. `flake.lib.observabilityHosts` holds the result: there `langfuse` is true only where the row sets it and the switch is on, and that is what the rest of this page means by a row that sets `langfuse`. The checks judge the path as it is with the switch on, from `flake.lib.observabilityHostsSendingToLangfuse`, and the real hosts with the switch as it is.
 
 On a host that sends, `traces/agent-session` also exports to the connector `forward/langfuse`. `traces/langfuse` therefore starts after every allow-list, cut, mask and stamp, and gets exactly the spans the store gets.
