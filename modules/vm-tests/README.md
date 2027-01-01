@@ -68,6 +68,7 @@ nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.nixbot-restart               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.nix-build-groups             # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.mglru-off                    # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.homepage-kept                # Pyrite, kvm
 nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.headscale                    # Pyrite, kvm
@@ -389,6 +390,17 @@ It establishes:
 - that a unit that is not listed has no line;
 - that two suppressed failures of a unit that stays down start one timer, which has one `FAILED` with the last line of the last failed run posted when the 15 minutes are over, and that the next start posts the `RESOLVED`;
 - that a unit which was stopped while it waited for its automatic restart is not reported.
+
+### `homepage-kept`
+
+`homepage-kept`, a medium test not yet measured, runs the front page's server with magnetite's garbage collector and its cleanup of old links in one QEMU VM.
+Run it after a change to `nixos/homepage.nix`, `system/harmonia-gc.nix` or `system/nix-cleanup-gcroots.nix`, or after an update of harmonia.
+It establishes, after main's link has gone on to a newer build:
+- that `nix-cleanup-gcroots` leaves the link of the released build, also when it is older than 30 days, and takes an old one of nixbot's;
+- that `harmonia-gc` leaves the released build and deletes one that nothing links;
+- that the released page is still served after the collection and after a restart.
+
+It gives `harmonia-gc` stricter limits than magnetite's, under which only a link spares a build.
 
 ### `ntfy-restart`
 
