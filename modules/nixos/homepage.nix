@@ -48,7 +48,7 @@ in
     # the build's store path, which `chosen-build name` says on magnetite. With
     # null, or a build that magnetite has not kept, the address answers 404;
     # homepage-builds fails then, unless it is null.
-    released = "8d9f60debd4e6a492f90b06f91106eb3efb491b92f8cc23492ed5005caaf259d";
+    released = "ed21335b3b653c39fd6e72a8d841ac41b1d63315d25f4555010f88a95dcce5a2";
   };
 
   # A public domain whose bare name alone leads into the mesh. Mail and every
