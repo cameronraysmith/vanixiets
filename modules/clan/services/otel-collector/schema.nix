@@ -746,6 +746,27 @@
           primaryKey = [ "head" ];
           timeIndex = "ts";
         };
+        # Which public commit each push to main became, from the lines that
+        # export-record.service appends on magnetite. project is the published
+        # directory's name. source_commit is main after the push, the same as
+        # batch_event's sha. public_commit is the commit of the public
+        # repository that contains the push, the same as deploy_record's
+        # commit. changed is whether the push touched the directory, and ts the
+        # end of the step that published it.
+        export = {
+          columns = [
+            (column "project" "string")
+            (column "source_commit" "string")
+            (column "public_commit" "string")
+            (column "changed" "boolean")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "source_commit"
+          ];
+          timeIndex = "ts";
+        };
         # The next four tables are made of the ones here by fleet-records
         # (pkgs/by-name/fleet-records). A null says that a thing is not known,
         # never no or yes. `rewritten`: a row is written again with the same key

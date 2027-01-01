@@ -101,9 +101,79 @@ def two_repositories_fixture(base):
     ]
 
 
-def two_repositories_link(base):
-    """A record that omega converged on orbifold's merge commit."""
-    return f"""INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "ts") VALUES ('omega', 'converged', 'cO2', 'O801', to_timestamp({base - 12 * 3600}))"""
+def exports_fixture(base):
+    """The rows that connect orbifold's merges with the servers, as collector.
+
+    Servers record the commit of the public repository, and export names it
+    for each push to orbifold's main:
+
+    - 5001 changes the servers. None takes its own public commit; omega takes
+      a later one, 8 hours after the merge;
+    - 5013 changes nothing on them and names the public commit of 5001;
+    - 5014 changes them and reaches omega after 1 hour;
+    - 5015 changes them after every deployment;
+    - 5016 has no row, although omega's commit is newer.
+    """
+    merges = [
+        # pull request, batch, landed commit, hour of the merge
+        (5016, 807, "O807", -19),
+        (5013, 805, "O805", -17),
+        (5014, 806, "O806", -11),
+        (5015, 808, "O808", 81),
+    ]
+    exports = [
+        # source_commit, public_commit, changed, hour
+        ("O801", "P801", True, -17.9),
+        ("O805", "P801", False, -16.9),
+        ("O806", "P806", True, -10.9),
+        ("O808", "P808", True, 81.1),
+    ]
+
+    def t(h):
+        return f"to_timestamp({base + round(h * 3600)})"
+
+    def rows(template, items):
+        return ", ".join(template(*item) for item in items)
+
+    return [
+        'INSERT INTO "ci_build" ("build_id", "project", "commit_sha", "branch", "status", "created_at", "started_at", "finished_at") VALUES '
+        + rows(lambda pr, batch, sha, h: f"({pr - 4700}, '{O}', '{sha}', 'main', 'succeeded', {t(h)}, {t(h)}, {t(h + 0.1)})", merges),
+        'INSERT INTO "batch_event" ("batch", "msg", "sha", "ts") VALUES ' + rows(lambda pr, batch, sha, h: f"({batch}, 'batch landed', '{sha}', {t(h)})", merges),
+        'INSERT INTO "mq_event" ("pr", "msg", "head", "batch", "reason", "ts") VALUES '
+        + rows(
+            lambda pr, batch, sha, h: f"({pr}, 'enqueued PR', '{sha}', NULL, NULL, {t(h - 0.5)}), "
+            f"({pr}, 'pr dequeued', NULL, {batch}, 'merged', {t(h)})",
+            merges,
+        ),
+        'INSERT INTO "export" ("project", "source_commit", "public_commit", "changed", "ts") VALUES '
+        + rows(lambda source, public, changed, h: f"('vanixiets', '{source}', '{public}', {str(changed).lower()}, {t(h)})", exports),
+        f"""INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "ts") VALUES ('omega', 'converged', 'cO2', 'P806', {t(-10)})""",
+    ]
+
+
+# The rows once orbifold's merges are connected: the last columns of
+# recent-changes/0 for orbifold's merges, newest first, and the other queries.
+EXPORTS_CHANGES = [
+    ["orbifold #5014", {"ny": -10}, {"ny": -10}, 1],
+    ["orbifold #5013", "servers unchanged", "servers unchanged", None],
+    ["orbifold #5001", {"ny": -10}, {"ny": -10}, 1],
+    ["orbifold #5016", "not recorded", "not recorded", None],
+]
+EXPORTS_EXPECTED = {
+    "lead-land-to-deploy/0": ((-24, 0), [[{"day": -1}, 8.0]]),
+    "lead-land-to-converged/1": ((-24, 0), [[{"day": -1}, 5.9]]),
+    "tile-deploy/0": ((-24, -16), [[{"to": "ms"}, 28800.0]]),
+}
+# Hours in which only orbifold's 5015 merged, which no server runs.
+EXPORTED_HOURS = (80.5, 82)
+
+EXPORTS_MUTANTS = {
+    "publicCommitIgnored": ("lead-land-to-deploy/0", 'coalesce(s."public_commit", b."sha")', 'b."sha"'),
+    "ownPublicCommitOnly": ("tile-deploy/0", 'l."ts" >= p."landed_at"', 'l."ts" = p."landed_at"'),
+    "unchangedCounted": ("lead-land-to-deploy/0", 'coalesce(p."changed", true) AND ', ""),
+    "unchangedConverged": ("lead-land-to-converged/1", 'coalesce(p."changed", true) AND ', ""),
+    "unexportedCounted": ("lead-land-to-deploy/0", ' AND l."exported" = (p."changed" IS NOT NULL)', ""),
+}
 
 
 # The range of each query, in hours after BASE, and its rows in the encoding

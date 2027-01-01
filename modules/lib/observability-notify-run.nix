@@ -20,8 +20,9 @@
 # start <label>` if it exited 0 and `failed <label>` otherwise, and exits with
 # the command's code, so launchd records it. One episode per label: FAILED
 # when a run fails after a pass or a first run fails, RESOLVED when a run
-# passes after a posted FAILED, nothing for a new episode within
-# minIntervalSec of the last FAILED. ntfy-send reads the token through
+# passes after a posted FAILED. The FAILED of an episode that begins within
+# minIntervalSec of the last one waits for the first run that fails after that
+# time, and is not posted if a run passes before. ntfy-send reads the token through
 # NTFY_TOKEN_FILE, set only for its calls; on darwin, as on NixOS, it posts
 # with the store curl and verifies ntfy against caddy's root, at
 # ntfy.sciexp.internal.
@@ -66,10 +67,11 @@ let
         fi
       '';
 
-      # One post per failure episode: skip while the stamp exists. A unit
+      # One post per failure episode: skip while the stamp says `posted`. A unit
       # whose last FAILED was posted less than OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC
       # ago opens a `suppressed` episode instead, which the resolve hooks end
-      # without a post. A persistent crash loop therefore yields one
+      # without a post. If it goes on, the first failure after that time
+      # posts the FAILED. A persistent crash loop therefore yields one
       # FAILED/RESOLVED pair, then at most one new pair per interval per unit;
       # detecting crash loops by restart rate belongs to S3. A failed post
       # writes no stamp, so the next failure posts again. Each posted FAILED
@@ -80,7 +82,7 @@ let
         unit="$1"
         stamp="${stampDir}/$unit"
         last="${stampDir}/last-failed/$unit"
-        if [ -e "$stamp" ]; then
+        if [ -e "$stamp" ] && [ "$(< "$stamp")" != suppressed ]; then
           exit 0
         fi
         now=$(${pkgs.coreutils}/bin/date +%s)

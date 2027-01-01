@@ -200,6 +200,16 @@ in
     holder: builtins.match "[^:/*]+:[^/*]+/[^/*]+" holder == null
   );
 
+  # Where nixbot's account finds keys and tokens outside its state directory:
+  # the secrets files, and its runtime directory with the forge token. A unit
+  # that runs as nixbot without needing one lists them in InaccessiblePaths.
+  # systemd itself hides the credentials of nixbot.service from such a unit.
+  flake.lib.nixbotSecretPaths = [
+    "-/run/secrets"
+    "-/run/secrets.d"
+    "-/run/nixbot"
+  ];
+
   flake.modules.nixos.nixbot =
     {
       config,

@@ -3,16 +3,13 @@
 # advance-deploy made, then each mutant below, built with one rule removed,
 # which must fail exactly the cases listed for it. It reaches no forge, and
 # signs with a throwaway software key made here, so no PIN or touch is
-# exercised.
+# exercised. A stand-in for nix answers that no key, signer or host differs;
+# release-deploy-rehearsal-keys compares them with the real one.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib.fleetConvergence) principal;
-  mutate = config.flake.lib.rehearsalMutant;
-  program = builtins.readFile ../../pkgs/by-name/release-deploy/release_deploy.py;
-  branch = builtins.readFile ../../pkgs/by-name/advance-deploy/deploy_branch.py;
   # name -> what the mutant replaces, in the program or in deploy_branch.py,
   # and the cases that must fail against it.
-  mutants = {
+  mutants = keysUnsaid: {
     unproposed-allowed = {
       branch = [
         "if main not in proposed:"
@@ -193,10 +190,7 @@ let
       fails = [ "batch-updates" ];
     };
     keys-unsaid = {
-      program = [
-        "    if keys:\n"
-        "    if False:\n"
-      ];
+      program = keysUnsaid;
       fails = [ "batch-keys" ];
     };
     failed-signature-ignored = {
@@ -294,91 +288,20 @@ in
       };
       checks.release-deploy-rehearsal =
         let
-          # Plays the security key in front of the real ssh-keygen: hands out
-          # $DEVICE/handles for `-K`, fails as $DEVICE/fail says, and runs
-          # $DEVICE/on-read or on-sign while the program waits.
-          device = pkgs.writeShellScriptBin "ssh-keygen" ''
-            real=${lib.getExe' pkgs.openssh "ssh-keygen"}
-            fails() { [ "$(cat "$DEVICE/fail" 2>/dev/null)" = "$1" ]; }
-            # What happens meanwhile, outside the clone the program's GIT_DIR names.
-            meanwhile() { [ ! -x "$DEVICE/$1" ] || PROGRAM=$PPID env -u GIT_DIR "$DEVICE/$1"; }
-            case " $* " in
-              *" -K "*)
-                if fails download-pin; then
-                  echo "Unable to load resident keys: incorrect passphrase supplied to decrypt private key" >&2
-                  exit 1
-                fi
-                meanwhile on-read || exit
-                cp "$DEVICE"/handles/* .
-                ;;
-              *" -Y sign "*)
-                [ -z "''${SSH_AUTH_SOCK-}" ] || { echo "the ssh agent was offered" >&2; exit 1; }
-                if fails sign-pin; then
-                  echo "Signing commit failed: incorrect passphrase supplied to decrypt private key" >&2
-                  exit 255
-                elif fails sign-touch; then
-                  echo "Signing commit failed: invalid format" >&2
-                  exit 255
-                elif fails other-signature; then
-                  exec "$real" -q -Y sign -n git -f "$DEVICE/other-key" "''${@: -1}"
-                fi
-                meanwhile on-sign || exit
-                exec "$real" "$@"
-                ;;
-              *) exec "$real" "$@" ;;
-            esac
+          rehearsal = config.flake.lib.releaseDeployRehearsal { inherit pkgs self'; };
+          nixVersions.nix_2_35 = pkgs.writeShellScriptBin "nix" ''
+            echo '[["set", []], ["set", []]]'
           '';
-          releaseDeploy =
-            name: change:
-            self'.packages.release-deploy.override {
-              openssh = device;
-              programText = mutate name program (change.program or null);
-              advance-deploy = self'.packages.advance-deploy.override {
-                branchText = mutate name branch (change.branch or null);
-              };
-            };
+          releaseDeploy = name: change: rehearsal.releaseDeploy name (change // { inherit nixVersions; });
         in
         pkgs.runCommand "release-deploy-rehearsal"
           {
-            nativeBuildInputs = [
-              self'.packages.advance-deploy
-              pkgs.git
-              pkgs.openssh
-            ];
+            inherit (rehearsal) nativeBuildInputs;
           }
           ''
-            export HOME=$TMPDIR GIT_CONFIG_NOSYSTEM=1 GIT_PAGER=cat
-            git config --global init.defaultBranch main
-            git config --global init.templateDir ""
-            git config --global user.name rehearsal
-            git config --global user.email rehearsal@example.invalid
-            cd "$TMPDIR"
-
-            mkdir keys
-            ssh-keygen -q -t ed25519 -N "" -C "stand-in steering" -f keys/steering
-            ssh-keygen -q -t ed25519 -N "" -C "unlisted" -f keys/unlisted
-            printf '%s namespaces="git" %s\n' ${principal} "$(cat keys/steering.pub)" >allowed
-            : >allowed-none
-
-            git init -q --bare origin.git
-            mkdir -p origin.git/hooks
-            git -C origin.git config uploadpack.allowFilter true
-            git -C origin.git config uploadpack.allowAnySHA1InWant true
-            git init -q work
-            main_commit() {
-              echo "$1" >work/README
-              git -C work add -A
-              git -C work commit -qm "$2"
-              git -C work push -q "file://$TMPDIR/origin.git" HEAD:main
-              git -C work rev-parse HEAD
-            }
-            propose() {
-              advance-deploy propose --remote "file://$TMPDIR/origin.git" --rev "$1" >/dev/null
-              git -C origin.git rev-parse refs/heads/deploy-proposed
-            }
+            ${rehearsal.repositories}
             # Every commit but c2 is proposed. c4's subject holds an escape
             # sequence that would clear the terminal.
-            c1=$(main_commit 1 "feat: one"); p1=$(propose "$c1")
             c2=$(main_commit 2 "fix: two")
             c3=$(main_commit 3 "feat: three"); p3=$(propose "$c3")
             c4=$(main_commit 4 "$(printf 'docs: four\033[2J')"); p4=$(propose "$c4")
@@ -390,20 +313,6 @@ in
             git -C work commit -qam "feat: side"
             git -C work push -q "file://$TMPDIR/origin.git" side
             side=$(git -C work rev-parse HEAD)
-            # commit REPOSITORY TREE MAIN KEY PARENT...: a deploy commit made
-            # without the program, signed with KEY unless it is `none`.
-            commit() {
-              local repository=$1 tree=$2 main=$3 key=$4 args=() parents=()
-              shift 4
-              for parent in "$@"; do parents+=(-p "$parent"); done
-              [ "$key" = none ] || args=(-S)
-              git -C "$repository" -c gpg.format=ssh -c user.signingkey="$TMPDIR/keys/$key" \
-                commit-tree "''${args[@]}" "$tree^{tree}" "''${parents[@]}" \
-                -m "deploy: main $main
-
-            Main: $main''${TRAILER-}"
-            }
-            r1=$(commit origin.git "$c1" "$c1" steering "$c1")
             r5=$(commit origin.git "$c5" "$c5" steering "$r1" "$c5")
             foreign=$(commit origin.git "$c5" "$c5" none "$r1" "$c5")
             # A proposal of that commit, shaped as advance-deploy makes one.
@@ -447,40 +356,12 @@ in
             advance-deploy propose --remote "file://$TMPDIR/batch.git" --rev "$b" >/dev/null
             pb=$(git -C batch.git rev-parse refs/heads/deploy-proposed)
 
-            # The variables below belong to one program's run in its own
-            # directory: origin.git, tmp for what the program leaves behind,
-            # and device.
-            fail() { echo "$1" >>"$dir/failed"; echo "$name: $1: $2"; }
-            head_of() { git -C "$dir/origin.git" rev-parse -q --verify "refs/heads/$1" || echo -; }
-            # state PROPOSED DEPLOY: the branches before a case, `-`
-            # for none, with a device that holds the stand-in key.
-            state() {
-              local branch
-              for branch in deploy-proposed deploy; do
-                if [ "$1" = - ]; then git -C "$dir/origin.git" update-ref -d "refs/heads/$branch" 2>/dev/null || true
-                else git -C "$dir/origin.git" update-ref "refs/heads/$branch" "$1"; fi
-                shift
-              done
-              rm -rf "$dir/device" "$dir/tmp"
-              mkdir -p "$dir/device/handles" "$dir/tmp"
-              cp keys/steering keys/steering.pub "$dir/device/handles/"
-              cp keys/unlisted "$dir/device/other-key"
-            }
+            ${rehearsal.programRun}
             # during read|sign LINE...: what happens while the handles are
             # read or the signature is awaited.
             during() {
               { echo "#!${pkgs.runtimeShell}"; echo "cd $dir"; printf '%s\n' "''${@:2}"; } >"$dir/device/on-$1"
               chmod +x "$dir/device/on-$1"
-            }
-            run() {
-              local answer=$1
-              shift
-              before="$(head_of deploy-proposed) $(head_of deploy)"
-              status=0
-              said=$(printf '%b' "$answer" | TMPDIR=$dir/tmp DEVICE=$dir/device SSH_AUTH_SOCK=$dir/agent "$prog" \
-                --remote "file://$dir/origin.git" --allowed-signers "''${ALLOWED:-$TMPDIR/allowed}" \
-                --server pyrite --server cinnabar --server magnetite "$@" 2>&1) || status=$?
-              [ -z "$(ls "$dir/tmp")" ] || fail "$case" "left $(ls "$dir/tmp") behind"
             }
             # refused CASE TEXT ANSWER ARGS...: exit 1 with TEXT and every
             # branch where it was.
@@ -541,6 +422,7 @@ in
               unchanged current "is the current release; nothing to release" "$c1"
 
               released device "$c5" "$r1 $c5" "Signing with stand-in steering"
+              printf '%s\n' "$said" >"$dir/transcript"
               transcript=$said
               case=merges
               if [[ $said != *"on main, which is 1 commit ahead of it"*"adds 4 commits"*"fix: five"*"docs: four?[2J"*"feat: three"*"fix: two"* ]]; then
@@ -656,7 +538,7 @@ in
               cp -r batch.git "$dir/origin.git"
               state "$pb" "$r1"
               released batch "$b" "$r1 $b" "adds 19 commits in 3 merges, newest first:" --updates-by "$machine"
-              batch_transcript=$said
+              printf '%s\n' "$said" >"$dir/batch-transcript"
               if [ "$(sed -n '/^  adds /,/^    updates/{//!p}' <<<"$said")" != "$people" ]; then
                 fail batch-people "$said"
               fi
@@ -673,43 +555,16 @@ in
               released batch-first "$b" "$b" "20 commits since the repository's first, the newest being
             $(line keyed)" --updates-by "$machine"
             }
-            # against NAME PROGRAM: every case in a directory of its own, the
-            # failed ones listed in NAME/failed.
-            against() {
-              name=$1 prog=$2 dir=$TMPDIR/run/$1
-              mkdir -p "$dir"
-              cp -r origin.git "$dir/origin.git"
-              : >"$dir/failed"
-              cases
-              printf '%s\n' "$transcript" >"$dir/transcript"
-              printf '%s\n' "$batch_transcript" >"$dir/batch-transcript"
-            }
-
-            against real ${lib.getExe (releaseDeploy "real" { })} | tee real.log
+            against real ${lib.getExe (releaseDeploy "real" { })} origin.git | tee real.log
             [ ! -s run/real/failed ] || exit 1
             echo "--- one release, as the terminal shows it"
             sed 's/^/| /' run/real/transcript
             echo "--- one of a batch"
             sed 's/^/| /' run/real/batch-transcript
             echo "---"
-            ${lib.concatStrings (
-              lib.mapAttrsToList (name: change: ''
-                (against ${name} ${lib.getExe (releaseDeploy name change)} >${name}.log) &
-              '') mutants
+            ${rehearsal.mutantsFail "origin.git" (
+              lib.mapAttrs (_: change: change // { inherit nixVersions; }) (mutants rehearsal.keysUnsaid)
             )}
-            wait
-            wrong=0
-            ${lib.concatStrings (
-              lib.mapAttrsToList (name: change: ''
-                printf '%s\n' ${lib.escapeShellArgs change.fails} | sort -u >want
-                if ! sort -u run/${name}/failed | diff -u --label "cases mutant ${name} must fail" --label "failed" want -; then
-                  cat ${name}.log
-                  wrong=1
-                fi
-              '') mutants
-            )}
-            [ "$wrong" = 0 ]
-
             touch $out
           '';
     };

@@ -79,6 +79,7 @@
         "topologyPorts"
         "webReach"
         "zenBrowserObligations"
+        "zfsStoreSnapshots"
       ];
       registered = builtins.attrNames config.fleetObligations;
 

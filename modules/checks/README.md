@@ -119,6 +119,21 @@ Its output, that repository with throwaway keys, is what `devloop-ingest`'s `rel
 
 The rules that read the two tables are bounded for the store's 512 MiB per query. `release` gains one row per release and is read whole. `deploy_head` gains 96 rows a day and is read for 30 days by `DeployHeadUnverified` and for one day by `ReleaseAwaited`.
 
+### Exports
+
+`checks.x86_64-linux.export-record` tests `export-record`, which records in the telemetry store which public commit each push to `main` became.
+It runs the program against a PostgreSQL with nixbot's schema, a repository made in the check, and compressed logs like nixbot's.
+The tests cover:
+
+- a push that changed the published directory, and one that did not;
+- two pushes published together;
+- a commit without a `Change-Id`;
+- a step that held a commit back;
+- a push that was removed from `main` again.
+
+Each mutant of the program must fail the test named for it.
+`vmTests.x86_64-linux.record-files` shows that the unit can read what it needs and that a row reaches the store.
+
 ### Login record
 
 `checks.x86_64-linux.login-record-parser` runs `flake.lib.sshLoginRecord`'s operators, the ones `journald/sshd-login` runs on every collecting NixOS host, in a sandboxed collector over recorded journal entries of sshd's `Accepted ` lines: RSA, Ed25519, an Ed25519 security key, an IPv6 source, a certificate, a password login and a garbled line.
@@ -264,6 +279,17 @@ Each of these judges also runs over fixtures and its mutants in its own check on
   The envelope cannot see a key removed from the registry, because both sides it compares change alike; this rule fails when `current` is null or a host lacks it, and neither a phone key nor `previous` stands in for it.
   To withdraw a compromised `current`, name another key he holds as `current` in the same change, since hosts authorize only declared keys.
   It does not see `current` replaced by a key he does not hold, nor an sshd `Match` block, `AllowUsers` or firewall rule that refuses him.
+
+### Snapshots of the Nix store
+
+A ZFS snapshot of the Nix store keeps every path that garbage collection deletes, so automatic snapshots of it fill the pool.
+`flake.lib.zfsStoreSnapshots` (`lib/zfs-boot-invariants.nix`; fixtures in `checks.x86_64-linux.zfs-store-snapshots`) fails a NixOS host's machine check when either is true:
+- disko does not declare `com.sun:auto-snapshot = "false"` on the dataset mounted at `/nix`;
+- the host's `flake.lib.zfsBootInvariants` has an entry for this property of that dataset, and no unit sets it to `false`.
+
+Disko sets a dataset's options only when it creates the dataset, so a host whose pool is older than the declaration also needs the entry.
+The judge does not know a pool's age and does not ask for one.
+Setting the property to `false` stops new snapshots and also the expiry of the old ones, which stay until someone deletes them.
 
 ### Fleet deployer
 

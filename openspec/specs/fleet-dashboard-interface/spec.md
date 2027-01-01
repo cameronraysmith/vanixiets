@@ -100,7 +100,7 @@ The machine SHALL provision exactly two GlobalDatasources on `http://127.0.0.1:4
 #### Scenario: The datasources are read
 
 - **WHEN** the committed resources are read
-- **THEN** `greptimedb-promql` is a `PrometheusDatasource` at `http://127.0.0.1:4000/v1/prometheus` admitting only the query, range-query, label, label-values and series paths; `greptimedb-sql` is a `GreptimeDBDatasource` at `http://127.0.0.1:4000` admitting only `POST ^/v1/sql$`; both carry `allowHeaders` listing exactly `Accept`, `Accept-Encoding`, `Content-Type`, `Content-Length`, `User-Agent` and `x-greptime-db-name`, and use the GlobalSecret `greptimedb-perses`, whose `basicAuth.username` is `perses` and which carries no literal password; and no project `Datasource` or `Secret` exists
+- **THEN** `greptimedb-promql` is a `PrometheusDatasource` at `http://127.0.0.1:4000/v1/prometheus` admitting only the query, range-query, label, label-values, series and metadata paths, the last with GET only; `greptimedb-sql` is a `GreptimeDBDatasource` at `http://127.0.0.1:4000` admitting only `POST ^/v1/sql$`; both carry `allowHeaders` listing exactly `Accept`, `Accept-Encoding`, `Content-Type`, `Content-Length`, `User-Agent` and `x-greptime-db-name`, and use the GlobalSecret `greptimedb-perses`, whose `basicAuth.username` is `perses` and which carries no literal password; and no project `Datasource` or `Secret` exists
 
 #### Scenario: A chart reads another database
 

@@ -58,6 +58,10 @@
         lib.filter (
           unit: store == "local" || !lib.elem unit config.flake.lib.omnigraphBackup.localRootUnits
         );
+      # The boot oneshots of a host's ZFS invariants, sorted.
+      zfsUnits =
+        host:
+        lib.sort lib.lessThan (map (invariant: invariant.unit) config.flake.lib.zfsBootInvariants.${host});
       agent = extra: {
         collect = true;
         platform = "nixos";
@@ -82,6 +86,7 @@
               "cache-completeness"
               "devloop-pg-grants"
               "devloop-reconcile"
+              "export-record"
               "fleet-alert"
               "fleet-records"
               "greptimedb"
@@ -116,10 +121,7 @@
             ]
             ++ lib.optional (config.flake.lib.totumReleased != null) "totum-main-backup-check"
             ++ config.flake.lib.omnigraphSeedUnits
-            # The boot oneshots of magnetite's ZFS invariants, sorted.
-            ++ lib.sort lib.lessThan (
-              map (invariant: invariant.unit) config.flake.lib.zfsBootInvariants.magnetite
-            )
+            ++ zfsUnits "magnetite"
           )
         )
         // {
@@ -128,23 +130,29 @@
           langfuse = true;
         };
       cinnabar =
-        agent [
-          "fleet-deadman"
-          "caddy-root-check"
-          "deploy-request-record"
-          "fleet-deployer-keycheck"
-          "headscale-certificate-check"
-          "host-sampler-receiver"
-        ]
+        agent (
+          [
+            "fleet-deadman"
+            "caddy-root-check"
+            "deploy-request-record"
+            "fleet-deployer-keycheck"
+            "headscale-certificate-check"
+            "host-sampler-receiver"
+          ]
+          ++ zfsUnits "cinnabar"
+        )
         // {
           alwaysOn = true;
         };
       pyrite =
-        agent [
-          "enormous-tests"
-          "otel-agent-session"
-          "otel-agent-session-envelope"
-        ]
+        agent (
+          [
+            "enormous-tests"
+            "otel-agent-session"
+            "otel-agent-session-envelope"
+          ]
+          ++ zfsUnits "pyrite"
+        )
         // {
           smartDevices = [ "/dev/nvme0" ];
           agentTelemetry = true;

@@ -36,12 +36,22 @@ plugged-in security key into a private directory first (`ssh-keygen -K`),
 which asks for the PIN once more; with --key it is the handle file given. The
 ssh agent is never asked. Only a key whose public half is in FILE signs.
 
+A line above the question says when the release changes keys or who may
+release. Under sops/ and vars/ any changed file counts, since encrypted files
+cannot be compared by meaning. The values that hold keys, signers and hosts are
+compared at both commits by evaluating them, whichever file sets them. When
+they are equal and another file in KEYS changed, a weaker line says so. Nobody
+has signed the newer commit yet, so its evaluation is pure, builds nothing and
+ends after COMPARE_SECONDS.
+
 `deploy` moves only forward: the push uses no force, and there is none unless
 the release stands on the branch as it is then.
 Stopping the program before the push leaves nothing behind.
 """
 
 import argparse
+import contextlib
+import json
 import os
 import re
 import shlex
@@ -49,6 +59,8 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
+from urllib.parse import quote
 
 from deploy_branch import (
     DEPLOY,
@@ -73,10 +85,46 @@ COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 UPDATES_SHOWN = 15
 # What holds the hosts' keys, and what decides whose release they take.
 KEYS = ("sops/", "vars/", "modules/lib/fleet-convergence.nix", "modules/home/users/*/meta.nix")
+# Sets whose strings are explanations for a reader. Those strings are not
+# compared, but the names they stand under are, since the names decide too, and
+# so is anything there that is no string. Every other value is compared, so a
+# new one counts without being named anywhere. The list stands here because one
+# in the evaluated flake would be read from a commit that nobody has signed.
+TEXTS = {("fleetConvergence", "buildNeedsLeftOut")}
+COMPARE_SECONDS = 120
+NAMES_SHOWN = 10
+# The values that hold keys, signers and hosts, at each of two commits.
+# Each value carries its type, and a set is a list of pairs, because toJSON
+# prints a set that has `outPath` or `__toString` as that alone. A function and
+# a derivation give only their type, so no derivation is evaluated.
+VALUES = """
+let
+  typed = value:
+    let type = builtins.typeOf value; in
+    if type == "lambda" then [ "function" ]
+    else if type == "set" then
+      if (value.type or null) == "derivation" then [ "derivation" ]
+      else [ type (map (name: [ name (typed value.${name}) ]) (builtins.attrNames value)) ]
+    else if type == "list" then [ type (map typed value) ]
+    else if type == "path" then [ type (toString value) ]
+    else [ type value ];
+  values = commit:
+    let flake = builtins.getFlake "git+file://@checkout@?rev=${commit}"; in
+    typed {
+      inherit (flake.lib) fleetConvergence;
+      users = builtins.mapAttrs (_: user: { inherit (user) meta; }) flake.users;
+    };
+in
+map values [ "@old@" "@new@" ]
+"""
 WHY = """ssh-keygen's line above gives the reason:
   incorrect passphrase   a wrong PIN; it used up one of the security key's tries
   device not found       no security key, or not the one that holds this key
   anything else          most often no touch before the security key stopped waiting"""
+
+
+class Incomparable(Exception):
+    """Why the values of two commits could not be compared."""
 
 
 class Unsettled(Exception):
@@ -94,6 +142,10 @@ def ssh_keygen(*args, **options):
     return subprocess.run(["ssh-keygen", *args], env=env, text=True, **options)
 
 
+def printable(text):
+    return "".join(c if c.isprintable() else "?" for c in text)
+
+
 def commits(count):
     return f"{count} commit{'' if count == 1 else 's'}"
 
@@ -108,7 +160,7 @@ def changes(revisions, *limits):
         if " " in parents:
             merges += 1
         else:
-            found.append((email, "    " + "".join(c if c.isprintable() else "?" for c in text)))
+            found.append((email, "    " + printable(text)))
     return found, merges
 
 
@@ -120,7 +172,95 @@ def key_paths(revisions):
     return sorted({next((k for k in KEYS if k.endswith("/") and path.startswith(k)), path) for path in paths})
 
 
-def say_added(revisions, machines):
+def bounded(args, until, stdin="", env=None):
+    """The output of a program that is stopped at the time `until`, with all it
+    started; raises Incomparable when it fails. It has no terminal to ask on."""
+    try:
+        process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
+    except OSError as e:
+        raise Incomparable(f"{args[0]} did not start: {e.strerror}")
+    try:
+        output, errors = process.communicate(stdin, timeout=max(0, until - time.monotonic()))
+    except BaseException as e:
+        # A group whose programs have all just ended refuses the signal.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+        if isinstance(e, subprocess.TimeoutExpired):
+            raise Incomparable(f"not done after {COMPARE_SECONDS} seconds")
+        raise
+    if process.returncode != 0:
+        lines = [line.strip() for line in errors.splitlines() if line.strip()] or ["no reason given"]
+        reason = next((line for line in reversed(lines) if line.startswith(("error:", "fatal:"))), lines[-1])
+        raise Incomparable(f"{args[0]} failed: {printable(reason)[:200]}")
+    return output
+
+
+def values_at(old, new, private):
+    """What VALUES gives for two commits of the clone. Nix reads no blob that a
+    partial clone lacks, so they are fetched first. It would copy a bare
+    repository into the user's cache, and reads one in place that is the .git
+    of a directory."""
+    until = time.monotonic() + COMPARE_SECONDS
+    objects = bounded(["git", "rev-list", "--objects", "--no-walk", "--missing=print", old, new], until)
+    missing = [line[1:] for line in objects.splitlines() if line.startswith("?")]
+    if missing:
+        bounded(["git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin"], until, stdin="\n".join(missing) + "\n")
+    checkout = os.path.join(os.path.realpath(private), "checkout")
+    os.mkdir(checkout)
+    os.symlink(os.path.realpath(os.environ["GIT_DIR"]), os.path.join(checkout, ".git"))
+    expression = VALUES.replace("@checkout@", quote(checkout)).replace("@old@", old).replace("@new@", new)
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    for name in ("GIT_DIR", "SSH_AUTH_SOCK"):
+        env.pop(name, None)
+    return json.loads(bounded([
+        "nix", "--extra-experimental-features", "nix-command flakes", "eval", "--json", "--read-only", "--pure-eval",
+        "--no-eval-cache", "--no-write-lock-file", "--no-accept-flake-config", "--no-allow-import-from-derivation",
+        "--option", "allow-unsafe-native-code-during-evaluation", "false", "--expr", expression,
+    ], until, env=env))
+
+
+def differences(old, new, path=()):
+    """The values that differ between two results of VALUES, by name."""
+    if old == new:
+        return []
+    shown = ".".join(name if re.fullmatch(r"[\w-]+", name, re.ASCII) else json.dumps(name) for name in path)
+    if old is None or new is None:
+        return [f"{shown} ({'new' if old is None else 'gone'})"]
+    if old[0] != new[0]:
+        return [f"{shown} (was: {old[0]}, is: {new[0]})"]
+    if old[0] == "string" and path[:-1] in TEXTS:
+        return []
+    if old[0] != "set":
+        return [f"{shown} (different)"]
+    before, after = dict(old[1]), dict(new[1])
+    return [found for name in sorted({*before, *after}) for found in differences(before.get(name), after.get(name), (*path, name))]
+
+
+def key_lines(old, new, private):
+    """What to say of keys, signers and hosts in a release of new after old."""
+    if old == new:
+        return []
+    changed = key_paths(f"{old}..{new}")
+    strong = [path for path in changed if path in KEYS and path.endswith("/")]
+    files = printable(", ".join(path for path in changed if path not in strong))
+    lines = []
+    say("Comparing keys, signers and hosts with the current release, up to a minute if Nix has to download inputs.")
+    try:
+        different = differences(*values_at(old, new, private))
+    except Incomparable as e:
+        lines.append(f"  CHANGES KEYS OR WHO MAY RELEASE: could not be compared ({e}){f': {files}' if files else '; no file that usually holds them changed'}")
+    else:
+        strong += different
+        if files and not different:
+            lines.append(f"  {files} changed; the keys, signers and hosts are the same, the rest of the change is for review")
+    if strong:
+        more = len(strong) - NAMES_SHOWN
+        lines.insert(0, f"  CHANGES KEYS OR WHO MAY RELEASE: {', '.join(strong[:NAMES_SHOWN])}{f' and {more} more' if more > 0 else ''}")
+    return lines
+
+
+def say_added(revisions, machines, keys):
     found, merges = changes(revisions)
     say(f"  adds {commits(len(found))}{f' in {merges} merge' + 's' * (merges > 1) if merges else ''}, newest first:")
     for email, text in found:
@@ -134,9 +274,8 @@ def say_added(revisions, machines):
         if len(updates) > UPDATES_SHOWN:
             by = shlex.join(f"--author={email}" for email in machines)
             say(f"      and {len(updates) - UPDATES_SHOWN} more; all {len(updates)}: git log --oneline --no-merges -F {by} {revisions}")
-    keys = key_paths(revisions)
-    if keys:
-        say(f"  CHANGES KEYS OR WHO MAY RELEASE: {', '.join(keys)}")
+    for line in keys:
+        say(line)
 
 
 def choose(asked, proposed):
@@ -250,6 +389,7 @@ def release(remote, allowed_signers, machines, servers, given, expected, asked, 
         say(f"release-deploy: main {main[:12]} is the current release; nothing to release")
         return 0
     require_releasable(main, current, proposed)
+    keys = key_lines(current, main, private) if current else []
 
     say(f"Release {number}, main {main}")
     say(f"  on main, which is {commits(int(out('rev-list', '--count', '--first-parent', f'{main}..refs/heads/main')))} ahead of it")
@@ -263,11 +403,11 @@ def release(remote, allowed_signers, machines, servers, given, expected, asked, 
         say(changes(main, "--no-merges", "-1")[0][0][1])
     else:
         say(f"  on the current release, main {current[:12]} (deploy {head[:12]})")
-        say_added(f"{current[:12]}..{main[:12]}", machines)
+        say_added(f"{current[:12]}..{main[:12]}", machines, keys)
     if current and strays:
         say(f"  WARNING: {commits(len(strays))} on {DEPLOY} above the newest release, without a release key's signature or without exactly one Main: commit. Servers refuse them; this release goes on top and includes none of their files:")
         for commit in strays[:UPDATES_SHOWN]:
-            say("    " + "".join(c if c.isprintable() else "?" for c in out("log", "-1", "--format=%h %cs %an: %s", commit)))
+            say("    " + printable(out("log", "-1", "--format=%h %cs %an: %s", commit)))
     say(f"  TO {names(servers)}: each takes it as soon as its own rules allow, whether or not another rejects it.")
     try:
         answer = input("Type yes to sign it: ")

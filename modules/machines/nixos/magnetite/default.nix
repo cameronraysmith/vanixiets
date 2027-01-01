@@ -60,6 +60,7 @@ in
         omnigraph
         greptimedb
         devloop-collection
+        export-record
         agent-session-store
         fleet-alert
         host-sampler-sender
