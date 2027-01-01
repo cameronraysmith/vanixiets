@@ -7,9 +7,10 @@ Most entries here are complete, working derivations moved out for a reason unrel
 
 - a consumer was retired (`beads` and `dolt`, moved out when Linear and OpenSpec took over issue tracking from beads and dolt, as of 2026-08-26);
 - a binary name collided with another tool (`gastown`, whose `gt` collided with graphite-cli);
-- nixpkgs already ships an equivalent (`smithy-cli`, `golem`, deferring to a lighter `golem-cli`).
+- nixpkgs already ships an equivalent (`smithy-cli`).
 
 The kanban board packages (`beads-ui`, `beads-kanban-ui`) were deleted outright on 2026-11-18 rather than kept here, since Linear replaced them permanently.
+The source build of `golem` was deleted as well: nixpkgs has one, and its patch held code of Golem, whose license is not an open-source license.
 
 Do not assume that an entry works and was moved out for a reason unrelated to breakage without checking its own package file and move commit first.
 `python-lancedb`'s own `package.nix` records that its pinned 0.36.0 currently fails to build on `x86_64-linux` (an LLVM ABI mismatch tracked upstream at nixpkgs#524570 and nixpkgs#544495) and that its only consumer dropped it.

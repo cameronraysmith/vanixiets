@@ -5,9 +5,9 @@
 #   - `golem-cli` : lightweight version requiring an external Golem cluster
 # This derivation packages the full `golem` binary from upstream's prebuilt
 # release artifacts. The pname is `golem-binary` to disambiguate from the
-# Rust source build at pkgs/disabled/golem/ (which would compile the entire
-# workspace from source); the installed binary is named `golem` to match the
-# command users invoke per upstream documentation.
+# `golem` of nixpkgs, which compiles the workspace from source; the installed
+# binary is named `golem` to match the command users invoke per upstream
+# documentation.
 #
 # Source: https://github.com/golemcloud/golem
 {
