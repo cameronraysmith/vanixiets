@@ -90,6 +90,7 @@ A phone is no Nix host; `modules/clan/services/tincr/README.md` says how one joi
 ## Darwin host onboarding (macOS)
 
 Use this for Apple Silicon Macs: stibnite, rosegold, argentum, and the next MacBook, which takes the reserved name blackphos.
+That name still has the accounts of two of us; replace them in `modules/lib/host-users.nix` before you activate it.
 
 ### Prerequisites
 
@@ -174,7 +175,8 @@ A new host gets its machine key the first time `clan vars generate <hostname>` r
 
 ### Step 6: Deploy configuration
 
-Apply the nix-darwin configuration:
+Before the first time, read [what activation changes](/guides/getting-started#before-the-first-activation): it also uninstalls Homebrew programs that are not in the configuration.
+Then apply the nix-darwin configuration:
 
 ```bash
 just host darwin <hostname>
