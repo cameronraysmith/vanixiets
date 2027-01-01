@@ -517,14 +517,14 @@ The machine SHALL back each exporter's sending queue in magnetite's collector wi
 
 ### Requirement: Failure notices are posted to one topic
 
-The machine SHALL define `observability-notify@.service` in `flake.modules.nixos.observability-notify` on every NixOS agent host, posting through the one `ntfy-send` package to `fleet-alerts` with the `alerter` token and logging each posted `FAILED` in `/var/lib/observability-notify/failed.log`, and SHALL set `OnFailure=observability-notify@%n.service` on the units the scenarios below name.
+The machine SHALL define `observability-notify@.service` in `flake.modules.nixos.observability-notify` on every NixOS agent host, posting through the one `ntfy-send` package to `fleet-alerts` with the `alerter` token and logging each posted `FAILED` and `STILL FAILING` in `/var/lib/observability-notify/failed.log`, and SHALL set `OnFailure=observability-notify@%n.service` on the units the scenarios below name.
 
 **Discharged by**: the failure-wiring clause and notifier rehearsal of the evaluation-time collector check (R3.1) with their mutants, the agent role's notified-unit assertion on every NixOS agent host, `checks.<system>.package-ntfy-send-test-token-transport` with its argv mutant, the resolve-hook assertion in `observability-notify.nix`, shown able to fail by an `extendModules` override, `checks.x86_64-linux.otel-collector-darwin`'s wrapper cases with the mutant `postEveryFailure`, and the operator's recorded deliveries.
 
 #### Scenario: The darwin envelope posts through the notifier wrapper
 
 - **WHEN** `org.nixos.otel-envelope` runs on a darwin agent host
-- **THEN** On every darwin agent host `org.nixos.otel-envelope` SHALL run under `observability-notify-run`, which posts `FAILED <label> on <host>` and `RESOLVED <label> on <host>` through the same posting code and `ntfy-send` to `fleet-alerts` with the `alerter` token, at most one `FAILED` per label per 900 s, appending each posted `FAILED` to `/var/lib/otel-envelope/notify.log`, the log path its caller names.
+- **THEN** On every darwin agent host `org.nixos.otel-envelope` SHALL run under `observability-notify-run`, which posts `FAILED <label> on <host>` and `RESOLVED <label> on <host>` through the same posting code and `ntfy-send` to `fleet-alerts` with the `alerter` token, at most one `FAILED` per label per 900 s and one `STILL FAILING` per label per 23 h, appending each of them to `/var/lib/otel-envelope/notify.log`, the log path its caller names.
 
 #### Scenario: Each named unit has the failure handler
 
@@ -637,6 +637,11 @@ On a darwin agent host `observability-notify-run` SHALL post one `RESOLVED` and 
 
 - **WHEN** the rehearsal lets a unit fail within 15 minutes after its last posted `FAILED`, and lets it fail again after that time with no success in between
 - **THEN** the first failure posts nothing, the later one posts one `FAILED`, the unit's next start posts one `RESOLVED`, and the mutant `suppressedForGood` fails the check
+
+#### Scenario: A unit keeps failing
+
+- **WHEN** the rehearsal lets a unit whose `FAILED` was posted fail again, once less than 23 h and once 23 h or more after the episode's last post
+- **THEN** the first of these failures posts nothing, the second posts one `STILL FAILING <unit> on <host>` that names the time of the episode's first failure in New York and the number of its failed runs, `failed.log` gains a line for it, the unit's next start posts one `RESOLVED`, and the mutants `neverRepeats`, `repeatsEveryRun`, `countsOnlyPosts` and `beginsAtTheRepeat` fail the check
 
 #### Scenario: A darwin episode ends at the next passing run
 

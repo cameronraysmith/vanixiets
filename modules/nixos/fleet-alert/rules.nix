@@ -150,10 +150,11 @@ in
       convergence ? config.flake.lib.fleetConvergence,
       machineSystems ? config.flake.lib.machineSystems,
       # Rules kept in `rules`, so their rendering and fixtures stay tested,
-      # and left out of `json` and `yaml`, so no evaluator runs them. A
+      # and left out of `json` and `yaml`, so no evaluator runs them:
+      # LangfuseSendFailing while nothing is sent to Langfuse Cloud. A
       # parameter so checks.x86_64-linux.fleet-alert can render a rule
       # withdrawn, and the table with it re-enabled.
-      withdrawn ? [ ],
+      withdrawn ? lib.optional (!config.flake.lib.sendToLangfuse) "LangfuseSendFailing",
       # Parameters so checks.x86_64-linux.fleet-alert can render
       # CheckOutgrewItsClass with another store flush interval or window.
       autoFlushInterval ? config.flake.lib.greptimedbAutoFlushInterval,

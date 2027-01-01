@@ -1,7 +1,8 @@
 # Failure notifier for systemd units (ADR-009 item 11; S3 design D3, D4, D9).
 #
 # observability-notify@.service posts `FAILED <unit> on <host>` once per
-# failure episode to ntfy's fleet-alerts topic through the one ntfy-send
+# failure episode, and `STILL FAILING <unit> on <host>` at a failed run 23 h
+# or more after the episode's last post, to ntfy's fleet-alerts topic through the one ntfy-send
 # package, guarded by a stamp per unit, and retries a refused post for
 # 60 s, so a brief ntfy outage leaves no failed instance. For the units in
 # flake.lib.observabilityNotifyLines the unit's own last line follows. Every unit listed in
@@ -14,7 +15,7 @@
 # file as the `alerter-token` credential and ntfy-send reads it through
 # NTFY_TOKEN_FILE; the hooks run as root inside each notified unit, where the
 # template's credential is not visible, so they pass the file's path itself
-# (design D3). Each posted FAILED is also appended to failed.log (design D9).
+# (design D3). Each post but RESOLVED is also appended to failed.log (design D9).
 #
 # Hosts import this module directly or through the otel-collector agent role;
 # the key makes a host doing both load it once. It reads no clan var: the host

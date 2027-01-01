@@ -109,6 +109,24 @@
           magnetite.systemd.services."observability-notify@".environment.OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC
             or null;
       };
+      # The same with flake.lib.sendToLangfuse on, whatever its value, so that
+      # the clauses on Langfuse and their mutants judge that path while
+      # nothing is sent. `input` is judged as the switch stands.
+      sendingInput =
+        let
+          hosts = self.lib.observabilityHostsSendingToLangfuse;
+          sending =
+            (self.nixosConfigurations.magnetite.extendModules {
+              modules = [ { vanixiets.otelCollector.langfuse = lib.mkForce hosts.magnetite.langfuse; } ];
+            }).config;
+        in
+        input
+        // {
+          inherit hosts;
+          settings = sending.services.opentelemetry-collector.settings;
+          agentSettings = sending.vanixiets.otelCollector.agentSessionSettings;
+          agentService = sending.systemd.services.otel-agent-session.serviceConfig;
+        };
 
       # The notifier magnetite deploys, built from the same function the
       # rehearsal below runs.
@@ -333,8 +351,32 @@
         suppressedForGood = {
           case = "rehearse";
           fails = "an episode that outlasts the interval posts one pair";
-          from = ''&& [ "$(< "$stamp")" != suppressed ]'';
-          to = "";
+          from = ''-lt "$wait" ]; then'';
+          to = ''-lt "$wait" ] || { [ -e "$stamp" ] && [ "$state" = suppressed ]; }; then'';
+        };
+        neverRepeats = {
+          case = "repeats";
+          fails = "an episode is repeated 23 h after its last post, with its beginning and its runs";
+          from = "wait=82800";
+          to = "wait=999999999";
+        };
+        repeatsEveryRun = {
+          case = "repeats";
+          fails = "a repeat waits for 23 h";
+          from = "wait=82800";
+          to = "wait=0";
+        };
+        countsOnlyPosts = {
+          case = "repeats";
+          fails = "an episode is repeated 23 h after its last post, with its beginning and its runs";
+          from = ''echo "$state $since $runs" > "$stamp"'';
+          to = ":";
+        };
+        beginsAtTheRepeat = {
+          case = "repeats";
+          fails = "a second repeat still has the episode's beginning";
+          from = ''echo "posted $since $runs"'';
+          to = ''echo "posted $now $runs"'';
         };
       };
       notifierRehearsal =
@@ -344,7 +386,7 @@
               pkgs.coreutils
               pkgs.gnugrep
             ];
-            meta.description = "behavioural check: a crash loop yields one FAILED/RESOLVED pair per interval and one failed.log line per posted FAILED, an episode that outlasts the interval is posted, and a refused FAILED is retried within a bounded window";
+            meta.description = "behavioural check: a crash loop yields one FAILED/RESOLVED pair per interval and one failed.log line per posted FAILED, an episode that outlasts the interval is posted, one that goes on is repeated after 23 h, and a refused FAILED is retried within a bounded window";
           }
           ''
             set -euo pipefail
@@ -416,6 +458,47 @@
               expect "an episode that outlasts the interval posts one pair" "$failed"$'\n'"$resolved"
               expectLog "the late FAILED logs a third line" 3
             }
+            # repeats FAILED: a unit that keeps failing, against a fresh stamp
+            # directory, with FAILED as the notifier's failed script.
+            repeats() {
+              local failedScript=$1 state since runs still
+              still="STILL FAILING $unit on rehearsal"$'\n'"since Nov 24, 5:46 PM ET"
+              rm -rf "$TMPDIR/notify"
+              mkdir "$TMPDIR/notify"
+              : > "$NTFY_STUB_LOG"
+              t0=$(date +%s)
+              ago() { echo $(( $(date +%s) - $1 )) > "$TMPDIR/notify/last-failed/$unit"; }
+
+              "$failedScript" "$unit"
+              read -r state since runs < "$TMPDIR/notify/$unit"
+              if [ "$state $runs" != "posted 1" ] || [ "$since" -lt "$t0" ] || [ "$since" -gt "$(date +%s)" ]; then
+                echo "FAIL: the stamp of a first failure; it was '$state $since $runs'" >&2
+                exit 1
+              fi
+              # 1795560371 is 2026-11-24 22:46:11 UTC.
+              echo "posted 1795560371 1" > "$TMPDIR/notify/$unit"
+              ago 82700
+              "$failedScript" "$unit"
+              expect "a repeat waits for 23 h" "$failed"
+              ago 82800
+              "$failedScript" "$unit"; "$failedScript" "$unit"
+              expect "an episode is repeated 23 h after its last post, with its beginning and its runs" \
+                "$failed"$'\n'"$still; 3 failed runs reported|fleet-alerts"
+              ago 82800
+              "$failedScript" "$unit"
+              expect "a second repeat still has the episode's beginning" \
+                "$failed"$'\n'"$still; 3 failed runs reported|fleet-alerts"$'\n'"$still; 5 failed runs reported|fleet-alerts"
+              expectLog "each repeat logs a line for the alert budget" 3
+              : > "$NTFY_STUB_LOG"
+              ${rehearsedNotify.resolved} start "$unit"
+              expect "a repeated episode ends with one RESOLVED" "$resolved"
+
+              : > "$NTFY_STUB_LOG"
+              echo posted > "$TMPDIR/notify/$unit"
+              echo 1795560371 > "$TMPDIR/notify/last-failed/$unit"
+              "$failedScript" "$unit"
+              expect "a stamp that holds the state alone is repeated without a count" "$still|fleet-alerts"
+            }
             # mutant NAME LINE: the failed script without its one line
             # containing LINE must fail the rehearsal.
             mutant() {
@@ -449,7 +532,7 @@
               fi
               expect "a FAILED refused twice is posted once" "$failed"
               expectLog "the retried FAILED logs one line" 1
-              [ "$(< "$TMPDIR/notify/$unit")" = posted ] || return 1
+              [[ "$(< "$TMPDIR/notify/$unit")" = "posted "*" 1" ]] || return 1
 
               rm -rf "$TMPDIR/notify"
               mkdir "$TMPDIR/notify"
@@ -471,6 +554,7 @@
 
             rehearse ${rehearsedNotify.failed}
             rehearse ${rehearsedNotify.failedRetry}
+            repeats ${rehearsedNotify.failed}
             retry ${rehearsedNotify.failedRetry}
             if (retry ${rehearsedNotify.failed}); then
               echo "FAIL: the rehearsal accepted the notifier without its retry" >&2
@@ -1527,7 +1611,7 @@
           ) "R1.2: exponential-histogram conversion missing below store 1.3.0")
         ];
 
-      actual = failures input;
+      actual = failures input ++ failures sendingInput;
 
       # The comin scrape, for fleet convergence: magnetite's collector with
       # comin's enable option set and unset, and the darwin collector rendered
@@ -2567,7 +2651,10 @@
             } i;
         };
         langfuseWithoutFlag = {
-          clauses = [ clause.langfusePath ];
+          clauses = [
+            clause.langfusePath
+            clause.langfuseScrape
+          ];
           mutate =
             i:
             i
@@ -2877,7 +2964,7 @@
           mutate = onAgent { exporters."otlp_http/ingress-traces".sending_queue.num_consumers = 10; };
         };
       };
-      agentRejections = lib.mapAttrs (_: m: failures (m.mutate input)) agentMutants;
+      agentRejections = lib.mapAttrs (_: m: failures (m.mutate sendingInput)) agentMutants;
       agentAccepted = lib.attrNames (
         lib.filterAttrs (
           name: m: !(lib.all (c: builtins.elem c agentRejections.${name}) m.clauses)

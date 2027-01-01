@@ -270,7 +270,7 @@ A failure of the collector or of its periodic regulator on any agent host, or on
 
 #### Scenario: The darwin notifier posts on every failing run
 
-- **WHEN** the darwin notifier is changed so that it posts a failure notice on every failing run rather than once per failure
+- **WHEN** the darwin notifier is changed so that it posts a failure notice on every failing run rather than at the first one and then at most every 23 hours
 - **THEN** the darwin collector check fails, which its mutant shows
 
 #### Scenario: A darwin notice is posted without the credential

@@ -99,7 +99,7 @@
 #   auto-flush interval (sizeFlushThirteenHours) and a window at 00:10 UTC
 #   (sizeWindowAfterMidnight). The fixture leg dailyListLeg also requires
 #   each windowed rule's query to be sent only inside its window, and
-#   sizeWindowLeg, the one leg on the deployed table, that the window's
+#   sizeWindowLeg, the one leg with every declared check, that the window's
 #   five evaluations post one check once and that the query the evaluator
 #   reads lists every check the gated systems declare once in each list.
 # - readyRuleClause: ChecksReadyToClassify scans only the checks declared
@@ -110,8 +110,10 @@
 #   none on the other six days, and one again the next Monday, and the
 #   runtime mutant readyDailyWindow, the rule opening every day, must fail it.
 # - withdrawnClause: a withdrawn rule is in neither the evaluator's rule
-#   list nor promtool's file, CheckOutgrewItsClass is deployed, and the
-#   mutants withdrawnReEnabled and sizeWithdrawnByDefault must fail.
+#   list nor promtool's file, CheckOutgrewItsClass is deployed, and
+#   LangfuseSendFailing exactly while flake.lib.sendToLangfuse is on; the
+#   mutants withdrawnReEnabled, sizeWithdrawnByDefault and
+#   langfuseAgainstSwitch must fail.
 # - staleRenderClause (declare-test-size-classes design D11):
 #   EnormousTestStale renders one VALUES row per lib.enormousTests entry, and
 #   the mutant staleRenderDropped must fail.
@@ -221,8 +223,14 @@
     let
       magnetite = self.nixosConfigurations.magnetite.config;
       hosts = self.lib.observabilityHosts;
-      rules = self.lib.fleetAlertRules { inherit lib hosts; };
-      deployedRules = builtins.fromJSON rules.json;
+      # The whole table, a rule that is withdrawn by default included, so that
+      # its expression and its legs are tested all the same. withdrawnClause
+      # judges the table as deployed.
+      rules = self.lib.fleetAlertRules {
+        inherit lib hosts;
+        withdrawn = [ ];
+      };
+      wholeTable = builtins.fromJSON rules.json;
       # The fixture legs' table renders CheckOutgrewItsClass and
       # EnormousTestStale over these instead of the repository's checks and
       # enormous tests, so adding a check rebuilds only sizeWindowLeg. The
@@ -270,6 +278,7 @@
             checkSizes = fixtureCheckSizes;
             enormousTests = fixtureEnormousTests;
             secretEnds = fixtureSecretEnds;
+            withdrawn = [ ];
           }
           // args
         );
@@ -299,7 +308,7 @@
       ruleIn =
         rulesList: alert:
         lib.findFirst (r: r.alert == alert) (throw "fleet-alert check: no rule ${alert}") rulesList;
-      ruleNamed = ruleIn deployedRules;
+      ruleNamed = ruleIn wholeTable;
 
       # --- promtool -----------------------------------------------------------
 
@@ -2803,10 +2812,12 @@
 
       # A withdrawn rule stays in `rules`, rendered and tested, and is in
       # neither the evaluator's list nor promtool's file; the deployed table
-      # holds CheckOutgrewItsClass. The mutant withdrawnReEnabled, the table
+      # holds CheckOutgrewItsClass, and LangfuseSendFailing exactly while
+      # flake.lib.sendToLangfuse is on. The mutant withdrawnReEnabled, the table
       # with CheckOutgrewItsClass withdrawn rendered with nothing withdrawn,
-      # and sizeWithdrawnByDefault, the table with it withdrawn as deployed,
-      # must each fail.
+      # sizeWithdrawnByDefault, the table with it withdrawn as deployed, and
+      # langfuseAgainstSwitch, LangfuseSendFailing deployed while the switch is
+      # off or withdrawn while it is on, must each fail.
       withdrawnRules = [ "CheckOutgrewItsClass" ];
       withdrawnFindings =
         rendered:
@@ -2824,9 +2835,15 @@
         );
       deployedFindings =
         rendered:
+        let
+          deploys = name: lib.any (r: r.alert == name) (builtins.fromJSON rendered.json);
+        in
         lib.optional (
-          !lib.any (r: r.alert == "CheckOutgrewItsClass") (builtins.fromJSON rendered.json)
-        ) "CheckOutgrewItsClass is not in the evaluator's rules";
+          !deploys "CheckOutgrewItsClass"
+        ) "CheckOutgrewItsClass is not in the evaluator's rules"
+        ++
+          lib.optional (deploys "LangfuseSendFailing" != self.lib.sendToLangfuse)
+            "LangfuseSendFailing is not in the evaluator's rules exactly while flake.lib.sendToLangfuse is on";
       withdrawnActual =
         withdrawnFindings (
           self.lib.fleetAlertRules {
@@ -2834,7 +2851,7 @@
             withdrawn = withdrawnRules;
           }
         )
-        ++ deployedFindings rules;
+        ++ deployedFindings (self.lib.fleetAlertRules { inherit lib hosts; });
       withdrawnMutants = {
         withdrawnReEnabled = withdrawnFindings (
           self.lib.fleetAlertRules {
@@ -2845,7 +2862,15 @@
         sizeWithdrawnByDefault = deployedFindings (
           self.lib.fleetAlertRules {
             inherit lib hosts;
-            withdrawn = withdrawnRules;
+            # LangfuseSendFailing as the switch has it, so that only the
+            # missing CheckOutgrewItsClass can reject this mutant.
+            withdrawn = withdrawnRules ++ lib.optional (!self.lib.sendToLangfuse) "LangfuseSendFailing";
+          }
+        );
+        langfuseAgainstSwitch = deployedFindings (
+          self.lib.fleetAlertRules {
+            inherit lib hosts;
+            withdrawn = lib.optional self.lib.sendToLangfuse "LangfuseSendFailing";
           }
         );
       };
@@ -2867,7 +2892,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) withdrawnMutants))
           }";
         pkgs.runCommand "fleet-alert-withdrawn-clause" { } ''
-          echo ${lib.escapeShellArg "ok: a withdrawn rule is not deployed, and CheckOutgrewItsClass is"}
+          echo ${lib.escapeShellArg "ok: a withdrawn rule is not deployed, CheckOutgrewItsClass is, and LangfuseSendFailing is ${lib.optionalString (!self.lib.sendToLangfuse) "not "}deployed, as flake.lib.sendToLangfuse says"}
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head withdrawnMutants.${n}}"}
           '') (builtins.attrNames withdrawnMutants)}
@@ -3597,7 +3622,7 @@
         in
         assert lib.assertMsg (lib.all (
           r: r ? subjectPrivate && r ? endsByClock
-        ) deployedRules) "fleet-alert: the rules file leaves out subjectPrivate or endsByClock for a rule";
+        ) wholeTable) "fleet-alert: the rules file leaves out subjectPrivate or endsByClock for a rule";
         assert lib.assertMsg (privateUnsaid rules.rules == [ ])
           "fleet-alert: these rules' labels name a user, a login or a key, and they do not say so with subjectPrivate: ${toString (names (privateUnsaid rules.rules))}";
         assert lib.assertMsg (spanAlone rules.rules == [ ])
@@ -4906,12 +4931,12 @@
       };
 
       # One outgrown check on every run of CheckOutgrewItsClass's window,
-      # 08:30 to 08:34 EDT on t0's day: one post. The one leg on the
-      # deployed table, so the evaluator sends the query that lists every
-      # declared check, as in production.
+      # 08:30 to 08:34 EDT on t0's day: one post. The one leg whose table
+      # has the repository's own checks, so the evaluator sends the query that
+      # lists every declared check, as in production.
       sizeWindowLeg = {
         name = "CheckOutgrewItsClass posts an outgrown check once over the five evaluations of its window";
-        rules = deployedRules;
+        rules = wholeTable;
         steps = map (n: {
           at = minute n;
           series.CheckOutgrewItsClass = [ { value = "median 420.0 s"; } ];
@@ -7676,7 +7701,7 @@
         map (legCheck realConfig) legs
         ++ [
           (legCheck twoDatabaseConfig twoDatabaseLeg)
-          (legCheck (checkConfig deployedRules) sizeWindowLeg)
+          (legCheck (checkConfig wholeTable) sizeWindowLeg)
           (legCheck (checkConfig separateRules) separateLeg)
           (legCheck (checkConfig agentsRules) agentsLeg)
           (legCheck (checkConfig agentsRules) agentsNowLeg)

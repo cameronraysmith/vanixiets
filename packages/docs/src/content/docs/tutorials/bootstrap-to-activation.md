@@ -227,10 +227,9 @@ Always validate your configuration builds before activating:
 **For darwin machines:**
 
 ```bash
-nix build .#darwinConfigurations.stibnite.system --dry-run
+nix build .#darwinConfigurations.<hostname>.system --dry-run
 ```
 
-Replace `stibnite` with your hostname.
 The `--dry-run` flag shows what would be built without actually building.
 
 **For NixOS machines:**
@@ -243,12 +242,13 @@ If validation succeeds with no errors, you're ready to activate.
 
 ## Step 6: Activate your configuration
 
-Now apply the configuration to your system.
+Before the first time, read [what activation changes](/guides/getting-started#before-the-first-activation): on a Mac it also uninstalls Homebrew programs that are not in the configuration.
+Then apply the configuration to your system.
 
 **For darwin machines:**
 
 ```bash
-darwin-rebuild switch --flake .#stibnite
+darwin-rebuild switch --flake .#<hostname>
 ```
 
 Or use the just task:
@@ -262,7 +262,7 @@ The `just activate` command auto-detects your platform and hostname.
 **For NixOS machines managed by clan:**
 
 ```bash
-clan machines update cinnabar
+clan machines update <hostname>
 ```
 
 ### What happens during activation?

@@ -135,13 +135,22 @@ The unit's start SHALL succeed only once the program answers its health path. Th
 - **WHEN** the unit is stopped while a browser has a live page open
 - **THEN** the program ends by itself within 5 seconds
 
+### Requirement: Analysis programs are fixed by the configuration
+
+`programs` SHALL name each analysis program that people can choose, and SHALL be optional: an instance without one SHALL start. A name SHALL consist of 1 to 64 lower-case letters, digits, `-` and `_`. The program SHALL find them in one folder of the Nix store, each under its name.
+
+#### Scenario: a name that leads out of the folder
+
+- **WHEN** a configuration names a program `../escape`
+- **THEN** its evaluation fails
+
 ### Requirement: A run survives its server
 
-`worker` SHALL be optional, and an instance without it SHALL start. A run that somebody asked for SHALL end once, also when the server was killed while it worked.
+A run that somebody asked for SHALL end once, also when the server was killed while it worked.
 
 #### Scenario: the server is killed
 
-- **WHEN** the server is killed while one run counts the rows of a table and a worker computes another
+- **WHEN** the server is killed while one run counts the rows of a table and an analysis program computes another
 - **THEN** systemd starts it again, and each run ends with one result
 
 ### Requirement: A nightly copy lies in one directory

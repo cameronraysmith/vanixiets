@@ -162,6 +162,9 @@
             caFile = "a";
             fleetExecutables = [ ];
             comin = false;
+            # As on a host that sends to Langfuse Cloud, whose collector
+            # scrapes the agent-session daemon.
+            langfuse = true;
             inherit nixGrpcDaemonMetrics;
           }).targets;
       darwinEnvelope =

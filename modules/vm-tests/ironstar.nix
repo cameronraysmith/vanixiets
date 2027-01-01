@@ -91,10 +91,10 @@
         sslCertificate = "${material}/tls.crt";
         sslCertificateKey = "${material}/tls.key";
       };
-      worker = pkgs.writers.writePython3Bin "row-counter" {
+      row-counter = pkgs.writers.writePython3Bin "row-counter" {
         libraries = [ pkgs.python3Packages.pyarrow ];
         flakeIgnore = [ "E501" ];
-      } (builtins.readFile ./ironstar/worker.py);
+      } (builtins.readFile ./ironstar/row_counter.py);
       browserPython = pkgs.python3.withPackages (packages: [ packages.playwright ]);
       chromium = pkgs.playwright-driver.browsers.override {
         withChromium = false;
@@ -164,7 +164,8 @@
               vanixiets.startUpSystem.enable = lib.mkForce false;
               vanixiets.ironstar = {
                 example = {
-                  inherit package worker;
+                  inherit package;
+                  programs = { inherit row-counter; };
                   signIn = {
                     domain = "ironstar.example.org";
                     issuer = "https://auth.example.org/auth/v1/";

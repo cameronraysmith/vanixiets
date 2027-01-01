@@ -10,6 +10,9 @@
 # of the members and services under that domain win, because dnsmasq takes the
 # longest domain that matches. A mistyped machine name there leads to that host
 # instead of failing.
+#
+# A name of flake.lib.exactRecords gets its address alone: its mail records and
+# every name below it still come from quad9.
 # checks.x86_64-linux.mesh-dns-sites asks a dnsmasq with these settings.
 #
 # bind-dynamic lets dnsmasq bind the mesh address once the tincr interface
@@ -20,6 +23,7 @@
 { config, lib, ... }:
 let
   inherit (config.flake.lib)
+    exactRecords
     fleet
     hosts
     mesh
@@ -29,9 +33,13 @@ let
     ;
 
   # The settings that answer names, for `records` and for `webRecords`, those
-  # of them that also have a public record.
+  # of them that also have a public record, and for `exactRecords`.
   answers =
-    { records, webRecords }:
+    {
+      records,
+      webRecords,
+      exactRecords,
+    }:
     {
       address = map (record: "/${record.name}/${record.address}") records ++ [
         "/${fleet.siteDomain}/${hosts.${fleet.siteHost}.address}"
@@ -40,6 +48,8 @@ let
       # A mesh web service's public record would answer it with the address
       # that refuses, and a site's name would leave the mesh.
       local = map (record: "/${record.name}/") webRecords ++ [ "/${fleet.siteDomain}/" ];
+      # `address` and `local` would also take the names below and the mail records.
+      host-record = map (record: "${record.name},${record.address}") exactRecords;
     };
 
   resolverModule =
@@ -62,6 +72,7 @@ let
         // answers {
           records = meshRecords;
           webRecords = meshWebRecords;
+          inherit exactRecords;
         };
       };
 

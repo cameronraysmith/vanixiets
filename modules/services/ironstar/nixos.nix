@@ -118,6 +118,9 @@ let
           inherit (instance) port;
           stateDirectory = toString instance.stateDirectory;
           tablesDirectory = "${toString instance.stateDirectory}/tables";
+          programsDirectory = toString (
+            pkgs.linkFarm "${unitOf name}-programs" (lib.mapAttrs (_: lib.getExe) instance.programs)
+          );
           # The unit's credentials.
           secretsDirectory = "%d";
         };
@@ -429,8 +432,8 @@ let
                   Group = unit;
                   WorkingDirectory = instance.stateDirectory;
                   ReadWritePaths = [ instance.stateDirectory ];
-                  # A worker may compile code while it runs.
-                  MemoryDenyWriteExecute = instance.worker == null;
+                  # A program may compile code while it runs.
+                  MemoryDenyWriteExecute = instance.programs == { };
                   RestrictAddressFamilies = [
                     "AF_INET"
                     "AF_INET6"
