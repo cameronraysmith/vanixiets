@@ -431,6 +431,34 @@ Every step is the operator's, and each merge lands through a pull request; run e
 
 `services.fleet-services-trust` imports the root into a darwin host's System keychain by its common name; whether it imports both certificates of the overlap is checked at the first rotation, and it affects only browsers on darwin, not any `ntfy.sciexp.internal` client.
 
+## Logs of web requests
+
+Two web servers log the requests for our sites: Caddy on cinnabar, for the sites inside the mesh, and nginx on magnetite, which also answers Caddy for the sites that run there.
+The part of an address after its `?` can hold private words, such as what a reader typed or the code of a sign-in.
+So in the lines for requests, both servers log an address only up to the first `?` or `#`.
+The time, the client's address, the method, the path and the status are kept.
+nginx's lines also have the `Referer`, cut in the same way, and the name of the browser; Caddy's have no headers at all, because programs also send keys and the text of messages in them.
+`modules/nixos/caddy-logs.nix` and `modules/nixos/nginx-logs.nix` set this.
+
+| Log | Where | Kept for |
+|---|---|---|
+| Caddy, each request for a site | cinnabar, `/var/log/caddy/access-<name of the site>.log`; the earlier days beside it, compressed | 30 days |
+| Caddy, each request that it could not answer, for example because nginx was down | cinnabar, `journalctl -u caddy` | as long as the journal |
+| nginx, each request | magnetite, `journalctl -u nginx` | as long as the journal |
+| nginx, errors | magnetite, `journalctl -u nginx` | as long as the journal |
+
+Some sites are not logged, such as the front page and the files beside totum's questions, because nobody needs a record of who visits the front page, and whoever knows the address of a file can open it.
+
+Caddy begins a new file for a site each midnight (UTC), and `systemd-tmpfiles-clean.timer` removes each file that was last written more than 30 days ago, also those of a site that no longer exists.
+A line can stay longer, up to 60 days, on a site that is rarely visited: if Caddy restarts on the day of a visit and nobody asks for the site again that day, its file stays in use until the next visit.
+cinnabar also makes snapshots of its disk, and they keep a removed file for up to another month.
+
+nginx's error lines have no format that could be set, and each of them contains the whole request and `Referer`, with what follows the `?`.
+nginx writes one whenever the program behind a site does not answer in time.
+The servers of ironstar, totum, the books and the sign-in server Rauthy leave these lines out with `error_log stderr crit`.
+For ironstar, totum and the books, the status 502 or 504 in the line of the request still shows such a failure; nginx logs no requests for Rauthy.
+For magnetite's other sites, such as nixbot, Gitea and Kanidm, they are still written.
+
 ## Reading alerts
 
 An alert's title is `[FIRING] <alert> <host>` or `[RESOLVED] <alert> <host>`; an alert that carries no host, such as `RuleSignalMissing` for a whole selector, `AlertBudgetExceeded`, `WeeklyPipelineTest` or `PullRequestQueueWaitBurn`, has no host in its title, and `StoreQueryFailing` names the database that stopped answering in the host's place, as in `[FIRING] StoreQueryFailing devloop`.

@@ -72,6 +72,14 @@
           class = "medium";
           measured = false;
         };
+        vm-test-evaluates-log-addresses = {
+          class = "small";
+          measured = false;
+        };
+        vm-test-evaluates-log-addresses-unfiltered = {
+          class = "small";
+          measured = false;
+        };
         vm-test-evaluates-matrix-public-paths.class = "small";
         vm-test-evaluates-mglru-off = {
           class = "small";

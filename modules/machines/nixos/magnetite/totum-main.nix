@@ -311,6 +311,9 @@ in
           server = host: {
             enableACME = true;
             forceSSL = true;
+            # A lower level would log the whole address, with what a reader
+            # typed, whenever totum does not answer.
+            extraConfig = "error_log stderr crit;";
             locations."/" = {
               proxyPass = "http://127.0.0.1:${toString port}";
               recommendedProxySettings = false;

@@ -91,6 +91,8 @@ in
             imports = [
               self.modules.nixos.base-web-reach
               self.modules.nixos.rauthy
+              # It imports nginx-logs, so each request that a virtual host does not
+              # log elsewhere is in the journal, as on the fleet's servers.
               self.modules.nixos.books
               self.modules.nixos.ironstar-stage-address
               (meshInterface "server")
@@ -148,9 +150,6 @@ in
               };
             };
             services.nginx = {
-              # As srvos sets it on the fleet's servers: every request a virtual
-              # host does not log elsewhere is in the journal.
-              commonHttpConfig = "access_log syslog:server=unix:/dev/log;";
               virtualHosts.other = {
                 default = true;
                 locations."/".return = "200 other";

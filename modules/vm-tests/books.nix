@@ -13,6 +13,7 @@ let
     base-web-reach
     book-previews
     books-front
+    caddy-logs
     ;
   frontPage = config.flake.modules.nixos.homepage;
   serving = config.flake.modules.nixos.books;
@@ -168,6 +169,7 @@ in
             cinnabar = {
               imports = [
                 books-front
+                caddy-logs
                 (onMesh "cinnabar")
               ];
               networking.interfaces.eth1.ipv6.addresses = [

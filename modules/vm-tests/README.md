@@ -55,6 +55,8 @@ nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.log-addresses                # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.log-addresses-unfiltered     # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ntfy-restart                 # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
@@ -369,6 +371,13 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.sciexp.internal`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
+
+### `log-addresses`
+
+`log-addresses`, a small test not yet measured, runs cinnabar's Caddy in front of magnetite's nginx in two systemd-nspawn containers and searches their logs for a word that stood in an address after the `?`.
+`log-addresses-unfiltered` is the same without the modules that cut the addresses, and passes only when the marked words are in all four logs.
+What they establish: the header of `modules/vm-tests/log-addresses.nix`.
+Run both before merging a change to `nixos/caddy-logs.nix`, to `nixos/nginx-logs.nix` or to the version of Caddy or nginx.
 
 ### `fleet-alert-switch`
 
