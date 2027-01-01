@@ -190,9 +190,12 @@ in
                     ];
                   }
                   {
+                    # The table as if sending were on, so that a wrong row is
+                    # found while flake.lib.sendToLangfuse is off.
                     assertions = [
                       {
-                        assertion = !flakeLib.observabilityHosts.${machine.name}.langfuse || agentTelemetry;
+                        assertion =
+                          !flakeLib.observabilityHostsSendingToLangfuse.${machine.name}.langfuse || agentTelemetry;
                         message = "otel-collector agent on ${machine.name}: flake.lib.observabilityHosts sets langfuse without collect and agentTelemetry; Langfuse is fed by the agent-session collector (agent-session-telemetry design D16).";
                       }
                     ];
@@ -278,9 +281,12 @@ in
 
                 config = lib.mkMerge [
                   {
+                    # The table as if sending were on, so that a wrong row is
+                    # found while flake.lib.sendToLangfuse is off.
                     assertions = [
                       {
-                        assertion = !flakeLib.observabilityHosts.${machine.name}.langfuse || agentTelemetry;
+                        assertion =
+                          !flakeLib.observabilityHostsSendingToLangfuse.${machine.name}.langfuse || agentTelemetry;
                         message = "otel-collector agent on ${machine.name}: flake.lib.observabilityHosts sets langfuse without collect and agentTelemetry; Langfuse is fed by the agent-session collector (agent-session-telemetry design D16).";
                       }
                     ];
