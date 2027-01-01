@@ -47,7 +47,7 @@ They get no security updates by this way meanwhile, and the next release grows.
 3. Read the list. Its first line names the release's number, the same as on the dashboard, and its commit.
    Below it stands every commit the release adds to the current one, the newest first.
    Updates made by Renovate and the flake updater come last, and only the newest 15 of them are shown.
-   If a line starts with `CHANGES KEYS OR WHO MAY RELEASE`, look at the changes to the files it names before you go on.
+   If a line there speaks of keys, signers and hosts, do what [Lines about keys and signers](#lines-about-keys-and-signers) says before you go on.
 4. Type `yes`. Anything else stops, with nothing signed.
 5. Enter the key's FIDO2 PIN when asked, not its PIV or OpenPGP one, and touch the key when it blinks. The PIN is asked for twice: to read the key, and to sign.
 
@@ -60,6 +60,34 @@ magnetite waits for a publication that follows a merge, and for up to ten minute
 A release covers every merge up to its commit. You cannot leave one out of the middle.
 You may skip merges at the end by naming an older commit, but never one older than the current release.
 If the build service is down, or a commit is still building, that commit is not offered.
+
+### Lines about keys and signers
+
+Before every release, `just release` compares the keys, signers and hosts of the new commit with those of the current release.
+It prints nothing when they are equal and no file that holds them has changed.
+Otherwise one or more of these lines stand under the list of commits:
+
+| Line | Meaning | Do |
+|---|---|---|
+| `CHANGES KEYS OR WHO MAY RELEASE: <names>` | Each name is `sops/` or `vars/`, where some file changed, or a value that is different, new or gone, such as `fleetConvergence.signers`, whichever file sets it. Any change under `sops/` and `vars/` counts, because those files are encrypted and cannot be compared by meaning. After ten names the line gives only the number of the others. | Find the commit that made each change, and release only if you know why it was made. |
+| `<files> changed; the keys, signers and hosts are the same, the rest of the change is for review` | A file that holds these values changed, and the values are equal in both commits. What was not compared is the functions, which also decide what a server accepts, and the texts that only explain a value. | Read the changes to these files as you would any other. |
+| `CHANGES KEYS OR WHO MAY RELEASE: could not be compared (<reason>): <files>` | The values are unknown, because Nix could not evaluate one of the two commits, was not done after two minutes, or is missing. When none of the files that usually hold the values changed, the line ends in `; no file that usually holds them changed` instead of naming files. | Remove the cause and run the command again, or read the changes yourself. If the reason is an error in the new commit itself, do not release it: the servers could not evaluate it either. |
+
+To see the changes to the files that usually hold these values, in a clone of `sciexp/vanixiets` with the two commits that the list names:
+
+```bash
+git diff <current release's commit> <new commit> -- sops vars modules/lib/fleet-convergence.nix 'modules/home/users/*/meta.nix'
+```
+
+If this shows nothing for a value that the line names, another file sets it: look through the whole difference, without the paths.
+
+The values compared are those of `flake.lib.fleetConvergence` and every user's `meta`.
+They include settings that are neither a key nor a signer, such as the time limit for running builds, and the names of functions, so a changed setting or a new function prints the first line too.
+The comparison takes a few seconds, and up to a minute when Nix has to download the flake's inputs.
+
+These lines do not cover everything that decides which release a server accepts.
+`modules/system/fleet-convergence.nix` computes a part of it for each server from these values, and a change to that file alone prints no line.
+The machine checks, which a commit has to pass before it is proposed, compare what each server's configuration accepts with the signers in `flake.lib.fleetConvergence`.
 
 To see the current release:
 
