@@ -25,6 +25,7 @@ let
   inherit (config.flake.lib)
     books
     fleet
+    homepage
     hosts
     mesh
     nixbotSecretPaths
@@ -71,12 +72,15 @@ in
       gcroots = "/nix/var/nix/gcroots";
       main = lib.removePrefix gcroots "${books.roots}/checks.x86_64-linux";
       previews = lib.removePrefix gcroots books.previews;
+      inherit (config.vanixiets.books) sites;
+      linesFor = line: lib.concatStrings (lib.mapAttrsToList line sites);
       # The link under gcroots that a host name stands for, for any other name none.
       checkOf = from: to: ''
         map ${from} ${to} {
           default "/.no-book";
           "docs.${books.zone}" "${main}.site";
           "portal.${books.zone}" "${main}.site-portal";
+          ${linesFor (name: site: ''"${name}" "${lib.removePrefix gcroots site.root}";'' + "\n")}
           "~^docs\.(?<name>[a-z0-9-]+)\.${zone}$" "${main}.site-$name";
           "~^docs\.pr-(?<pr>[0-9]+)\.orbifold\.${zone}$" "${previews}/pr-$pr/site";
           "~^docs\.pr-(?<pr>[0-9]+)\.(?<name>[a-z0-9-]+)\.${zone}$" "${previews}/pr-$pr/site-$name";
@@ -98,9 +102,33 @@ in
       '';
     in
     {
+      options.vanixiets.books.sites = lib.mkOption {
+        default = { };
+        description = "Sites at names other than `docs.<name>.${books.zone}`, keyed by the name.";
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options = {
+              root = lib.mkOption {
+                type = lib.types.strMatching "${gcroots}/.+";
+                description = "The garbage collector's root link whose build is shown.";
+              };
+              check = lib.mkOption {
+                type = lib.types.strMatching "site[a-z0-9-]*";
+                description = "The name that the build must have; any other is not shown.";
+              };
+              logged = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = "Whether nginx writes a request for the site into the journal.";
+              };
+            };
+          }
+        );
+      };
+
       # nixbot keeps a root link for builds of the default branch, never for a
       # pull request, and for a further branch only by such a rule.
-      assertions = [
+      config.assertions = [
         {
           assertion = lib.all (rule: !rule.registerGCRoots) (
             lib.attrValues (config.services.nixbot.branches or { })
@@ -109,15 +137,24 @@ in
         }
       ];
 
-      services.nginx = {
+      config.services.nginx = {
         enable = true;
         appendHttpConfig =
           checkOf "$host" "$vanixiets_book"
           + checkOf "$arg_domain" "$vanixiets_asked_book"
           + ''
+            map $host $vanixiets_logged {
+              default 1;
+              ${linesFor (name: site: lib.optionalString (!site.logged) ''"${name}" 0;'' + "\n")}
+            }
             map "$vanixiets_book $realpath_root" $vanixiets_within {
               default "/.no-book";
               "~[./](?<check>site[a-z0-9-]*) /nix/store/[a-z0-9]{32}-\k<check>$" "";
+              ${linesFor (
+                _: site:
+                ''"~^${lib.escapeRegex (lib.removePrefix gcroots site.root)} /nix/store/[a-z0-9]{32}-${site.check}$" "";''
+                + "\n"
+              )}
             }
             map $vanixiets_within$realpath_root $vanixiets_build {
               "~^/nix/store/(?<build>[a-z0-9]{32})-" $build;
@@ -144,6 +181,9 @@ in
           # `deny` guard as any other; a `return` would come before them.
           extraConfig = ''
             ${cinnabarOnly}
+            access_log syslog:server=unix:/dev/log combined if=$vanixiets_logged;
+            # A lower level would name the file that a request failed on.
+            error_log stderr crit;
             disable_symlinks on from=$document_root;
             set $vanixiets_asked $uri;
             set $vanixiets_there "";
@@ -151,6 +191,9 @@ in
               set $vanixiets_there yes;
             }
             if (-f $document_root$vanixiets_within''${uri}index.html) {
+              set $vanixiets_there yes;
+            }
+            if (-f $document_root$vanixiets_within$uri.html) {
               set $vanixiets_there yes;
             }
             if ($vanixiets_unchanged) {
@@ -161,7 +204,8 @@ in
             "/" = {
               # A link that leads to no build of that name gives a prefix that no
               # build has, so nothing is found there.
-              tryFiles = "$vanixiets_within$uri $vanixiets_within\${uri}index.html =404";
+              # A page `about.html` also answers at /about.
+              tryFiles = "$vanixiets_within$uri $vanixiets_within\${uri}index.html $vanixiets_within$uri.html =404";
               extraConfig = ''
                 error_page 404 /404.html;
                 charset utf-8;
@@ -187,7 +231,7 @@ in
         };
       };
 
-      networking.firewall.interfaces.${mesh.interface.nixos}.allowedTCPPorts = [ books.port ];
+      config.networking.firewall.interfaces.${mesh.interface.nixos}.allowedTCPPorts = [ books.port ];
     };
 
   # nixbot keeps no link for the build of a pull request, but writes it down.
@@ -259,6 +303,12 @@ in
             ask http://${upstream}/known
           }
         '';
+        # A request that fails is an error of the default log, with the address
+        # that sent it. The front page keeps no record of a visit at all.
+        logFormat = ''
+          level ERROR
+          exclude http.log.error.homepage
+        '';
         virtualHosts = {
           # Caddy finds no certificate for a site named docs.*.<zone>, whose
           # wildcard is not the first label, so this one has no name and takes
@@ -282,6 +332,22 @@ in
             logFormat = "output discard";
             extraConfig = ''
               tls internal
+              reverse_proxy ${upstream}
+            '';
+          };
+        }
+        # The front page.
+        // {
+          ${homepage.stage} = {
+            serverAliases = [ homepage.production ];
+            listenAddresses = [ cinnabar.address ];
+            logFormat = null;
+            extraConfig = ''
+              log homepage {
+                output discard
+              }
+              tls internal
+              respond /known 404
               reverse_proxy ${upstream}
             '';
           };

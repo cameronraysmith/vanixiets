@@ -4,8 +4,9 @@
 # ignores names outside the fleet's zones and the host's own name. It
 # finds exactly one problem in each mutant: a second address for a name
 # (the conflicting-address case), a missing name, a moved address, a stray
-# name, and a site's name and the bare site domain, which only the resolvers
-# answer.
+# name, a site's name and the bare site domain, which only the resolvers
+# answer, and a name of flake.lib.exactRecords among the entries of a host
+# that must not have it.
 #
 # Per-host facts are asserted by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check, which already evaluates the
@@ -94,6 +95,12 @@
         siteName = {
           hosts = exact // {
             "fd09::4" = [ "app.${siteDomain}" ];
+          };
+          problems = 1;
+        };
+        exactRecord = {
+          hosts = exact // {
+            "fd09::4" = [ (lib.head self.lib.exactRecords).name ];
           };
           problems = 1;
         };

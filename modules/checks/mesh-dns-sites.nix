@@ -2,14 +2,17 @@
 # settings (flake.lib.meshDnsAnswers, modules/nixos/mesh-dns.nix) answers the
 # site domain and every name under it with the site host's mesh address, except
 # a name that has a record of its own, and sends no question about them on.
+# Of a name in `exactRecords` it answers the address alone: its mail record and
+# a name below it come from elsewhere.
 #
 # The records are fixtures, one of them under the site domain. A second dnsmasq
 # stands in for quad9 and answers every name, so a question that was sent on
 # comes back with that server's address. A name that only ends like the site
 # domain is asked too, to show that such a question is seen.
 #
-# Each mutant lacks one setting and must fail: the wildcard, the `local` line,
-# and the record under the site domain.
+# Each mutant must fail: three lack a setting, the wildcard, the `local` line or
+# the record under the site domain, and one answers the exact name as a mesh web
+# service's.
 { self, lib, ... }:
 {
   perSystem =
@@ -25,11 +28,16 @@
         name = "machine.${fleet.siteDomain}";
         address = "fd09::2";
       };
+      exact = {
+        name = "exact.example.org";
+        address = "fd09::3";
+      };
       answers =
         records:
         self.lib.meshDnsAnswers {
           inherit records;
           webRecords = [ ];
+          exactRecords = [ exact ];
         };
       settings = answers [
         member
@@ -43,6 +51,15 @@
           local = lib.remove "/${fleet.siteDomain}/" settings.local;
         };
         no-record = answers [ member ];
+        exact-as-service = self.lib.meshDnsAnswers {
+          records = [
+            member
+            machine
+            exact
+          ];
+          webRecords = [ exact ];
+          exactRecords = [ ];
+        };
       };
       configFile =
         name: value:
@@ -53,6 +70,7 @@
         A = "192.0.2.1";
         AAAA = "2001:db8::1";
       };
+      mail = "10 mail.example.org.";
       # name, question, expected answer
       questions = [
         "${fleet.siteDomain} AAAA ${siteAddress}"
@@ -64,6 +82,10 @@
         "${machine.name} A none"
         "${member.name} AAAA ${member.address}"
         "not${fleet.siteDomain} A ${elsewhere.A}"
+        "${exact.name} AAAA ${exact.address}"
+        "${exact.name} MX ${mail}"
+        "below.${exact.name} A ${elsewhere.A}"
+        "below.${exact.name} AAAA ${elsewhere.AAAA}"
       ];
     in
     lib.optionalAttrs (system == "x86_64-linux") {
@@ -107,7 +129,10 @@
             }
 
             serve ${
-              configFile "elsewhere" { address = map (address: "/#/${address}") (lib.attrValues elsewhere); }
+              configFile "elsewhere" {
+                address = map (address: "/#/${address}") (lib.attrValues elsewhere);
+                mx-host = "${exact.name},mail.example.org,10";
+              }
             } 5400
             elsewhere=$server
 

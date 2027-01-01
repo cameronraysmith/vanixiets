@@ -18,6 +18,10 @@
 # AnswerNewQuestion calls AnswerQuestionWithLORecord first). The resolvers stay:
 # phones have no hosts file and ask them, and every other name still goes there.
 #
+# Only the Macs get the names of flake.lib.exactRecords. systemd-resolved holds
+# itself authoritative for every record type of a name in the file, so on NixOS
+# the domain's mail records would vanish.
+#
 # NixOS writes `networking.hosts`; darwin writes `vanixiets.hosts`
 # (modules/darwin/etc-hosts.nix), which activation splices into /etc/hosts.
 # A NixOS host leaves out its own `fqdnOrHostName`, which NixOS already maps
@@ -30,8 +34,9 @@
 # holds each machine's entries to the records. Its judge reads both sides
 # as name -> addresses, independently of hostsOf's address -> names
 # grouping. Every name under one of the fleet's zones, and every
-# name in flake.fleet.webServices, must map to exactly the records' addresses, so a
-# missing name, a moved or added address and a stray name all fail. A NixOS
+# name in flake.fleet.webServices and flake.lib.exactRecords, must map to exactly
+# the addresses its class gets, so a missing name, a moved or added address and a
+# stray name all fail. A NixOS
 # host's own fqdnOrHostName is not judged.
 # checks.x86_64-linux.mesh-hosts-obligations runs the judge over fixtures.
 # The machine checks already evaluate each configuration, so the obligation
@@ -40,18 +45,23 @@
 { config, lib, ... }:
 let
   inherit (config.flake.lib)
+    exactRecords
     fleet
     meshRecords
     webServices
     ;
 
   records = meshRecords;
+  darwinRecords = records ++ exactRecords;
   hostsOf = records: lib.mapAttrs (_: map (r: r.name)) (lib.groupBy (r: r.address) records);
 
   # A web service's name is judged whatever its reach: one opened to everyone
   # must have left the hosts entries.
   isMeshName =
-    name: lib.any (zone: lib.hasSuffix ".${zone}" ".${name}") fleet.zones || webServices ? ${name};
+    name:
+    lib.any (zone: lib.hasSuffix ".${zone}" ".${name}") fleet.zones
+    || webServices ? ${name}
+    || lib.any (record: record.name == name) exactRecords;
   addressesByName =
     pairs:
     lib.mapAttrs (_: ps: lib.sort lib.lessThan (lib.unique (map (p: p.address) ps))) (
@@ -90,7 +100,7 @@ let
       if isDarwin then
         if hostConfig ? vanixiets.hosts then
           mismatches {
-            inherit records;
+            records = darwinRecords;
             inherit (hostConfig.vanixiets) hosts;
           }
         else
@@ -117,6 +127,6 @@ in
     };
 
   flake.modules.darwin.mesh-hosts = {
-    vanixiets.hosts = hostsOf records;
+    vanixiets.hosts = hostsOf darwinRecords;
   };
 }

@@ -56,6 +56,9 @@
         # modules/machines/nixos/magnetite/ironstar-stage.nix, reached through
         # cinnabar's caddy.
         (meshOnly "ironstar-stage")
+        # modules/nixos/homepage.nix, files that the server of the books shows,
+        # reached through cinnabar's caddy.
+        (meshOnly "homepage")
         # modules/nixos/kanidm.nix
         (https "kanidm" [ "accounts.scientistexperience.net" ])
         # modules/nixos/matrix.nix: the homeserver behind nginx, and its
