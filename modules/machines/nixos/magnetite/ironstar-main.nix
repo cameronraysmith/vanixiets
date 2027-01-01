@@ -38,6 +38,7 @@ in
           client = "ironstar";
           clientSecret = "rauthy-main-client-ironstar";
           admin = config.vanixiets.rauthy.main.administratorId;
+          accountPage = "https://auth.scientistexperience.net/auth/v1/account";
         };
       };
 

@@ -24,7 +24,7 @@ class Guest(browser.Person):
 
     def enter(self, press="Passkey", at=MAIN):
         """Sign in to ironstar; `press` is Rauthy's button on the way, or None."""
-        self.page.goto(f"{at}/sign-in")
+        self.page.goto(f"{at}/")
         self.button("Sign in").click()
         if press:
             self.page.wait_for_url(AT_RAUTHY)
@@ -36,6 +36,26 @@ class Guest(browser.Person):
         """What the page /you shows as code: the person's number, then the accounts at Rauthy."""
         self.page.goto(f"{at}/you")
         return self.page.locator("main code").all_inner_texts()
+
+    def called(self, at=MAIN):
+        """What the account menu in the bar says of whoever is signed in."""
+        self.page.goto(f"{at}/you")
+        # It shows a letter, and has its name for screen readers only.
+        self.page.get_by_role("button", name="Your account").click()
+        return self.page.locator(".bar-who").inner_text()
+
+    def sign_out_here(self, at=MAIN):
+        """Sign out of ironstar by its account menu, and stay on the page that says so."""
+        self.page.goto(f"{at}/")
+        self.page.get_by_role("button", name="Your account").click()
+        self.button("Sign out").click()
+        self.page.wait_for_url(f"{at}/signed-out")
+
+    def sign_out_there(self):
+        """Go on from that page to Rauthy's, and sign out there too."""
+        self.page.locator("a", has_text="Sign out at").click()
+        self.button("Logout").click()
+        self.page.wait_for_url(lambda url: "/oidc/logout" not in url)
 
     def ask_to_give(self, number):
         """Press Give for the right to use ironstar, up to Rauthy's page."""

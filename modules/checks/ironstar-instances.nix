@@ -87,6 +87,7 @@
                 issuer = "https://auth.example.org/auth/v1/";
                 clientSecret = "rauthy-main-client-ironstar";
                 admin = "abc123";
+                accountPage = "https://auth.example.org/auth/v1/account";
               };
             };
             trial = {
@@ -349,6 +350,19 @@
               && environment.IRONSTAR_ADDRESS == "https://ironstar.example.org"
               && environment.IRONSTAR_SIGN_IN_SECRET_FILE == "%d/client";
             message = "the program does not get the settings for signing in";
+          }
+          {
+            assertion =
+              environment.IRONSTAR_SIGN_IN_ACCOUNT_PAGE == "https://auth.example.org/auth/v1/account"
+              && !(trialEnvironment ? IRONSTAR_SIGN_IN_ACCOUNT_PAGE);
+            message = "the account page is not exactly where it is set";
+          }
+          {
+            assertion = lib.all (client: lib.elem "profile" client.scopes && lib.elem "email" client.scopes) [
+              registered.ironstar
+              registered.ironstar-trial
+            ];
+            message = "ironstar may not ask its server for name and email address";
           }
           {
             assertion =
