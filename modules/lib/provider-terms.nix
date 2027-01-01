@@ -136,5 +136,31 @@
         "Any other OpenRouter model is unclassified."
       ];
     };
+
+    stencil = {
+      class = "not-training-unverified";
+      models = [
+        "anthropic/claude-opus-5-6"
+        "jev-1.16.0"
+      ];
+      sources = [
+        {
+          title = "Stencil Privacy Policy, §3 'AI Features and Model Training' (effective 2026-12-24)";
+          url = "https://stencil.so/legal/privacy";
+          read = "2027-01-01";
+        }
+        {
+          title = "Stencil models, data retention per model";
+          url = "https://stencil.so/models";
+          read = "2027-01-01";
+        }
+      ];
+      notes = [
+        "§3 reads: 'We may use Content to improve the Services and to train or fine-tune models unless you opt out in your account settings.' Whatever the setting, content submitted as feedback or flagged for safety review may be used to improve abuse detection."
+        "The class rests on the training setting being off on every logged-in account, which has not been verified."
+        "The models page lists Spotlight and Jev with zero data retention and Claude Opus 5.6 with 30 days; web search goes to Parallel."
+        "Any other Stencil model is unclassified."
+      ];
+    };
   };
 }

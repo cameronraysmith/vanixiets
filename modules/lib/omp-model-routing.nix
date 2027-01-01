@@ -9,8 +9,9 @@
 #   the model of an advisor declared off;
 # - task.perCallModelAllow is not empty while task.perCallModel is not off;
 # - no terms entry accepts a use beyond those exceptions;
-# - a list entry on a training provider is reached only after a usage limit,
-#   and its model keys an empty list;
+# - no error but a usage limit reaches a list entry on a training provider,
+#   and its model keys an empty list (retry.usageAwareFallback, which this
+#   does not judge, also reaches the entry before a turn, at the reserve);
 # - the list of a role on a training provider is empty;
 # - a zero-retention model carries its terms' routing block;
 # - every required role has a list of its own;
@@ -19,9 +20,9 @@
 # - live.endpoint is an http URL on a host a local terms entry lists, with no
 #   live.apiKey;
 # - no endpoint the terms table cannot class is declared;
-# - Stencil Spotlight is off: models.noSpotlight true,
-#   spotlight.experiment.enabled false, both compaction method orders declared
-#   without spotlight, and no models.yml provider named stencil.
+# - Stencil Spotlight is off, unless allowSpotlight is set: models.noSpotlight
+#   true, spotlight.experiment.enabled false, both compaction method orders
+#   declared without spotlight, and no models.yml provider named stencil.
 #
 # The function reads modelRoles, retry.fallbackChains, task.agentModelOverrides,
 # task.agentPrewalk/agentPrewalkAuto/agentAdvisor, task.perCallModelAllow,
@@ -134,7 +135,7 @@ let
     else
       null;
 
-  # The settings that keep Spotlight off, which the omp home module also
+  # The settings that turn Spotlight on or off, which the omp home module also
   # writes to the PI_CONFIG_FILES overlay.
   spotlightPaths = [
     [
@@ -177,6 +178,9 @@ let
       # workers): retry.fallbackOn may then be "any" while a list holds a
       # training entry.
       allowTrainingFallbackOnAnyError ? false,
+      # Set by the interactive homes: session content may then go to Stencil
+      # Spotlight, at its default endpoint only (spotlight.url stays refused).
+      allowSpotlight ? false,
     }:
     let
       roles = settings.modelRoles or { };
@@ -586,8 +590,8 @@ let
         selector:
         lib.any (r: !(r ? error) && classOf r.provider r.model == "training") (resolve [ ] selector);
 
-      # A list entry on a training provider is reached only after a usage
-      # limit: other errors retry on the same model, and a usage limit walks
+      # Of errors, only a usage limit reaches a list entry on a training
+      # provider: other errors retry on the same model, and a usage limit walks
       # the list instead of waiting for its reset.
       fallbackGateProblems = optionals (lib.any (s: reachesTraining s.selector) chainSites) (
         optional (!allowTrainingFallbackOnAnyError && (settings.retry.fallbackOn or null) != "usage-limit")
@@ -669,7 +673,8 @@ let
           ) providers
         );
 
-      # Spotlight is off on every path that can send it session content.
+      # Without allowSpotlight, Spotlight is off on every path that can send
+      # it session content.
       # spotlightAllowed (src/spotlight/access.ts) gates compaction, find
       # ranking, shaping and omp spot, except for a session on provider
       # stencil. The compaction defaults name spotlight
@@ -684,7 +689,7 @@ let
           [ "compaction.${key}: unset, so omp's default, which names spotlight, applies" ]
         else
           optional (elem "spotlight" order) "compaction.${key}: names spotlight, which ranks session content with Stencil Spotlight";
-      spotlightProblems =
+      spotlightProblems = optionals (!allowSpotlight) (
         optional ((settings.models.noSpotlight or null) != true)
           "models.noSpotlight: must be declared true, or compaction, find ranking and omp spot send session content to Stencil Spotlight under any Stencil credential"
         ++
@@ -694,7 +699,8 @@ let
         ++ methodOrderProblems "idleMethodOrder"
         ++
           optional (providers ? stencil)
-            "models.providers.stencil: a session on provider stencil may call Stencil Spotlight whatever models.noSpotlight says";
+            "models.providers.stencil: a session on provider stencil may call Stencil Spotlight whatever models.noSpotlight says"
+      );
     in
     unique (
       siteProblems

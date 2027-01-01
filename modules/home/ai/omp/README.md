@@ -54,6 +54,28 @@ Bitwarden is installed by hand in each Helium profile.
 Force-installing it would need a macOS configuration profile that has to be approved manually.
 Helium also ignores extension update URLs that do not go through its proxy on Macs not enrolled in MDM.
 
+## omp pass
+
+The `ai` aggregate uses an omp pass (provider `stencil`) in four ways:
+
+- **Spotlight** ranks tool output, `find` candidates and old context in every session, whichever provider serves the model, so parts of every session go to Stencil.
+- **Jev** (`modelRoles.judge`) answers the judge role's questions; Jev through OpenRouter is its fallback.
+- **Web search** needs no setting: omp's list starts with Parallel, which goes through Stencil while there is a Stencil login and no Parallel key.
+- **Claude Opus 5.6** is the fallback of the Opus roles and of `smol`. omp moves to it before a turn once every Claude account has at most `retry.usageReservePct` (5) percent of a 5-hour or weekly limit left, and goes back once one has more.
+
+When the pass is used up or has no login, the Opus roles go on to Gemini Neon through Google AI Ultra, if that is signed in and has quota.
+Google may train on what Neon is sent (`flake.lib.providerTerms`), and this can happen while the Claude accounts still have their last 5 percent.
+If Neon is unavailable too, the session stays on Claude and uses that remainder.
+
+On each host, sign in once with `/login stencil`, and turn model training off in the Stencil account's settings.
+An API key in place of the login works too, but omp cannot read the pass's usage with one before a turn.
+Without a login, Spotlight's shaping falls back to rules without ranking, and the fallback lists skip the pass.
+
+`auth.accountPolicies` names accounts by email address, so it is not declared here; activation keeps what `omp config set auth.accountPolicies '<json>'` wrote.
+A `reservePct` there replaces the 5 percent for that account.
+
+The Omnigent worker homes have no Stencil login and keep Spotlight off.
+
 ## Antigravity CLI provider
 
 omp's `antigravity-cli` provider is disabled (`disabledProviders` in the shared settings), and `flake.lib.providerTerms` classes it as a provider whose terms allow training and human review, so omp is installed unwrapped and does not run agy.
