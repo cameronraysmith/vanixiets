@@ -11,7 +11,7 @@ writeShellApplication {
   text = builtins.readFile ./wifi-link-watchdog.sh;
   meta = {
     description = "Reconnect a Wi-Fi interface through NetworkManager when its gateway stops answering";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "wifi-link-watchdog";
   };
 }

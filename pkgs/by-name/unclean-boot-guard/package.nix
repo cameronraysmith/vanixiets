@@ -15,7 +15,7 @@ if stdenv.hostPlatform.isLinux then
     {
       meta = {
         description = "Record how each boot ended and hold work after repeated unclean ends";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "unclean-boot-guard";
         platforms = lib.platforms.linux;
       };

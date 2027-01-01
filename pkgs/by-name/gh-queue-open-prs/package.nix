@@ -18,7 +18,7 @@ let
     passthru.tests.cases = callPackage ./test.nix { };
     meta = {
       description = "Report required-check status for open PRs and authorize the merge queue";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "gh-queue-open-prs";
     };
   };

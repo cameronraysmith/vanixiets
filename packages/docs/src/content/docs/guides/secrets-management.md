@@ -22,7 +22,10 @@ The two YubiKey root keys and the recovery key read every file of both; every ot
 
 **The legacy tree** (`.sops.yaml` and `secrets/`) carries the secrets that are not clan vars.
 
-- **Home-manager user secrets:** `secrets/home-manager/users/<user>/secrets.yaml`, set as `sops.defaultSopsFile` in `modules/home/users/<user>/default.nix`. Each home decrypts them with its own home key, generated in that account on that host and held nowhere else: `~/.config/sops/age/keys.txt` on a Mac (`modules/home/base/sops.nix`), `~/.config/sops/age/home.txt` for crs58 on stibnite.
+- **Home-manager user secrets:** `secrets/home-manager/users/<user>/secrets.yaml`, set as `sops.defaultSopsFile` by `mkUserContent` (`modules/home/users/lib.nix`).
+- **Home keys:** each home decrypts its secrets with its own key, generated in that account on that host.
+  - On a Mac: `~/.config/sops/age/keys.txt` (`modules/home/base/sops.nix`).
+  - For crs58 on stibnite: `~/.config/sops/age/home.txt`.
 - **Bridge keys:** on NixOS, `hm-sops-bridge` delivers crs58's NixOS home key from `secrets/bridge/crs58-age-key.enc`, which is encrypted to the NixOS machine keys, the root keys and the recovery key, so NixOS homes need no hand-placed `keys.txt`. The key was generated straight into that file and exists nowhere else.
 - **Operator credentials:** `secrets/shared.yaml` (forge, DNS and cache credentials), read by `just` recipes. Only the root keys and the recovery key can read it.
 - **Cluster secrets:** `secrets/clusters/local/`, read by the local k3d cluster's key `&k3d-local`, which a run takes from the person's Bitwarden vault.
@@ -38,6 +41,7 @@ The flake check `checks.x86_64-linux.sops-correspondence` keeps the public keys 
 - a key whose entry declares `reads` against exactly those files.
 
 NixOS hosts also fail evaluation when a bridge key they use is not encrypted to them.
+`sops-correspondence` is built on x86_64 Linux, so a Mac without a Linux builder cannot build it; nixbot builds it for every pull request.
 `just secrets keys` writes a page of all recorded keys to `logs/keys.md`; it is not committed, because it is derived and would go stale.
 
 ## Clan vars
@@ -56,13 +60,13 @@ clan vars get <machine> openssh/ssh.id_ed25519.pub
 
 # Check that every var exists, is up to date and is encrypted to its current recipients
 clan vars check <machine>
-
-# Deploy a NixOS machine; uploads its machine key and vars, then activates
-clan machines update <machine>
 ```
+
+Servers take a change by a signed release, and by hand with `just host update-ask <hostname>` ([Releasing](/development/operations/releasing/#deploy-by-hand)).
 
 A command that has to decrypt runs under a root key: put `with-root-key --alone` in front of it.
 `clan vars generate` needs one for a generator that depends on a secret, such as a certificate on the key of its CA.
+If you do not have a root key, ask an administrator to run the command.
 
 Generated secrets are stored encrypted under `vars/`:
 
@@ -104,7 +108,9 @@ In a plain git clone clan still commits.
 
 A darwin host whose machine key exists in the repository (`sops/secrets/<host>-age.key`) needs `/var/lib/sops-nix/key.txt` before its first activation and after any machine-key rotation.
 Without it, sops-nix cannot install the host's secrets and activation fails.
+Installing it takes a root key or the recovery key, so for your own Mac ask an administrator.
 
+Where this flake is a folder of a larger repository, first run `export CLAN_DIR="path:$PWD"` in that folder of a fresh clone ([why](#where-this-flake-is-a-folder-of-a-larger-repository)).
 On stibnite, install it with a root key, from the account that holds one, in a checkout of this repository:
 
 ```bash
@@ -120,6 +126,11 @@ Only the root keys and the recovery key read stibnite's stored machine key, so d
 
 For argentum and rosegold, the hand deploy `just host update-ask <host>` uploads the key before it activates; it needs a root key too, and the fleet deployer uploads no key.
 
+**For a Mac that is not in the private network yet, there is no tried way.**
+The hand deploy reaches a Mac only through that network.
+So the administrator and the Mac's owner settle the way before the key is generated.
+The key never goes by chat or mail in the clear.
+
 `just activate` and `just host darwin <host>` check the key first.
 When the file is missing or holds a different key, they stop before activating and print the expected and found public keys with this command; with `--dry` they print the same message and continue.
 A key file of two identities passes when the first is the expected post-quantum key; the second is the key it replaced, kept for rollbacks.
@@ -129,6 +140,7 @@ The expected keys are in `flake.lib.darwinMachineKeys`.
 
 A home's key on a workstation is generated in that account on that workstation and never leaves it: one key per home and host, recorded in `flake.secretRotation.readerKeys` as `<user>-home-<host>` with its custody.
 It is generated with `age-keygen -pq`, never derived from an SSH key and never copied to another workstation, and the registry records it before any file names it.
+Run these commands in the development shell, whose `age-keygen` knows `-pq`:
 
 ```bash
 mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops/age
@@ -148,6 +160,9 @@ Re-plug the key, or run `udevadm trigger --action=change` on its device, after t
 ## Working with legacy secrets
 
 ```bash
+# On a Mac that was never activated, tell sops first where your key is
+export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt
+
 # Edit a user's home secrets (decrypts, opens $EDITOR, re-encrypts)
 sops secrets/home-manager/users/<user>/secrets.yaml
 
@@ -155,25 +170,24 @@ sops secrets/home-manager/users/<user>/secrets.yaml
 sops -d secrets/home-manager/users/<user>/secrets.yaml >/dev/null && echo ok
 
 # List key names without decrypting
-yq 'del(.sops) | keys' secrets/home-manager/users/<user>/secrets.yaml
+jaq 'del(.sops) | keys' secrets/home-manager/users/<user>/secrets.yaml
 ```
 
-Reference a new secret from the user's home module; `defaultSopsFile` already points at the file:
+Reference a new secret from the user's home module; `mkUserContent` (`modules/home/users/lib.nix`) already points `sops.defaultSopsFile` at the file:
 
 ```nix
-# modules/home/users/<user>/default.nix
-sops = {
-  defaultSopsFile = ../../../../secrets/home-manager/users/<user>/secrets.yaml;
-  secrets.my-new-secret = { };
-};
+# modules/home/users/<user>/default.nix, in the module given to mkUserContent
+sops.secrets.my-new-secret = { };
 # elsewhere: config.sops.secrets.my-new-secret.path
 ```
 
-Name the file with a path literal, never `inputs.self + "/secrets/..."`.
+The registry needs an entry for the new secret too, `flake.secretRotation.secrets."legacy:<file>#<name>"`, as the other secrets in that file have.
+
+Name another file with a path literal, never `inputs.self + "/secrets/..."`.
 A path literal copies only that file into the store, while `inputs.self` makes the secrets manifest depend on the whole repository, so every commit would change every host that carries it.
 An assertion on every host and home (`flake.lib.sourceContextObligations`) fails evaluation, naming the option, when a sops file or a home-manager file source references the repository source that way.
 
-Deploy with `just activate` (darwin, or a standalone home) or `clan machines update <machine>` (NixOS).
+Activate a Mac, or a standalone home, with `just activate`; a server takes the change by a [release](/development/operations/releasing/).
 
 ## Changing recipients and rotating keys
 
@@ -183,21 +197,112 @@ It copies each public half into `.sops.yaml`, the `key.json` files and the regis
 It also writes the table `reencrypt-all` then follows, one `sops rotate` per file, which replaces the readers and renews the data key together.
 Before the result is committed, `compare-reencrypted` opens every file with a reader that stays, given in `REENCRYPTION_RECOVERY_KEY` for that one command, and compares each rotated file with what its version at the parent commit decrypts to.
 It prints counts and file names only.
-For a re-encryption of every file, `with-operator-key replace-keys-and-reencrypt --expect <commit>` makes the keys the repository stores and runs those three programs in order under one passphrase.
-It starts only on the commit it is told to expect, asks for the recovery key at the terminal when the comparison starts, resumes after any stop with the same command, and changes nothing outside the machine (`pkgs/by-name/reader-reencryption/README.md`).
 
-**A machine key:** rotate it with clan (`clan vars generate`, `clan vars fix`, `clan secrets key update`), deploy with `clan machines update <machine>` (NixOS) or install it as [Installing a darwin host's machine key](#installing-a-darwin-hosts-machine-key) says and then `just activate` (darwin), and update the machine's `.sops.yaml` anchor if it has one.
+`replace-keys-and-reencrypt` is no general tool for every file: it follows a fixed plan, `plan.json`, from an earlier replacement.
+The old keys of that plan open none of the present files (`pkgs/by-name/reader-reencryption/README.md`).
+
+**A machine key:** an administrator replaces it as [Replace a machine key](/development/operations/releasing/#replace-a-machine-key) says.
+The command there also writes the new public half into `.sops.yaml`, if the machine has an anchor in it.
 
 **A recipient of the legacy tree** (adding, replacing or removing a person, machine or host key):
+
+A new key also needs an entry `outside:reader-<name>` in `modules/lib/secret-rotation/operator.nix`, without which the check `secret-rotation-registry` fails.
+A secrets file that is new skips steps 2 and 3: sops encrypts it to the readers of its rule.
 
 1. Record the key in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) with its recipient, type, custody and roles, `clanUsers` for each clan user whose `key.json` lists it, and `reads` when it may read only certain files. Name its `.sops.yaml` anchor after the entry, then edit the anchor or the rule.
 2. Re-apply the rules: `just secrets update-all-keys`, with a root key or the recovery key in reach, since no other key reads every file.
 3. For each file that lost a recipient, renew its data key: `sops rotate --in-place <file>`. `updatekeys` keeps the old data key, so without this a removed recipient could read values written later. Earlier commits stay readable by their recipients of the time; rotate the credential values themselves if that matters.
 4. A bridge key is generated straight into its file, to the `secrets/bridge/` rule's recipients, and never derived from an SSH key: `age-keygen -pq 2>bridge.pub | sops --config /dev/null encrypt --age <recipients> --filename-override crs58-age-key.enc --input-type binary --output-type json > bridge.enc`, then move `bridge.enc` onto `secrets/bridge/crs58-age-key.enc` and record the public half in `bridge.pub`. `just secrets provision-bridge-key` derives a classical key from a Bitwarden SSH key and is not used for this.
-5. Run `nix build .#checks.x86_64-linux.sops-correspondence` and deploy the hosts that read the changed files.
+5. Propose the change; nixbot runs the check `sops-correspondence`. Then release it to the hosts that read the changed files.
 6. After replacing a root key or the recovery key, keep the former one until the last off-host copy of Kanidm, of Rauthy and of the keys of Synapse and Gitea made for it has expired, about six months after magnetite's deploy. No re-encryption reaches those copies ([Who can read the copies](/development/operations/postgresql-backup/#who-can-read-the-copies)).
 
 A new NixOS machine that uses the bridge needs its anchor in the `secrets/bridge/` rule and `just secrets update-all-keys` before its configuration evaluates.
+
+## A machine's totum key
+
+totum is a web app in which coding agents put questions to a person and read the answers.
+An agent signs in there with an API key, and each machine whose agents use totum has one key of its own.
+The machine's generator `totum-key` makes the key and encrypts it for that machine, the root keys and the recovery key, so nobody sees or copies it.
+totum only has to learn the key's fingerprint, the SHA-256 of its text, which is public.
+The fingerprint begins with `sha256:`, so that nobody mistakes the digits of a key for it.
+A person enters it on totum's page "Keys" and confirms with a passkey; until then the key opens nothing.
+
+The mark `totumKey` on an account in `modules/lib/host-users.nix` gives the machine a key, which that account owns.
+Its home then has `~/.config/totum/config.json`, in which the program `totum` finds the file of the key under the name "default".
+From the release that brings this file, `totum key set` refuses the name "default" in that account.
+
+A key ends at most 90 days after its fingerprint is entered, and `nix run .#secret-rotation-report` lists it as due 76 days after it was made.
+
+The fingerprint determines who can sign in to totum.
+A change of its file therefore needs the same care as a change of a login key.
+
+### Replacing the key
+
+Enter the new fingerprint before the merge.
+If a release brings a key that totum does not know, every agent on that machine loses access until the fingerprint is entered.
+
+1. Make the new key in a fresh clone ([why](#where-this-flake-is-a-folder-of-a-larger-repository)), on the day on which it is to be merged.
+
+   ```bash
+   export CLAN_NO_COMMIT=1
+   with-root-key --alone clan vars generate <machine> --flake "path:$PWD" --regenerate --generator totum-key
+   git add vars/per-machine/<machine>/totum-key
+   ```
+
+   The command writes into `vars/per-machine/<machine>/totum-key/`: the encrypted key to `key/secret`, and the fingerprint to `fingerprint/value`.
+   The old key stays on the machine and keeps working.
+2. Open a pull request with this folder, and have its reviewers approve the exact commit.
+
+   They confirm three things:
+   - The commit changes only the key's folder, with the exceptions named below.
+   - Only the machine and the group `custodians` are linked as readers of the key.
+   - The fingerprint is `sha256:` and 64 hexadecimal digits.
+
+   The commit of a machine's first key also has the mark and its entry in `holders`.
+   It registers `vars:totum-key` for rotation, if that entry does not exist yet.
+3. Print the fingerprint from the approved commit, never from a chat, where somebody could have put another one.
+
+   ```bash
+   git fetch origin <commit>
+   git show <commit>:./vars/per-machine/<machine>/totum-key/fingerprint/value
+   ```
+
+   Enter it, including `sha256:`, on the page "Keys" with the permissions of the old key and an end at most 90 days away.
+   Confirm with the passkey. Both keys are valid now.
+
+   A key with the permission `answer` can enter answers for the person, except to a question marked `onlyOnPage`, which only the person can answer, on totum's page.
+   Before you enter such a key, totum in production has to have this rule.
+4. Merge the pull request, and confirm that `main` has the same files. The second command then has an empty output.
+
+   ```bash
+   git fetch origin main
+   git diff <commit> origin/main -- vars/per-machine/<machine>/totum-key
+   ```
+
+5. [Release](/development/operations/releasing/#release) a commit that contains the new key, whenever you like.
+6. Once the machine runs the release, run `totum key which` in the account.
+
+   It prints the key's permissions if totum accepts the key.
+   If totum refuses the key, the entered fingerprint is not that of the machine's key.
+   End the new entry on the page "Keys", and compare the fingerprints before you try again.
+7. End the old key on the page "Keys".
+
+If the commit is not merged, end its entry on the page "Keys". Nobody holds the key that fits it.
+
+### Giving another machine a key
+
+Mark the account with `totumKey`, and add the machine to the list `holders` in `modules/checks/totum-key.nix`.
+Then follow the steps above; there is no old key to end.
+The mark and the key have to reach `main` in the same pull request: without the key, the machine's check and `secret-rotation-registry` fail.
+
+For a machine's first key, you can enter the fingerprint before or after the merge and the release.
+The agents there have access once both are done.
+Agents that work already are not affected meanwhile, unless somebody had stored a key named "default" by hand in that account.
+
+### A lost or exposed key
+
+End the key on the page "Keys" at once; the machine's agents stop then.
+Afterwards make a new one with steps 1 to 6.
 
 ## Troubleshooting
 
@@ -209,7 +314,8 @@ A new NixOS machine that uses the bridge needs its anchor in the `secrets/bridge
 
 **A NixOS host fails evaluation naming a bridge file:** add the host's anchor to the `secrets/bridge/` rule and run `just secrets update-all-keys`.
 
-**Secrets missing on a NixOS host after deploy:** the fleet decrypts system secrets in the `setupSecrets` activation script, so read the `clan machines update` output for `sops-install-secrets` errors and check `ls -la /run/secrets/`; for a home, check `systemctl --user status sops-nix`.
+**Secrets missing on a NixOS host after deploy:** the fleet decrypts system secrets in the `setupSecrets` activation script.
+Look for errors of `sops-install-secrets` in the output of the deploy, and run `ls -la /run/secrets/`; for a home, run `systemctl --user status sops-nix`.
 
 ## See also
 

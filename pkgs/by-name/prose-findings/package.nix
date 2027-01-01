@@ -19,7 +19,7 @@
   {
     meta = {
       description = "Print the prose gate's findings in the tree of a commit, and their number by area";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "prose-findings";
     };
   }

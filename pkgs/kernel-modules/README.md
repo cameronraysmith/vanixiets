@@ -4,6 +4,7 @@
 `hci-uart-macbook.nix` builds the kernel's own `hci_uart` without the six-line BCM power-transition wake call.
 Both build on any kernel nixpkgs selects.
 Neither reaches pyrite until its source gate passes.
+The two patches here change code of Linux and of davidjo/snd_hda_macbookpro, so they are under the GPL 2.0 only, in [LICENSE-GPL-2.0.txt](LICENSE-GPL-2.0.txt).
 
 ## Kernel source check
 

@@ -4,527 +4,255 @@ sidebar:
   order: 5
 ---
 
-This guide covers onboarding users to machines where nix-darwin or NixOS is already configured by an admin.
+This page adds a person to a computer that this configuration manages already, such as a family member's account on a Mac.
+It also covers a home directory that is managed alone, without its computer.
 
-## Prerequisites
+For a new Mac, follow [Getting started](/guides/getting-started/) instead.
+That page has the complete example of an invented person, Robin, which this page refers to.
+For a new server, see [Host onboarding](/guides/host-onboarding/).
 
-Use this procedure when:
-- An admin (crs58/cameron) has already deployed nix-darwin or clan on the host
-- You need to set up a non-admin user's environment
-- The host already has the nix daemon and secrets infrastructure configured
+## Who does what
 
-This guide assumes:
-- Host onboarding is complete (see [Host Onboarding](/guides/host-onboarding/))
-- The nix daemon is running and `/nix/store` is available
-- User configuration exists in the repository
+- The person makes the home key, in their own account on the computer.
+- Any member with access to the repository writes the records and proposes the change.
+- Whoever has the `admin` account of a Mac activates it.
+- A server takes the change by a release, which the group's owner signs.
+- On a NixOS host an administrator with a root key also makes the password and the home key.
 
-For initial setup, see [Bootstrap to Activation Tutorial](/tutorials/bootstrap-to-activation/) or ensure host onboarding is complete via [Host Onboarding](/guides/host-onboarding/).
+Everything under `platform/vanixiets` is copied to the public repository `sciexp/vanixiets` after each merge.
+[Add yourself](/guides/getting-started/#add-yourself) lists what anybody can read then, so ask the person first.
 
-## Architecture overview
+## How a person is described
 
-Users in this infrastructure are configured in one of two ways:
+A person is one entry of `flake.users`, in two files:
 
-**Integrated users** (most common):
-- Configured within darwin/NixOS machine configs
-- Home-manager activates automatically with system deployment
-- Examples: crs58 on stibnite, janettesmith on rosegold
+| File | What it says |
+|---|---|
+| `modules/home/users/<name>/meta.nix` | `meta`: name, address and public keys. `aggregates`: the sets of programs to take. `systems`: where the home can be built. |
+| `modules/home/users/<name>/default.nix` | `contentPrivate`: what only this person has, such as packages, settings and secrets. |
 
-**Standalone users** (rare):
-- Use home-manager independently from system config
-- Useful for non-admin users on shared machines
-- Manage their own home-manager generations
+`<name>` is the name of the account.
+`modules/home/users/lib.nix` declares every field and its default.
+It also puts the parts together as `flake.users.<name>.modules`, the home-manager modules of this home.
 
-### User module locations
+A home reaches a computer in one of two ways:
 
-User configurations follow the [deferred module composition pattern](/concepts/deferred-module-composition):
+- **Attached to a host** (most common): `modules/lib/host-users.nix` names the account, and the home is activated together with the system.
+- **Standalone**: the account activates its home itself, and the system knows nothing of it.
 
-```
-modules/
-├── home/
-│   └── users/
-│       ├── crs58/           # exports users/crs58
-│       ├── raquel/          # exports users/raquel
-│       ├── cameron/         # exports users/cameron
-│       ├── janettesmith/    # exports users/janettesmith
-│       └── christophersmith/ # exports users/christophersmith
-└── machines/
-    └── darwin/
-        ├── stibnite.nix     # imports users/crs58
-        └── blackphos.nix    # imports users/crs58, users/raquel
-```
+Use one of them for an account, never both.
 
-Each user is exposed as a single registry entry, `flake.modules.homeManager."users/<user>"`, that holds the full home-manager module: programs, packages, and dotfiles together with identity (`home.username`, `home.homeDirectory`) and secrets.
-Identity is sourced from typed `flake.users.<user>.meta` and profile composition is driven by `flake.users.<user>.aggregates`.
-Machine configs import this `users/<user>` module to activate the user's full home environment.
+### Aggregates
 
-## Integrated user setup
+An aggregate is a set of programs and settings that serve one purpose.
+Two lists in `modules/home/users/lib.nix` cover most people:
 
-For users configured within machine configs (the normal case).
+| List | Contents |
+|---|---|
+| `interactiveAggregates` | `core`, `development`, `shell`, `terminal` |
+| `defaultAggregates` | these four, and `development-gui`, `development-vcs-personal`, `base-sops`, `agents`, `bioinformatics`, `compute`, `database`, `languages`, `publishing`, `security`, `tools`, `agents-md` |
 
-### Step 1: Create user module
-
-Create a user module in `modules/home/users/<username>/`:
+`base-sops` is what decrypts secrets, so a home without it can have none.
+Single aggregates can be added to a list:
 
 ```nix
-# modules/home/users/raquel/default.nix
-{ config, ... }:
-{
-  flake.modules.homeManager."users/raquel" = { pkgs, lib, ... }: {
-    # User identity
-    home.username = lib.mkDefault "raquel";
-    home.homeDirectory = lib.mkDefault "/Users/raquel";
-
-    # Import aggregate modules for features
-    imports = with config.flake.modules.homeManager; [
-      aggregate-core
-      aggregate-shell
-      # aggregate-development  # Optional - enable if needed
-    ];
-
-    # User-specific overrides
-    programs.git = {
-      userName = lib.mkForce "Raquel";
-      userEmail = lib.mkForce "raquel@example.com";
-    };
-  };
-}
+aggregates = config.flake.lib.defaultAggregates ++ [ config.flake.modules.homeManager.herdr ];
 ```
 
-Key points:
-- Module exports to `flake.modules.homeManager."users/raquel"`
-- Uses `lib.mkDefault` for values that machines can override
-- Imports aggregates rather than individual modules
-- User-specific settings use `lib.mkForce` to override defaults
+Others are `ai` and `development-radicle`, which need secrets of their own.
+Each aggregate is a directory of the same name in `modules/home/`, and [its README](https://github.com/sciexp/vanixiets/blob/main/modules/home/README.md) explains the rules.
 
-### Step 2: Attach the user to the machine
+## Add a person to a managed computer
 
-Declare the account on the host once, as an attachment in `modules/lib/host-users.nix`:
+### Step 1: Make the home key
+
+On a Mac, the person logs in to their own account and makes the key there, as [Workstation age key](/guides/secrets-management/#workstation-age-key) says.
+If the account does not exist yet, create it first in System Settings, under Users & Groups.
+The key stays in that account; only its public half, the line that begins with `age1pq1`, goes into the repository.
+
+On a NixOS host nobody does this on the host: see [A person on a NixOS host](#a-person-on-a-nixos-host).
+
+### Step 2: Write the person's record
+
+Create the two files as [Add yourself](/guides/getting-started/#add-yourself) shows them, and the two entries for the home key.
+The key's name is `<name>-home-<hostname>`.
+Somebody who has a record already needs only the entries for the new key.
+
+Three fields deserve a decision:
+
+- `loginKeys.current` is the SSH key that may log in to this person's accounts. Without it, no key may.
+- `gitEmail` is the address in commits, if it should differ from `email`.
+- `systems` lists the kinds of computers: `[ "aarch64-darwin" ]` for a Mac alone. The default adds two for Linux.
+
+Each system makes a home `<name>@<system>`, and its name belongs in `expected` of `home-configurations` in `modules/checks/structure/flake-shape.nix`.
+If no host of the system `x86_64-linux` or `aarch64-darwin` has the person, a check `home-manager-<name>` builds the home.
+That check needs a line under the same system in `modules/checks/home.nix`, such as `home-manager-robin.class = "small";`.
+
+### Step 3: Attach the person to the computer
+
+Name the account once, in `modules/lib/host-users.nix`:
 
 ```nix
-# modules/lib/host-users.nix
-config.flake.fleet.hosts.blackphos.users.raquel = {
-  primary = true; # the person the machine belongs to
-  uid = 506; # darwin only: the account's existing uid
-  overrides.deploysWithoutScreenSession = true; # settings for this pair only
+# in config.flake.fleet.hosts
+<hostname>.users.robin = {
+  uid = 502;
+  overrides.deploysWithoutScreenSession = true;
 };
 ```
 
-The `home-manager-integration` aspect (`modules/system/home-manager-integration.nix`), which every host imports, turns each attachment into the home `home-manager.users.raquel` from `flake.users.raquel.modules`, sets nix-darwin's admin account and the uid on darwin, and bridges the personal key on NixOS.
-On a NixOS host, the user's clan instance (`modules/clan/inventory/services/users/<user>.nix`) takes its machine list from the same attachments, so no host body names the user.
+- `uid` is for a Mac only, and required there: the number that `id -u robin` prints on that Mac.
+- `primary = true` marks the person to whom the computer belongs.
+- `admin = true` belongs to exactly one account of a Mac, which then uses `sudo` without a password.
+- `overrides` is a home-manager module for this person on this computer only.
 
-### Step 3: Create user secrets (legacy sops tree)
+`deploysWithoutScreenSession` is for an account that is not logged in at the screen while another one activates the Mac.
+Without it, a background program that needs the screen can make the whole activation fail.
 
-User secrets live in the legacy sops tree, one file per user.
+The module `modules/system/home-manager-integration.nix`, which every host imports, makes the home from this line.
+It also sets the administrator of a Mac and compares the uids before an activation.
+On a NixOS host, the line also brings the person's home key there.
 
-The user generates a new age key in their own account on the host, with `age-keygen -pq`, never deriving it from an SSH key ([Workstation age key](/guides/secrets-management#workstation-age-key)).
-Record its public half in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) under the anchor's name, `<user>-home-<host>`, then add the anchor to `.sops.yaml` with a rule for their file:
+### Step 4: Create the secrets file
 
-```yaml
-keys:
-  - &raquel-home-argentum age1pq1xxx...
+Write the rule in `.sops.yaml` and the file `secrets/home-manager/users/<name>/secrets.yaml` as [Create the secrets file](/guides/getting-started/#create-the-secrets-file) shows.
+A new file needs only public keys, so anybody can create it.
 
-creation_rules:
-  - path_regex: secrets/home-manager/users/raquel/.*\.yaml$
-    key_groups:
-      - age:
-        - *root-stibnite-32720546   # root keys, to maintain the file
-        - *root-pyrite-32720759
-        - *recovery                 # recovery
-        - *raquel-home-argentum
-```
+If the file exists and the person gets a second key, an administrator has to run `just secrets update-all-keys` with a root key.
+Each name in the file is declared in `contentPrivate` as `sops.secrets.<secret>`, and registered in `flake.secretRotation.secrets` beside it.
+`modules/home/users/raquel/default.nix` shows four.
 
-`checks.x86_64-linux.sops-correspondence` fails until the anchor equals the recorded recipient. Then create the secrets file:
+Do not set `sops.age.keyFile`.
+On a NixOS host the module that brings the home key sets this option, and a second value stops the evaluation.
+
+### Step 5: Build and propose
+
+New files count only once git knows them:
 
 ```bash
-sops secrets/home-manager/users/raquel/secrets.yaml
+git add .
+nix build --accept-flake-config --no-link .#darwinConfigurations.<hostname>.system
 ```
 
-Example key names (values are written in the editor and never committed in plaintext):
+For a NixOS host, the attribute is `.#nixosConfigurations.<hostname>.config.system.build.toplevel`, which needs a computer that builds for Linux.
+Then [submit the change](/guides/getting-started/#submit-the-change); nixbot builds every host and runs the checks.
 
-```yaml
-github-token: <value>
-atuin-key: <value>
+### Step 6: Activate
+
+Before a Mac's first activation with this configuration, read [Before the first activation](/guides/getting-started/#before-the-first-activation).
+
+On a Mac, its administrator runs this after the merge, in the folder `platform/vanixiets` of `sciexp/orbifold`:
+
+```bash
+just activate --main --ask
 ```
 
-### Step 4: Reference secrets in user module
+[Update the Mac](/guides/getting-started/#update-the-mac) says what has been checked about that `main`, and what has not.
 
-Use sops in the user module, leaving the age key file location to `base-sops`, which sets the XDG path with `mkDefault`:
+A Mac that follows releases gets the change with the next release, and so does a NixOS host ([Releasing](/development/operations/releasing/)).
+
+The person then logs in and checks that the secrets are there:
+
+```bash
+ls ~/.config/sops-nix/secrets/
+```
+
+## A person on a NixOS host
+
+There the account itself, its groups and its password come from a clan instance, one for each person.
+Create `modules/clan/inventory/services/users/robin.nix`:
 
 ```nix
-# modules/home/users/raquel/default.nix
-{ config, inputs, ... }:
-{
-  flake.modules.homeManager."users/raquel" = { pkgs, lib, ... }: {
-    sops = {
-      defaultSopsFile = ../../../../secrets/home-manager/users/raquel/secrets.yaml;
-      secrets = {
-        "github-token" = { };
-        "atuin-key" = { };
-      };
-    };
-  };
-}
-```
-
-Do not set `sops.age.keyFile` in a user module.
-On a NixOS host whose attachment bridges this user's key (`sopsBridge`, true by default on NixOS), the bridge assigns the same option at ordinary priority, and a second ordinary-priority definition is an evaluation conflict rather than an override.
-
-### Step 5: Provision the user's age key
-
-On a darwin host, the user generates the key in their own account and appends it to `~/.config/sops/age/keys.txt`; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
-Record its public half in `flake.secretRotation.readerKeys` before any file names it, or the correspondence check fails.
-
-On a clan-managed NixOS host, do not generate a key on the host.
-Set `flake.users.<user>.meta.sopsAgeKeyId`, attach the user to the host (`flake.fleet.hosts.<host>.users.<user> = { };`, which bridges the key on NixOS), and commit the user's age private key as `secrets/bridge/<id>-age-key.enc` encrypted to that machine's age key.
-System activation then delivers it to `/run/secrets/<id>-age-key` and home-manager reads it from there.
-See [Host onboarding](/guides/host-onboarding/) for the host-side steps.
-
-### Step 6: Deploy
-
-Deploy the machine configuration:
-
-**Darwin:**
-```bash
-darwin-rebuild switch --flake .#<hostname>
-```
-
-blackphos, the host in the examples above, is a reserved name with no machine, so until a MacBook takes the name its configuration is only built: `nix build .#darwinConfigurations.blackphos.system`.
-
-**NixOS:**
-```bash
-clan machines update <hostname>
-```
-
-Home-manager activates automatically as part of system activation.
-
----
-
-## Standalone user setup
-
-For users who manage home-manager independently from system config.
-This is rare - most users should use integrated setup above.
-
-### When to use standalone
-
-- User doesn't have admin access to modify machine config
-- Testing home-manager configurations in isolation
-- Shared machines where users manage their own environments
-
-### Step 1: Verify user exists in system
-
-The user account must exist on the system:
-
-```bash
-id raquel
-```
-
-### Step 2: Create standalone home configuration
-
-Create a home configuration:
-
-```nix
-# modules/machines/home/raquel-standalone.nix
 { config, ... }:
 {
-  flake.homeConfigurations."raquel@aarch64-darwin" = config.lib.mkHomeConfiguration {
-    pkgs = config.flake.pkgs.aarch64-darwin;
-    modules = [
-      config.flake.modules.homeManager."users/raquel"
-      {
-        home.username = "raquel";
-        home.homeDirectory = "/Users/raquel";
-        home.stateVersion = "24.05";
-      }
-    ];
+  flake.clan.inventory.instances.user-robin = config.flake.lib.mkUserInstance {
+    user = "robin";
+    groups = [ "networkmanager" ];
+    shellAndKeys = true;
+  };
+
+  flake.secretRotation.secrets."vars:user-password-robin" = {
+    origin = "generated";
+    place = "clan";
+    procedure = "reissue-prompt";
+    class = "password";
   };
 }
 ```
 
-### Step 3: Activate standalone home-manager
+The instance takes its hosts from the lines in `modules/lib/host-users.nix`.
+`shellAndKeys = true` gives the account zsh and the person's login keys.
+Each of this person's lines there, for a Mac too, then has `shellAndKeysFromUserService = true;`.
+Add the group `wheel` only for somebody who administers the host.
+Its members use `sudo` without a password, and their login keys also open the account `root`.
 
-Build and activate:
+Two steps need an administrator with a root key:
 
-```bash
-# Build the configuration
-nix build '.#homeConfigurations."raquel@aarch64-darwin".activationPackage'
+1. Make the password, with `clan vars generate <hostname>` in [a fresh clone](/guides/secrets-management/#where-this-flake-is-a-folder-of-a-larger-repository). All hosts of the person share it.
+2. Make the home key as `secrets/bridge/<id>-age-key.enc`, encrypted for the hosts and the root keys, as [step 4 there](/guides/secrets-management/#changing-recipients-and-rotating-keys) says.
 
-# Activate
-./result/activate
-```
+Set `meta.sopsAgeKeyId` in the person's record to that `<id>`.
+The host then decrypts the key when it starts a new configuration, and the home reads it from `/run/secrets/<id>-age-key`.
 
-Or use the home-manager CLI:
+## A home without its computer
 
-```bash
-nix run home-manager/master -- switch --flake '.#"raquel@aarch64-darwin"'
-```
+Use this on a computer that somebody else manages, or to try a home.
+The account must exist, and Nix must be installed with flakes.
 
-### Step 4: Ongoing updates
-
-For subsequent updates:
-
-```bash
-# Rebuild and activate
-home-manager switch --flake '.#"raquel@aarch64-darwin"'
-```
-
----
-
-## Clan inventory user instances (NixOS)
-
-For NixOS machines managed via clan, user configuration uses the inventory pattern.
-This complements the home-manager user modules by handling system-level user creation (username, groups, password) while home-manager handles environment configuration.
-
-### When to use clan user instances
-
-Use clan inventory user instances when:
-- Deploying users to NixOS machines via clan
-- You need declarative system user creation with encrypted password management
-- Managing users across multiple machines with shared credentials
-- Integrating with clan's vars-based secrets infrastructure (clan vars)
-
-This pattern is NixOS-specific.
-For darwin machines, continue using the integrated user setup described above.
-
-### The flake.clan.inventory.instances.user-* pattern
-
-A clan user instance creates the system account and its password; its machine list is generated from the host attachments, and the home comes from the `home-manager-integration` aspect, not from the instance:
-
-```nix
-# modules/clan/inventory/services/users/myuser.nix
-{ config, inputs, lib, ... }:
-{
-  flake.clan.inventory.instances.user-myuser = {
-    module = {
-      name = "users";
-      input = "clan-core";
-    };
-
-    # Every host with a myuser attachment (modules/lib/host-users.nix)
-    roles.default.machines = lib.genAttrs (config.flake.lib.hostsOfAccount "myuser") (_: { });
-
-    roles.default.settings = {
-      user = "myuser";
-      groups = [ "wheel" "networkmanager" ];
-      share = true;   # Same password across machines
-      prompt = false; # Auto-generate via xkcdpass
-    };
-
-    # System-level user settings only
-    roles.default.extraModules = [
-      ({ pkgs, ... }: {
-        users.users.myuser.shell = pkgs.zsh;
-        users.users.myuser.openssh.authorizedKeys.keys = inputs.self.users.myuser.meta.sshKeys;
-        programs.zsh.enable = true;
-      })
-    ];
-  };
-}
-```
-
-Then attach the user to each host in `modules/lib/host-users.nix` (`flake.fleet.hosts.<host>.users.myuser = { };`).
-
-### Settings options
-
-**`user`**: username; it must equal the attachment's account name.
-**`groups`**: system groups, e.g. `["wheel" "networkmanager"]`.
-**`share = true`**: one password across every machine of the instance, stored in clan vars.
-**`prompt = false`**: generate the password with xkcdpass instead of prompting during `clan vars generate`.
-
-### Integration with home-manager
-
-Every host imports `home-manager-integration` beside home-manager's own module, which stays at machine level because importing it from the user services duplicated catppuccin's imports.
-For each attachment the aspect sets `home-manager.users.<user>` to import the person's `flake.users.<user>.modules`, then the attachment's `extraImports`, then the pair's `overrides`, sets `useGlobalPkgs`, `useUserPackages` and `backupFileExtension`, and gives the home its own `flake` argument (`flake.lib.homeFlake`).
-The order of list options is not import order: the module system collects modules breadth-first and merges the reversed list.
-A module's own list definitions therefore follow only those of the modules it imports directly, and a definition imported one level deeper lands earlier (world assumption A344).
-A list the pair's `overrides` set follows the person's own entries only where it says so: stibnite's extra packages are last because they are written with `lib.mkAfter`.
-No host or service sets `home-manager.extraSpecialArgs.flake`: the aspect asserts it is absent, because a specialArg would shadow each home's own value, including an Omnigent worker's restricted one.
-
-### Vars generation
+There is no file to write beyond the person's record: each system in `systems` makes a home.
+In a clone, in the account itself:
 
 ```bash
-clan vars generate myhost
+nix build --accept-flake-config --no-link '.#homeConfigurations."robin@aarch64-darwin".activationPackage'
+just host home robin --ask
 ```
 
-With `share = true`, the password is shared across all machines with this user instance; with `prompt = false`, it is generated by xkcdpass.
+The second command activates it, and again after each change.
+Files such as `~/.zshrc` that are in the way have to be moved first.
+This does not touch the Dock and other macOS preferences, which only the homes of a managed Mac set.
 
----
+## When something fails
 
-## Aggregate modules
-
-Users import aggregates rather than individual modules.
-Aggregates group related features:
-
-| Aggregate | Contents | Use case |
-|-----------|----------|----------|
-| `aggregate-core` | XDG, SSH, fonts, basic tools | All users |
-| `aggregate-shell` | zsh, fish, nushell, starship | All users |
-| `aggregate-development` | git, editors, languages | Developers |
-| `aggregate-ai` | claude-code, MCP servers | AI tool users |
-
-Example usage in user module:
-
-```nix
-imports = with config.flake.modules.homeManager; [
-  aggregate-core        # Everyone needs this
-  aggregate-shell       # Shell configuration
-  aggregate-development # Only for developers
-  # aggregate-ai        # Only for AI tool users
-];
-```
-
-Aggregates are defined in `modules/home/_aggregates.nix`.
-
----
-
-## Secrets setup
-
-All users use [sops-nix](/concepts/clan-integration#secrets-management) for personal secrets, in `secrets/home-manager/users/<username>/secrets.yaml`.
-
-### Derive your age key
-
-Your key is generated in your account on this host, never derived from an SSH key and never copied from another host; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
-
-### Get public key
+### The home is not activated
 
 ```bash
-age-keygen -y ~/.config/sops/age/keys.txt
-```
-
-### Add to .sops.yaml
-
-```yaml
-keys:
-  - &raquel-home-argentum age1pq1xxx...
-
-creation_rules:
-  - path_regex: secrets/home-manager/users/raquel/.*\.yaml$
-    key_groups:
-      - age:
-        - *root-stibnite-32720546
-        - *root-pyrite-32720759
-        - *recovery
-        - *raquel-home-argentum
-```
-
-### Create secrets file
-
-```bash
-sops secrets/home-manager/users/raquel/secrets.yaml
-```
-
-### Verify decryption
-
-```bash
-sops -d secrets/home-manager/users/raquel/secrets.yaml >/dev/null && echo ok
-```
-
----
-
-## Platform differences
-
-### Darwin (macOS)
-
-- Home directory: `/Users/<username>`
-- sops-nix uses launchd agent for secret deployment
-- After first activation, may need: `launchctl load ~/Library/LaunchAgents/com.sops-nix.service.plist`
-
-### NixOS (Linux)
-
-- Home directory: `/home/<username>`
-- sops-nix uses systemd user service
-- Secrets automatically deployed on activation
-
----
-
-## Troubleshooting
-
-### Home-manager activation fails
-
-**Symptom**: `home-manager switch` or system activation fails
-
-**Diagnosis**:
-```bash
-# Check home-manager generations
 ls -la ~/.local/state/nix/profiles/home-manager*
-
-# Verify user module builds
-nix build '.#homeConfigurations."<user>@<system>".activationPackage'
 ```
 
-### Secrets not available
+The newest link shows when a home was last activated.
+If it is old, read the output of the activation: the home comes last, after Homebrew on a Mac.
+On NixOS, `systemctl status home-manager-<name>` has the output.
 
-**Symptom**: Files in `~/.config/sops-nix/secrets/` missing
+### Secrets are missing
 
-**Diagnosis**:
+First see whether the key is there and opens the file:
+
 ```bash
-# Darwin: Check launchd agent
-launchctl list | grep sops
-
-# NixOS: Check systemd service
-systemctl --user status sops-nix
-```
-
-**Solution**:
-```bash
-# Darwin: Load agent manually
-launchctl load ~/Library/LaunchAgents/com.sops-nix.service.plist
-
-# NixOS: Start service
-systemctl --user start sops-nix
-```
-
-### Age key not found
-
-**Symptom**: sops decryption fails with "no key found"
-
-**Solution**:
-```bash
-# Your public keys (the key file must exist)
 age-keygen -y ~/.config/sops/age/keys.txt
+sops decrypt secrets/home-manager/users/<name>/secrets.yaml >/dev/null && echo ok
 ```
 
-If the file is missing, the key is gone: generate a new one ([Workstation age key](/guides/secrets-management#workstation-age-key)) and have it recorded in place of the old one, in the registry, in `.sops.yaml` and in your secrets file.
+On a Mac where no activation has succeeded yet, run `export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt` before `sops`.
 
-### User module not found
+If the file `keys.txt` is missing, the key is gone.
+Make a new one, and have it recorded in place of the old one in the registry, in `.sops.yaml` and in the secrets file.
 
-**Symptom**: Build fails with missing module error
+If both commands work, start the program that decrypts:
 
-**Diagnosis**:
 ```bash
-# Check module exists
-ls modules/home/users/<username>/
-
-# Check export in module
-grep "flake.modules.homeManager" modules/home/users/<username>/default.nix
+launchctl kickstart -k "user/$(id -u)/org.nix-community.home.sops-nix"   # Mac
+systemctl --user restart sops-nix                                        # NixOS
 ```
 
----
+On a Mac, decrypted secrets are kept in memory only, and the service `org.nixos.sops-nix-<name>` makes them anew at every start.
 
-## Relationship to system configuration
+### The record is not found
 
-```
-System Config (darwin/NixOS)
-├── System packages
-├── System settings
-└── Home-manager integration
-    ├── crs58's home config
-    │   ├── Aggregates (core, shell, dev, ai)
-    │   └── User secrets (sops-nix)
-    └── raquel's home config
-        ├── Aggregates (core, shell)
-        └── User secrets (sops-nix)
-```
-
-Key points:
-- System config controls which users are configured
-- Each user imports portable user modules
-- User modules import aggregates for features
-- Secrets are per-user via sops-nix
-
----
+An error such as `attribute 'robin' missing` usually means that git does not know the new files.
+Run `git add .` and build again.
+Otherwise compare the name in `flake.users.<name>` with the one in `modules/lib/host-users.nix`.
 
 ## See also
 
-- [Host Onboarding](/guides/host-onboarding/) - Initial machine setup
-- [Deferred Module Composition](/concepts/deferred-module-composition) - Module organization
-- [Clan Integration](/concepts/clan-integration) - Secrets management
+- [Getting started](/guides/getting-started/) - A new Mac, with the whole example
+- [Secrets management](/guides/secrets-management/) - Keys, rules and rotation
+- [Deferred module composition](/concepts/deferred-module-composition/) - How modules are put together

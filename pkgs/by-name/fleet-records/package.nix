@@ -151,7 +151,7 @@ writers.writePython3Bin "fleet-records" {
   '';
   meta = {
     description = "Make the tables of alert episodes, deploys and rule changes from the telemetry store's own rows";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "fleet-records";
     platforms = lib.platforms.unix;
   };

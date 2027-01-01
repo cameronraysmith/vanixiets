@@ -267,7 +267,7 @@ symlinkJoin {
       '';
   meta = {
     description = "Record whether an alert was real, needed action, and what becomes of its rule";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "alert-judgment";
     platforms = lib.platforms.unix;
   };

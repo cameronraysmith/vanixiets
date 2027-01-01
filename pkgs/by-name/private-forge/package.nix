@@ -68,7 +68,7 @@
   {
     meta = {
       description = "Serve git repositories over HTTP to clients with a token, for tests";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "private-forge";
     };
   }

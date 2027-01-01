@@ -14,7 +14,7 @@ if stdenv.hostPlatform.isLinux then
     {
       meta = {
         description = "Remove Nix build directories whose building process is gone";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "nix-sandbox-reaper";
         platforms = lib.platforms.linux;
       };

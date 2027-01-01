@@ -129,7 +129,7 @@ in
   '';
   meta = {
     description = "Answer omp's live voice endpoint on loopback with LFM3-Omni-2B served by llama-server";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "live-voice-bridge";
     platforms = lib.platforms.unix;
   };

@@ -4,10 +4,12 @@
 #
 # 1. Run 'make bootstrap' to install nix and direnv
 # 2. Run 'make verify' to check your installation
-# 3. Derive your sops age key from your Bitwarden SSH key (first time only; see
-#    "Workstation age key" in packages/docs/src/content/docs/guides/secrets-management.md)
-# 4. Run 'nix develop' to enter the development environment
+# 3. Run 'nix develop' to enter the development environment
+# 4. In it, generate your home key (once, and never from an SSH key)
 # 5. Use 'just ...' to run configuration tasks
+#
+# 'Workstation age key' in
+# packages/docs/src/content/docs/guides/secrets-management.md explains step 4.
 #
 # This Makefile helps bootstrap a development environment with nix and direnv.
 # After bootstrap is complete, see the justfile for managing configurations.
@@ -86,7 +88,7 @@ verify: ## Verify nix installation and environment setup
 #-------
 
 .PHONY: check-secrets
-check-secrets: ## Check if you can decrypt shared secrets (requires age key and admin setup)
+check-secrets: ## Check if you can decrypt shared secrets (needs a root key or the recovery key)
 	@bash scripts/bootstrap/check-secrets.sh
 
 #-------

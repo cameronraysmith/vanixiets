@@ -88,7 +88,7 @@ Constraints are non-negotiable restrictions arising from business context, laws,
 ### Licensing constraints
 
 **Open source requirement**:
-- Repository licensed under MIT
+- Repository licensed under Apache-2.0
 - All dependencies must have compatible open source licenses
 - Cannot use proprietary tools in core configuration
 - Reason: License compliance and open source principles

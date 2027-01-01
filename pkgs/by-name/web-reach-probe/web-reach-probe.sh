@@ -3,7 +3,9 @@
 # Asks two things at once, and writes one file when both are answered:
 # - every site for a page its visitors rely on, by the name and the address
 #   that a visitor's resolver gives, with the certificate checked. What was
-#   wrong goes to the journal;
+#   wrong goes to the journal. A site with an `authority`, the file of a root
+#   that alone may have signed it, gets no expiry time, because such
+#   certificates last for hours;
 # - every mesh-only service for what a stranger gets. `refused` is a 403 whose
 #   body is the configured refusal, `served` any other HTTP answer. No answer
 #   shows nothing about who may reach the service, so it is `none` and never
@@ -30,9 +32,9 @@ addresses() { # <record type> <name> <resolver>...
   done
 }
 
-visit() { # <name> <path> <text> <resolver>...
-  local name=$1 path=$2 text=$3 dir=$scratch/$1 address answer='' expires wrong=''
-  shift 3
+visit() { # <name> <path> <text> <authority or nothing> <resolver>...
+  local name=$1 path=$2 text=$3 authority=$4 dir=$scratch/$1 address answer='' expires wrong=''
+  shift 4
   address=$(addresses A "$name" "$@")
   if [ -z "$address" ]; then
     address=$(addresses AAAA "$name" "$@")
@@ -42,7 +44,8 @@ visit() { # <name> <path> <text> <resolver>...
   if [ -z "$address" ]; then
     wrong="no resolver gave an address"
   elif ! answer=$(curl --silent --show-error --noproxy '*' --max-time 10 --output "$dir/page" \
-    --write-out '%{http_code}\n%{certs}' --resolve "$name:443:$address" "https://$name$path" 2>"$dir/error"); then
+    --write-out '%{http_code}\n%{certs}' ${authority:+--cacert "$authority"} \
+    --resolve "$name:443:$address" "https://$name$path" 2>"$dir/error"); then
     wrong=$(<"$dir/error")
   elif [ "${answer%%$'\n'*}" != 200 ]; then
     wrong="status ${answer%%$'\n'*}"
@@ -52,7 +55,7 @@ visit() { # <name> <path> <text> <resolver>...
 
   if [ -n "$wrong" ]; then
     echo "https://$name$path at ${address:-no address}: $wrong"
-  else
+  elif [ -z "$authority" ]; then
     # The site's own certificate comes first in the chain.
     expires=${answer#*$'\n'Expire date:}
     expires=$(date -d "${expires%%$'\n'*}" +%s)
@@ -114,12 +117,12 @@ stranger() { # <name> <public name of its server> <its public IPv6 address>
 }
 
 running=()
-while IFS=$'\t' read -r name path text resolvers; do
+while IFS=$'\t' read -r name path text resolvers authority; do
   mkdir -p "$scratch/$name"
   read -ra resolvers <<<"$resolvers"
-  visit "$name" "$path" "$text" "${resolvers[@]}" &
+  visit "$name" "$path" "$text" "$authority" "${resolvers[@]}" &
   running+=("$!")
-done < <(jq -r '.sites[] | [.name, .path, .text, (.resolvers | join(" "))] | join("\t")' "$config")
+done < <(jq -r '.sites[] | [.name, .path, .text, (.resolvers | join(" ")), (.authority // "")] | join("\t")' "$config")
 while IFS=$'\t' read -r name public_name ipv6; do
   mkdir -p "$scratch/$name"
   stranger "$name" "$public_name" "$ipv6" &

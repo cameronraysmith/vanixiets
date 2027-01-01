@@ -8,6 +8,11 @@ sidebar:
 This tutorial guides you through deploying NixOS servers to cloud providers.
 You'll understand infrastructure provisioning with terranix, deployment orchestration with clan, and how secrets management works on NixOS with clan vars.
 
+:::caution[For administrators]
+Carrying this out takes a root key, costs money, and can erase a server.
+Without that task, read it as a description of how our servers are made, and run none of its commands.
+:::
+
 ## What you will learn
 
 After this tutorial, you will understand:
@@ -22,10 +27,9 @@ After this tutorial, you will understand:
 
 Before starting, you should have:
 
-- Completed the [Bootstrap to Activation Tutorial](/tutorials/bootstrap-to-activation)
-- Completed the [Secrets Setup Tutorial](/tutorials/secrets-setup)
-- Cloud provider credentials (Hetzner API token and/or GCP service account)
-- SSH access configured for remote deployment
+- Done Steps 1 to 3 of the [Bootstrap to Activation Tutorial](/tutorials/bootstrap-to-activation)
+- Read the [Secrets Setup Tutorial](/tutorials/secrets-setup)
+- A root key or the recovery key, which opens the cloud credentials stored under `sops/secrets/`
 - The repository cloned with direnv activated
 
 ## Estimated time
@@ -39,14 +43,14 @@ Before provisioning anything, let's understand what makes NixOS deployment diffe
 
 ### NixOS vs darwin deployment models
 
-Darwin machines run darwin-rebuild locally.
-You sit at the machine, run a command, and watch it activate.
+You activate a Mac on the Mac itself, with `just activate`, and watch it.
 
-NixOS servers in this infrastructure use a push model through clan.
-You run commands from your workstation, and clan builds and deploys to remote machines over SSH.
+A server takes its configuration by a signed release.
+An administrator signs a merged commit, and each server fetches it, switches to it and checks itself ([Releasing](/development/operations/releasing/)).
+Only the first installation, and a deploy by hand, go from a workstation to the server over SSH.
 
 This model enables:
-- **Central management**: Deploy multiple servers from one workstation
+- **Central management**: One release reaches all servers
 - **Consistent state**: All configuration lives in git, not scattered across machines
 - **Coordination**: Services that span machines can be configured together
 
@@ -78,9 +82,10 @@ galena.enabled = false;    # Enable when needed
 scheelite.enabled = false; # Enable when GPU needed
 ```
 
-When `enabled = false`, terraform destroys the cloud resources.
+When `enabled = false`, an apply destroys the cloud resources, and the data on the server's disk with them.
+Hetzner servers are protected: an apply deletes one only after an earlier apply set its `delete_protection` and `rebuild_protection` to false (`modules/terranix/hetzner.nix`).
 The machine's NixOS configuration, its entry in the clan inventory and its disk layout stay in the repository.
-Enable it again, run terraform, and the machine recreates with the same configuration.
+Enable it again and apply, and a new, empty machine gets the same configuration.
 
 ## Step 1: Understand terranix
 
@@ -95,20 +100,20 @@ Terranix lets you write the same infrastructure definitions in Nix:
 # Nix expression (terranix)
 resource.hcloud_server.cinnabar = {
   name = "cinnabar";
-  server_type = "cx22";
-  image = "ubuntu-24.04";
+  server_type = "cx43";
+  image = "debian-12";
   location = "fsn1";
 };
 ```
 
-This compiles to:
+In HCL the same would be as follows; terranix writes it as JSON, which OpenTofu, the Terraform used here, reads too:
 
 ```hcl
-# Generated Terraform HCL
+# The same in Terraform HCL
 resource "hcloud_server" "cinnabar" {
   name        = "cinnabar"
-  server_type = "cx22"
-  image       = "ubuntu-24.04"
+  server_type = "cx43"
+  image       = "debian-12"
   location    = "fsn1"
 }
 ```
@@ -130,19 +135,21 @@ ls modules/terranix/
 You'll see:
 - `hetzner.nix` - Hetzner Cloud provider configuration
 - `gcp.nix` - Google Cloud Platform configuration
-- Related helper modules for networking, firewalls, etc.
+- Related modules for credentials, DNS and the installation of NixOS
 
 ## Step 2: Provision infrastructure
 
 Let's provision a machine.
 We'll use an existing configuration to understand the flow.
 
+Each `just terraform` command opens stored credentials, so put `with-root-key` in front of it.
+
 ### Check current state
 
 First, see what infrastructure exists:
 
 ```bash
-just terraform state
+with-root-key just terraform state
 ```
 
 It lists the resources that terraform manages, read from the encrypted state on `origin/main`.
@@ -161,15 +168,15 @@ cat modules/terranix/hetzner.nix
 Key elements:
 - **Provider configuration**: Credentials, default settings
 - **Server resources**: VM definitions with type, image, location
-- **Network resources**: Firewall rules, SSH keys
-- **Output values**: IP addresses for later use
+- **Access and names**: a deploy key made for OpenTofu, and a DNS record for each server
+- **Installation**: NixOS, as soon as the server exists
 
 ### Plan the changes
 
 Before applying, always plan:
 
 ```bash
-just terraform plan
+with-root-key just terraform plan
 ```
 
 Terraform shows what it will create, modify, or destroy, and keeps the plan for `apply`.
@@ -178,10 +185,13 @@ Review this carefully, especially for destroy operations.
 
 ### Apply infrastructure
 
+For a new server, the apply also installs NixOS, which takes the machine's secrets.
+So do [Step 4](#step-4-generate-secrets) first, bring the result to `main`, and run the apply in a checkout of `main`.
+
 If the plan looks correct:
 
 ```bash
-just terraform apply
+with-root-key just terraform apply
 ```
 
 Terraform applies the saved plan without asking again, so it changes exactly what you reviewed.
@@ -252,21 +262,19 @@ These secrets are managed automatically by clan.
 ### Generate vars
 
 ```bash
-# Generate secrets for a specific machine
-clan vars generate cinnabar
-
-# Or generate for all machines
-clan vars generate
+clan vars generate <hostname>
 ```
+
+In `platform/vanixiets` of `sciexp/orbifold`, add `--flake "path:$PWD"` and use a fresh clone ([why](/guides/secrets-management#where-this-flake-is-a-folder-of-a-larger-repository)).
 
 ### Verify generation
 
 ```bash
 # View generated secrets
-ls vars/cinnabar/
+ls vars/per-machine/<hostname>/
 
-# Check a specific secret
-clan vars get cinnabar ssh.id_ed25519.pub
+# Show a public key
+clan vars get <hostname> openssh/ssh.id_ed25519.pub
 ```
 
 The public keys are safe to view.
@@ -274,54 +282,21 @@ Private keys are encrypted and only decrypted during deployment.
 
 ## Step 5: Deploy to NixOS
 
-Now deploy the configuration to your provisioned infrastructure.
-
 ### First-time installation
 
-For a fresh VM with only the base image, use `clan machines install`:
-
-```bash
-# Install NixOS on a new machine
-clan machines install cinnabar --target-host root@<IP_ADDRESS>
-```
-
-Replace `<IP_ADDRESS>` with the terraform output.
-
-This command:
-1. Connects via SSH to the target
-2. Partitions disks using disko configuration
-3. Installs NixOS with your configuration
-4. Reboots into the new system
+Skip this for a cloud server: the apply in Step 2 installed it.
+For any other machine, [Initial installation](/guides/host-onboarding#step-4-initial-installation-new-machines) has the command and its warning: it erases every disk of the machine.
 
 ### Subsequent updates
 
-For machines already running NixOS, use `clan machines update`:
+cinnabar, magnetite and pyrite take each signed [release](/development/operations/releasing/) by themselves.
+To give one of them the current release at once, an administrator with a root key runs:
 
 ```bash
-# Update an existing machine
-clan machines update cinnabar
+just host update-ask <hostname>
 ```
 
-This:
-1. Builds the new configuration locally
-2. Copies closures to the remote machine
-3. Activates the new configuration
-4. Runs any activation scripts
-
-### Deployment options
-
-Common options:
-
-```bash
-# Update multiple machines
-clan machines update cinnabar electrum
-
-# Dry run (build but don't deploy)
-clan machines update cinnabar --dry-run
-
-# Update all machines in inventory
-clan machines update
-```
+It builds the released configuration, shows what changes, and deploys it only after a `y`.
 
 ## Step 6: Verify the private network
 
@@ -334,7 +309,7 @@ The other members accept it once they run a commit that has its key ([Joining th
 SSH into the deployed machine:
 
 ```bash
-ssh cinnabar.sciexp.internal
+ssh <hostname>.sciexp.internal
 # Or
 ssh root@<IP_ADDRESS>
 ```
@@ -356,22 +331,19 @@ ping magnetite.sciexp.internal
 
 ## Step 7: Configure user secrets (legacy sops-nix)
 
-NixOS machines can also use legacy sops-nix for user-specific credentials during the migration.
+On servers as on Macs, people's own credentials live in the legacy sops tree.
 
 ### Secrets on NixOS
 
-**Clan vars (target)** provides all secrets:
+**Clan vars** hold the machine's secrets:
 - Generated automatically
 - Machine-scoped
 - Deployed to `/run/secrets/`
 
-**sops-nix (legacy)** provides user secrets during migration:
-- Created manually
+**The legacy sops tree** holds a person's secrets:
+- Written by hand
 - User-scoped
 - Deployed to `~/.config/sops-nix/secrets/`
-
-Darwin machines use legacy sops-nix patterns.
-NixOS is migrating toward clan vars for all secrets.
 
 ### Setting up legacy sops-nix on NixOS
 
@@ -445,10 +417,10 @@ The toggle pattern prevents surprise bills:
 # In modules/lib/cloud-machines.nix, set: scheelite.enabled = false
 
 # Land that change on main, then plan, review, and apply
-just terraform plan
-just terraform apply
+with-root-key just terraform plan
+with-root-key just terraform apply
 
-# Resources are destroyed but configuration preserved
+# The server and its data are gone; its configuration stays
 ```
 
 A plan includes removals, so read it before you apply it.
@@ -457,12 +429,9 @@ To re-enable:
 
 ```bash
 # Set: scheelite.enabled = true, and land it on main
-just terraform plan
-just terraform apply
-# Resources recreated with same configuration
-
-# Then deploy NixOS config
-clan machines update scheelite
+with-root-key just terraform plan
+with-root-key just terraform apply
+# A new server with the same configuration, NixOS included
 ```
 
 ## What you've learned
@@ -472,7 +441,7 @@ Along the way, you learned:
 
 - **Terranix** translates Nix to Terraform for infrastructure provisioning
 - **Clan** orchestrates NixOS deployment with inventory-based service assignment
-- **Secrets** on NixOS: clan vars for system secrets, legacy sops-nix for user secrets during migration
+- **Secrets** on NixOS: clan vars for the machine's, the legacy sops tree for a person's
 - **Multi-cloud** patterns for Hetzner (cost-effective) and GCP (burst/GPU)
 - **Toggle patterns** manage costs by enabling/disabling resources
 
@@ -496,18 +465,12 @@ Now that you've deployed NixOS:
 
 ### Terraform fails to authenticate
 
-Check your cloud credentials:
+The credentials do not come from environment variables: sops opens them from `sops/secrets/` with your root key.
+Check that it can, without printing one:
 
 ```bash
-# Hetzner
-echo $HCLOUD_TOKEN
-
-# GCP
-echo $GOOGLE_APPLICATION_CREDENTIALS
-ls -la $GOOGLE_APPLICATION_CREDENTIALS
+with-root-key sops decrypt sops/secrets/hetzner-api-token/secret >/dev/null && echo ok
 ```
-
-Credentials should be set via environment variables or secrets.
 
 ### clan machines install fails with SSH error
 
@@ -522,20 +485,13 @@ ssh -v root@<IP_ADDRESS> 2>&1 | grep "Offering"
 ```
 
 Ensure:
-- The terraform-provisioned SSH key matches what you have locally
+- Your SSH key is on the target; a cloud server has only the deploy key kept in the OpenTofu state
 - Root login is enabled on the fresh VM image
 - Firewall allows SSH (port 22)
 
 ### Deployment times out
 
-Large deployments may need more time:
-
-```bash
-# Increase timeout
-clan machines update cinnabar --timeout 3600
-```
-
-Or check if the machine is actually reachable:
+Check if the machine is reachable:
 
 ```bash
 ping <IP_ADDRESS>
@@ -552,13 +508,12 @@ Ensure vars were generated:
 
 ```bash
 # Check vars directory
-ls vars/cinnabar/
+ls vars/per-machine/<hostname>/
 
-# Regenerate if needed
-clan vars generate cinnabar
-
-# Redeploy
-clan machines update cinnabar
+# Generate what is missing
+clan vars generate <hostname>
 ```
+
+Then merge the result and release it.
 
 For more troubleshooting, see the [Host Onboarding Guide](/guides/host-onboarding#troubleshooting).

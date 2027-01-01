@@ -38,7 +38,7 @@ let
       '';
       meta = {
         description = "Plan and apply the cloud resources with the configuration and the state that main holds";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "terraform-from-main";
       };
     };

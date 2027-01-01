@@ -56,7 +56,7 @@ writeShellApplication {
   text = builtins.readFile ./vanixiets-activate.sh;
   meta = {
     description = "Activate this machine or a named host through the .#darwin, .#os or .#home app";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "vanixiets-activate";
   };
 }

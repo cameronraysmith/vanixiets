@@ -17,7 +17,7 @@ writeShellApplication {
   text = builtins.readFile ./record-kernel-module-sources.sh;
   meta = {
     description = "Record the kernel sources pyrite's out-of-tree modules were revalidated against";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "record-kernel-module-sources";
   };
 }

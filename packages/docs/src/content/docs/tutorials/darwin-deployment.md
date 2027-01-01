@@ -5,6 +5,11 @@ sidebar:
   order: 4
 ---
 
+:::note
+To set up a new Mac, follow [Getting started](/guides/getting-started/): it is the complete way, with an example.
+This tutorial explains how a Mac is configured, and leaves out some steps that a new Mac needs.
+:::
+
 This tutorial guides you through deploying a macOS machine using nix-darwin.
 You'll understand how darwin differs from NixOS, see your machine join the fleet's private network, and learn the patterns that make darwin management effective.
 
@@ -22,9 +27,9 @@ After this tutorial, you will understand:
 
 Before starting, you should have:
 
-- Completed the [Bootstrap to Activation Tutorial](/tutorials/bootstrap-to-activation)
-- Completed the [Secrets Setup Tutorial](/tutorials/secrets-setup)
-- A macOS machine (Apple Silicon or Intel)
+- Done Steps 1 to 5 of the [Bootstrap to Activation Tutorial](/tutorials/bootstrap-to-activation)
+- Done Steps 1 to 4 of the [Secrets Setup Tutorial](/tutorials/secrets-setup)
+- A Mac with Apple silicon; nothing here is built for Intel Macs
 - Administrator access to the machine
 - The repository cloned and direnv activated
 
@@ -60,8 +65,8 @@ The infrastructure includes darwin machines, a darwin configuration kept under t
 
 | Aspect | Darwin | NixOS |
 |--------|--------|-------|
-| Deployment | `just activate` | `clan machines update` |
-| Secrets (clan vars) | clan vars; machine key installed once with `clan vars upload <host>` | clan vars; machine key installed by `clan machines update` |
+| Deployment | `just activate` on the Mac; stibnite, argentum and rosegold also take signed releases | a signed [release](/development/operations/releasing/) |
+| Secrets (clan vars) | clan vars; machine key installed once with a root key | clan vars; machine key installed when the server is, or by `just host update-ask` |
 | Secrets (sops-nix) | sops-nix (user secrets) | sops-nix (user secrets) |
 | Private network | tincr, as a launchd daemon | tincr, as a systemd service |
 | Service management | launchd | systemd |
@@ -72,7 +77,7 @@ These differences shape how you approach darwin configuration and deployment.
 ### What Homebrew does here
 
 Most graphical apps come as Homebrew casks.
-The configuration lists them (`modules/darwin/homebrew.nix`), and activation has Homebrew install them.
+The configuration lists them (`modules/darwin/homebrew.nix`); activation has Homebrew install them, and uninstall what the list does not name.
 Command-line tools and services, the daemon of the private network included, come from Nix.
 
 ## Step 1: Explore the darwin configuration structure
@@ -100,37 +105,39 @@ cat modules/machines/darwin/stibnite/default.nix
 You'll see a structure like:
 
 ```nix
-{ config, pkgs, ... }:
+{ config, ... }:
 {
-  imports = [
-    # Aggregate imports
-  ];
+  flake.modules.darwin."machines/darwin/stibnite" = {
+    # What all Macs of the fleet share
+    imports = [ config.flake.modules.darwin.darwin-workstation ];
 
-  # Machine identification
-  networking.hostName = "stibnite";
+    # Machine identification
+    networking.hostName = "stibnite";
 
-  # Homebrew casks this machine has beside the fleet's common ones
-  custom.homebrew.additionalCasks = [ "inkscape" ];
-
-  # User imports
-  home-manager.users.crs58 = import ../../../home/users/crs58;
+    # Homebrew casks this machine has beside the fleet's common ones
+    custom.homebrew.additionalCasks = [ "inkscape" ];
+  };
 }
 ```
 
+The users are not in this file: `modules/lib/host-users.nix` lists the accounts of each machine, and each account gets its person's home.
+
 ### Aggregates
 
-Darwin configurations use aggregate imports to pull in related features.
-These aggregates compose modules by functional area:
+A person's home is a list of aggregates, modules that bundle related features.
+The list is in the person's file `meta.nix`:
 
 ```bash
-ls modules/home/all/
+cat modules/home/users/raquel/meta.nix
 ```
 
-Common aggregates include:
-- **aggregate-core** - Essential tools everyone needs
-- **aggregate-shell** - Shell configuration (zsh, starship, etc.)
-- **aggregate-development** - Development tools (git, editors, etc.)
-- **aggregate-ai** - AI tooling (claude-code, etc.)
+Most people take `defaultAggregates`, defined in `modules/home/users/lib.nix`.
+Among its members are:
+- **core** - Essential tools everyone needs
+- **shell** - Shell configuration
+- **development** - Development tools such as git
+
+The aggregate **ai**, with the AI tools, is not among them; a person adds it to the list.
 
 Because users import aggregates, a change to one affects all users who import it, which reduces duplication.
 
@@ -145,7 +152,7 @@ ls modules/machines/darwin/
 ```
 
 If your hostname appears in the list, you have a configuration.
-If not, you'll need to create one; see the [Host Onboarding Guide](/guides/host-onboarding#darwin-host-onboarding-macos).
+If not, write one as [Add the Mac](/guides/getting-started/#add-the-mac) shows.
 
 ### Verify the configuration builds
 
@@ -153,19 +160,19 @@ If not, you'll need to create one; see the [Host Onboarding Guide](/guides/host-
 nix build .#darwinConfigurations.<hostname>.system --dry-run
 ```
 
-A successful dry-run means the configuration is valid Nix.
+A successful dry run means that Nix can evaluate the configuration; it has not built it.
 Any errors indicate configuration problems to fix before proceeding.
 
 ## Step 3: Understand the deployment process
 
-Darwin deployment differs from NixOS because darwin-rebuild runs on the machine itself rather than being pushed from a controller.
+You activate a Mac on the Mac itself, while servers take signed releases.
 
 ### The activation flow
 
 1. **Build**: Nix evaluates your configuration and builds derivations
 2. **Switch**: darwin-rebuild creates a new generation and updates symlinks
 3. **Activate**: Activation scripts run (user creation, service registration, etc.)
-4. **Homebrew**: If configured, homebrew packages install or update
+4. **Homebrew**: Installs what the configuration lists and the Mac lacks, uninstalls what it does not list, and upgrades nothing
 5. **Post-activation**: Custom scripts run
 
 ### Generations and rollback
@@ -175,13 +182,14 @@ You can list and roll back to previous generations:
 
 ```bash
 # List recent generations
-darwin-rebuild --list-generations | head -10
+sudo darwin-rebuild --list-generations | tail -n 10
 
 # Roll back to previous generation
-darwin-rebuild switch --rollback
+sudo darwin-rebuild --rollback
 ```
 
-Rollback makes changes safer: if one breaks something, you can roll back immediately.
+If a change breaks something, you can roll back immediately.
+A rollback does not bring back a program that the first activation uninstalled, because no generation lists it.
 
 One exception holds for the mesh: stibnite, argentum and rosegold each set their `meshCrypto` in `modules/lib/hosts.nix` to `"pq"`, and none of the three may ever be activated from, or rolled back to, a commit older than its switch to that value.
 This is because a Mac and its tincr peers must run commits on the same side of a change to that Mac's `meshCrypto`.
@@ -192,31 +200,21 @@ A pair whose host files disagree does not fall back to the classical key exchang
 Before the first time, read [what activation changes](/guides/getting-started#before-the-first-activation): it also uninstalls Homebrew programs that are not in the configuration.
 Then deploy the configuration to your machine.
 
+### First-time deployment
+
+```bash
+just host darwin <hostname> --ask
+```
+
+`--ask` shows which Nix packages change and waits for your yes; it does not show what Homebrew will uninstall.
+
 ### Standard deployment
 
 ```bash
-darwin-rebuild switch --flake .#<hostname>
+just activate --ask
 ```
 
-Or use the convenient just task:
-
-```bash
-just activate
-```
-
-The `just activate` command auto-detects your platform and hostname.
-
-### First-time deployment
-
-If this is a fresh machine without prior darwin-rebuild history, you might need:
-
-```bash
-# First time on a new machine
-darwin-rebuild switch --flake .#hostname --impure
-```
-
-The `--impure` flag allows access to files outside the flake during initial setup.
-Subsequent rebuilds shouldn't need it.
+This takes the configuration that has the Mac's own name, so it works once the Mac has the name of its configuration.
 
 ### Watch the output
 
@@ -231,7 +229,9 @@ If you see errors, note the specific message for troubleshooting.
 ## Step 5: Configure secrets for darwin
 
 Darwin machines use clan vars for machine secrets and sops-nix for user-level secrets.
-A darwin host with a machine key in the repository needs it installed once with `clan vars upload <hostname>`; `just activate` stops and prints that command while `/var/lib/sops-nix/key.txt` is missing or differs.
+If the repository has a machine key for the Mac, an administrator with a root key has to install it once.
+[Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key) has the steps.
+Until then `just activate` stops and prints the way to install it.
 
 ### Ensure your age key exists
 
@@ -254,8 +254,8 @@ You should see your configured secrets as files with restricted permissions.
 ### Test a secret
 
 ```bash
-# View a secret (be careful with sensitive values)
-cat ~/.config/sops-nix/secrets/github-token
+# Check that a secret is there and readable, without printing it
+test -s ~/.config/sops-nix/secrets/<name> && echo ok
 ```
 
 If secrets aren't appearing, check:
@@ -270,8 +270,8 @@ Let's confirm everything is working.
 ### System verification
 
 ```bash
-# Check the current generation
-darwin-rebuild --list-generations | head -3
+# The newest generations, the current one marked
+sudo darwin-rebuild --list-generations | tail -n 3
 
 # Verify system profile
 echo $PATH | tr ':' '\n' | grep nix
@@ -284,18 +284,19 @@ git --version
 ### Home-manager verification
 
 ```bash
-# Check home-manager generations
-home-manager generations | head -3
+# The current home-manager generation
+readlink ~/.local/state/home-manager/gcroots/current-home
 
-# Verify home-manager profile
-ls -la ~/.nix-profile/
+# The programs of your home
+ls /etc/profiles/per-user/$USER/bin | head
 ```
 
 ### Network verification
 
 The private network connects the fleet's machines wherever they are.
 It is a tincr mesh: the machines are equal members, and none of them admits the others.
-Your Mac is a member because it has a record in the host registry and a key among its clan vars, and the deployment started the daemon.
+Your Mac is a member if the repository has its machine key and its network key.
+The deployment then started the daemon.
 The other members accept it once they run a commit that has its key ([Joining the private network](/guides/host-onboarding#joining-the-private-network)).
 
 ```bash
@@ -306,17 +307,17 @@ sudo tinc -n vanixiets dump reachable nodes
 ping6 -c 3 cinnabar.sciexp.internal
 
 # SSH to another machine (if configured)
-ssh cinnabar.sciexp.internal
+ssh <hostname>.sciexp.internal
 ```
 
 ### Complete checklist
 
-- [ ] `darwin-rebuild --list-generations` shows recent generation
+- [ ] `sudo darwin-rebuild --list-generations` shows recent generation
 - [ ] Nix-installed tools available in PATH
 - [ ] Home-manager configuration active
 - [ ] Secrets deployed to `~/.config/sops-nix/secrets/`
-- [ ] The list of reachable nodes names cinnabar
-- [ ] Can reach other machines on the mesh
+- [ ] If the Mac has a machine key: the list of reachable nodes names cinnabar
+- [ ] If so, it can reach other machines on the mesh
 
 ## What you've learned
 
@@ -325,9 +326,9 @@ Along the way, you learned:
 
 - **nix-darwin** provides declarative macOS configuration alongside (not replacing) macOS
 - **Homebrew integration** installs the graphical apps that the configuration lists
-- **The private network** takes a machine in through its registry record and its key, with no step by hand
+- **The private network** takes in a machine once the other members have its registry record and its keys
 - **sops-nix** provides user-level secrets on both darwin and NixOS platforms
-- **Generations** provide rollback safety for darwin configurations
+- **Generations** let you go back to an earlier system, except for what Homebrew removed
 
 ## Next steps
 
@@ -350,18 +351,13 @@ Now that your darwin machine is deployed:
 
 ### darwin-rebuild not found
 
-Ensure your development shell is active:
-
-```bash
-cd /path/to/infra
-direnv allow
-which darwin-rebuild
-```
+The development shell does not have it: it comes with the first activation.
+Use `just host darwin <hostname>`, which works without `darwin-rebuild`.
 
 ### "No configuration for hostname"
 
 Your machine needs a configuration entry.
-Check `modules/machines/darwin/` for your hostname, or create one following the [Host Onboarding Guide](/guides/host-onboarding#darwin-host-onboarding-macos).
+Check `modules/machines/darwin/` for your hostname, or write a configuration as [Add the Mac](/guides/getting-started/#add-the-mac) shows.
 
 ### Homebrew cask installation fails
 
@@ -372,10 +368,10 @@ brew doctor
 brew update
 ```
 
-If Homebrew needs installation:
+If Homebrew is missing, this installs it, and Apple's command line tools:
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+bash scripts/bootstrap/bootstrap-prep-darwin.sh
 ```
 
 ### The private network does not connect

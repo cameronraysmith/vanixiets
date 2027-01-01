@@ -28,7 +28,6 @@ in
     {
       imports = [
         inputs.srvos.nixosModules.server
-        inputs.srvos.nixosModules.mixins-nginx
         inputs.home-manager.nixosModules.home-manager
         inputs.niks3.nixosModules.niks3
         inputs.nixbot.nixosModules.nixbot
@@ -47,6 +46,7 @@ in
         ssh-known-hosts
         nixbot
         nix-build-groups
+        srvos-nginx
         gitea-mq
         queue-delivery-probe
         tag-push-probe

@@ -160,7 +160,7 @@ in
   '';
   meta = {
     description = "Transcribe audio with two local speech models and reconcile the results";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "transcribe-audio";
     platforms = lib.platforms.unix;
   };

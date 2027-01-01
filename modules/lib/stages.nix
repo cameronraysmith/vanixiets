@@ -114,10 +114,7 @@ in
     # Whoever has an address there can read the file, so no log gets one.
     totumPages.locations."/".extraConfig = "client_max_body_size 64m;";
     totumFiles = {
-      extraConfig = ''
-        access_log off;
-        error_log stderr crit;
-      '';
+      extraConfig = "access_log off;";
       locations."/".extraConfig = "limit_except GET { deny all; }";
     };
 
@@ -171,6 +168,9 @@ in
     # The app gets Caddy's X-Forwarded-For and X-Forwarded-Proto as they came.
     # Caddy writes both itself and drops what the browser claimed. nginx must not
     # take the client's address from them: `allow` would then judge that address.
+    #
+    # An address of `app` can hold private words, which a lower level of errors
+    # would log whole whenever the app does not answer.
     virtualHost =
       {
         app,
@@ -187,6 +187,7 @@ in
         extraConfig = ''
           allow ${hosts.cinnabar.address};
           deny all;
+          error_log stderr crit;
         '';
         locations."/" = {
           proxyPass = "http://127.0.0.1:${toString port}";

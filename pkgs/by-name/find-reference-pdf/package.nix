@@ -27,7 +27,7 @@ let
     '';
     meta = {
       description = "Find the PDF of a reference in a library of files named '<authors> <year> - <title>.pdf'";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "find-reference-pdf";
     };
   };

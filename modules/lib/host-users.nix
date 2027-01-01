@@ -8,7 +8,9 @@
 #   homes (system/home-manager-integration.nix);
 # - the home checks' user lists (checks/home.nix);
 # - the omnigraph-access client role
-#   (clan/inventory/services/omnigraph-access.nix).
+#   (clan/inventory/services/omnigraph-access.nix);
+# - a machine's API key for totum, and the home's configuration that names it
+#   (system/totum-key.nix).
 #
 # Omnigent worker accounts have no attachment: they belong to the worker
 # relation (lib/fleet-workers.nix) and the omnigent-host modules.
@@ -81,6 +83,11 @@ let
               default = false;
               description = "Whether this account's home reaches the person's omnigraph server with the person's token: the host is then a client of the omnigraph-access instance whose person holds the account (flake.lib.omnigraphAccess.problems fails a mark that no instance's person holds).";
             };
+            totumKey = lib.mkOption {
+              type = types.bool;
+              default = false;
+              description = "Whether the host makes an API key of its own for the web app totum, which this account owns and the agents running in it use (system/totum-key.nix). The mark takes effect only on the release that contains it and the key: from then on the home's totum/config.json names the key under \"default\", and `totum key set` refuses that name. totum accepts the key only once its fingerprint is entered on its page Keys. At most one attachment per host has the mark.";
+            };
             zenBrowser = lib.mkOption {
               type = types.nullOr (
                 types.submodule {
@@ -144,6 +151,7 @@ let
             unknown = lib.filter (n: !(flakeConfig.flake.users ? ${n})) names;
             admins = lib.filter (n: users.${n}.admin) names;
             rootKeys = lib.filter (n: users.${n}.rootKey != null) names;
+            totumKeys = lib.filter (n: users.${n}.totumKey) names;
           in
           assert lib.assertMsg (
             unknown == [ ]
@@ -152,6 +160,8 @@ let
             "${where}: a darwin host has exactly one attachment with admin = true, found ${toString (lib.length admins)} (${lib.concatStringsSep ", " admins})";
           assert lib.assertMsg (lib.length rootKeys <= 1)
             "${where}: at most one attachment per host has a rootKey, found ${toString (lib.length rootKeys)} (${lib.concatStringsSep ", " rootKeys})";
+          assert lib.assertMsg (lib.length totumKeys <= 1)
+            "${where}: at most one attachment per host has totumKey, found ${toString (lib.length totumKeys)} (${lib.concatStringsSep ", " totumKeys})";
           users;
         description = "The accounts people hold on the host, keyed by account name (a flake.users key).";
       };
@@ -247,6 +257,7 @@ in
       admin = true;
       uid = 501;
       omnigraphClient = true;
+      totumKey = true;
       rootKey.serial = 32720546;
       zenBrowser.profilePath = "3vrjsd9j.Default (release)";
       extraImports = [

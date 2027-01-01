@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 /* Shared by the kernel part and the helper. */
 #define CPUS 256
 #define STACKS 1024

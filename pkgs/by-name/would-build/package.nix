@@ -186,7 +186,7 @@ in
     '';
     meta = {
       description = "List the derivations of a commit that no cache has and that have a build step, longest first";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "would-build";
     };
   })

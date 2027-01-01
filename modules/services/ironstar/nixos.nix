@@ -551,6 +551,9 @@ let
             lib.nameValuePair instance.signIn.domain {
               enableACME = lib.mkDefault true;
               forceSSL = lib.mkDefault true;
+              # A lower level would log the whole address, with what a reader
+              # typed, whenever ironstar does not answer.
+              extraConfig = "error_log stderr crit;";
               # It answers everybody, and says which version runs.
               locations."/health".return = "404";
               locations."/" = {

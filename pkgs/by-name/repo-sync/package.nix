@@ -19,7 +19,7 @@ writeShellApplication {
   text = builtins.readFile ./repo-sync.sh;
   meta = {
     description = "Conservatively fetch and fast-forward git and jj repositories discovered beneath given paths";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "repo-sync";
   };
 }

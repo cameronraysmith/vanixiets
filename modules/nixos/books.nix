@@ -31,6 +31,7 @@ let
     nixbotSecretPaths
     ;
   inherit (hosts) cinnabar magnetite;
+  nginxLogs = config.flake.modules.nixos.nginx-logs;
 in
 {
   flake.lib.books = {
@@ -103,6 +104,9 @@ in
       '';
     in
     {
+      # The format that the access log below names.
+      imports = [ nginxLogs ];
+
       options.vanixiets.books.sites = lib.mkOption {
         default = { };
         description = "Sites at names other than `docs.<name>.${books.zone}`, keyed by the name.";
@@ -182,7 +186,7 @@ in
           # `deny` guard as any other; a `return` would come before them.
           extraConfig = ''
             ${cinnabarOnly}
-            access_log syslog:server=unix:/dev/log combined if=$vanixiets_logged;
+            access_log syslog:server=unix:/dev/log no_query if=$vanixiets_logged;
             # A lower level would name the file that a request failed on.
             error_log stderr crit;
             disable_symlinks on from=$document_root;
@@ -306,9 +310,10 @@ in
         '';
         # A request that fails is an error of the default log, with the address
         # that sent it. The front page keeps no record of a visit at all.
+        # caddy-logs.nix sets the level and the format, and cinnabar has both
+        # modules; without that one Caddy would log from INFO on.
         logFormat = ''
-          level ERROR
-          exclude http.log.error.homepage
+          exclude http.log.error.homepage http.log.error.files
         '';
         virtualHosts = {
           # Caddy finds no certificate for a site named docs.*.<zone>, whose
@@ -330,8 +335,11 @@ in
         // {
           "files.totum.${books.zone}" = {
             listenAddresses = [ cinnabar.address ];
-            logFormat = "output discard";
+            logFormat = null;
             extraConfig = ''
+              log files {
+                output discard
+              }
               tls internal
               reverse_proxy ${upstream}
             '';

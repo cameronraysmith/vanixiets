@@ -40,7 +40,7 @@ symlinkJoin {
       which only releases, and carries verify-required, so each use asks for
       the security key's PIN and touch.
     '';
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "ssh-sk";
   };
 }

@@ -41,6 +41,7 @@
     "base-nix-package"
     "base-package-order"
     "secrets"
+    "totum-key"
   ];
   flake.modules.darwin.base.imports = map (
     name: config.flake.modules.darwin.${name}

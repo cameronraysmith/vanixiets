@@ -113,7 +113,7 @@ let
             '';
         meta = {
           description = "Run one command with the root or the operator sops identity selected, refusing deploys";
-          license = lib.licenses.mit;
+          license = lib.licenses.asl20;
           mainProgram = "with-root-key";
         };
       }

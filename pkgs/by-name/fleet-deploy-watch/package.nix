@@ -30,7 +30,7 @@ writeShellApplication {
   passthru.switching = ./switching.sh;
   meta = {
     description = "Roll a host back to its previous system unless the deployment is confirmed in time";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "fleet-deploy-watch";
   };
 }

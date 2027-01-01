@@ -10,4 +10,5 @@ guide.md:32: make CACHE names no target of the root Makefile
 guide.md:32: make TOOLS names no target of the root Makefile
 guide.md:5: just no-such-recipe names no recipe, module or alias
 modules/apps/caller.nix: lists just as a runtime input
+notes.txt:2: make exceptions names no target of the root Makefile
 workflow.yaml:5: just removed names no recipe, module or alias

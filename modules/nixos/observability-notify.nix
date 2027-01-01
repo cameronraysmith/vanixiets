@@ -4,7 +4,9 @@
 # failure episode, and `STILL FAILING <unit> on <host>` at a failed run 23 h
 # or more after the episode's last post, to ntfy's fleet-alerts topic through the one ntfy-send
 # package, guarded by a stamp per unit, and retries a refused post for
-# 60 s, so a brief ntfy outage leaves no failed instance. For the units in
+# 60 s, so a brief ntfy outage leaves no failed instance. A failure within
+# 15 min of the last FAILED is not posted at once: a transient timer looks when
+# they are over and has it posted if the unit is still failed. For the units in
 # flake.lib.observabilityNotifyLines the unit's own last line follows. Every unit listed in
 # services.observability-notify.units gets OnFailure= and two root hooks that
 # post RESOLVED and remove the stamp. ExecStartPost= does so on the unit's
@@ -40,7 +42,7 @@ in
         ntfySend = lib.getExe pkgs.ntfy-send;
         stampDir = "/var/lib/observability-notify";
         hostName = config.networking.hostName;
-        journalctl = "${config.systemd.package}/bin/journalctl";
+        systemd = config.systemd.package;
       };
       tokenEnv = lib.optionalString (
         cfg.tokenFile != null
@@ -62,6 +64,10 @@ in
         !(
           exportsToken "start" (unit.ExecStartPost or [ ]) && exportsToken "stop" (unit.ExecStopPost or [ ])
         )
+      ) cfg.units;
+
+      unitsWithoutNetwork = builtins.filter (
+        name: (config.systemd.services.${name}.serviceConfig.PrivateNetwork or false) != false
       ) cfg.units;
 
       # Each OnCalendar of a timer that starts a notified unit, with its
@@ -114,10 +120,16 @@ in
       # hour later, so the unit and the post its failure would make skip an
       # hour. With a token, each notified unit's resolve hooks pass tokenFile
       # itself (design D3), which a host overriding a unit's hooks can lose.
+      # `+` takes a hook out of its unit's file system and user, but not out of
+      # a private network, where it cannot reach ntfy.
       config.assertions = [
         {
           assertion = localCalendars == [ ];
           message = "observability-notify: the timers of notified units must name their zone in OnCalendar, as `UTC` or an Area/Location zone: ${builtins.toJSON localCalendars}.";
+        }
+        {
+          assertion = unitsWithoutNetwork == [ ];
+          message = "observability-notify: PrivateNetwork would also cut off the hooks that post RESOLVED; give ${builtins.toJSON unitsWithoutNetwork} RestrictAddressFamilies without AF_INET and AF_INET6 instead.";
         }
       ]
       ++ lib.optional (cfg.tokenFile != null) {

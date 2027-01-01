@@ -29,7 +29,7 @@ writeShellApplication {
     + builtins.readFile ./ghq-sync.sh;
   meta = {
     description = "Lazy, partial-clone-aware ghq wrapper for fetching, updating, deepening, and promoting reference repositories";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "ghq-sync";
   };
 }

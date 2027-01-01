@@ -47,6 +47,7 @@ A record says:
 - its darwin uid;
 - whether its age key is bridged (NixOS);
 - whether its home holds a graph store client token (`omnigraphClient`);
+- whether it owns the host's API key for the web app totum (`totumKey`, at most one attachment per host);
 - the Zen profile directory it opts into (`zenBrowser.profilePath`, allowed only on a host tagged `workstation`);
 - the serial of the root key's YubiKey that lives at the host and is used from the account (`rootKey.serial`, allowed only on a host tagged `workstation`, on at most one attachment per host and once per serial in the fleet);
 - the pair's extra home modules and overrides.
@@ -54,6 +55,7 @@ A record says:
 Generated from these records:
 - the clan user instances' machine lists (`flake.lib.hostsOfAccount`) and `primaryUser`;
 - the omnigraph-access client role, from the attachments marked `omnigraphClient`;
+- a host's secret `totum-key` and the configuration that names it, from the mark `totumKey` (`system/totum-key.nix`);
 - the smart-card daemon on a NixOS host with a `rootKey` attachment (`nixos/root-key.nix`);
 - in the home of the account with a `rootKey`, that YubiKey's public stub, committed as `home/security/root-key/<serial>.txt`, linked by `home.file` at the root identity file `with-root-key` reads; the home assertion and `checks.x86_64-linux.root-key-stub` decode the serial from the stub and fail when it is not `rootKey.serial`;
 - through `flake.modules.{nixos,darwin}.home-manager-integration` (`system/home-manager-integration.nix`), each attached account's home, the `hm-sops-bridge` users, `system.primaryUser` and the darwin uids;

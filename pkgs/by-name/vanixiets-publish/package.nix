@@ -329,7 +329,7 @@ stdenvNoCC.mkDerivation {
 
   meta = {
     description = "Publish a jj change of vanixiets as a pull request and enqueue it, and rebuild a development join";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "publish";
     platforms = lib.platforms.unix;
   };

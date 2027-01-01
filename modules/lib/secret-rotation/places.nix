@@ -1,3 +1,4 @@
+{ config, ... }:
 {
   flake.secretRotation.places = {
     clan = {
@@ -73,6 +74,10 @@
       description = "OpenRouter: API keys";
       url = "https://openrouter.ai/keys";
     };
+    stencil = {
+      description = "Stencil account";
+      url = "https://cloud.stencil.so/";
+    };
     zai = {
       description = "Z.AI console: API Keys";
     };
@@ -131,6 +136,10 @@
     };
     workstation = {
       description = "A person's key file on a workstation: generate a new one with age-keygen, then readerKeys, .sops.yaml or sops/users, then sops updatekeys";
+    };
+    totum = {
+      description = "clan and the page Keys of totum: the order of the steps is in the secrets guide, \"A machine's totum key\", and a person enters a new key's fingerprint on that page before the key is merged";
+      url = "${config.flake.lib.totumAddress}/keys";
     };
     terraform = {
       description = "OpenTofu state (tofu apply -replace), then nixos-anywhere";

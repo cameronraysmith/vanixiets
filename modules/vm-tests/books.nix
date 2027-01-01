@@ -13,6 +13,7 @@ let
     base-web-reach
     book-previews
     books-front
+    caddy-logs
     ;
   frontPage = config.flake.modules.nixos.homepage;
   serving = config.flake.modules.nixos.books;
@@ -168,6 +169,7 @@ in
             cinnabar = {
               imports = [
                 books-front
+                caddy-logs
                 (onMesh "cinnabar")
               ];
               networking.interfaces.eth1.ipv6.addresses = [
@@ -351,7 +353,9 @@ in
                 stage, production = "${homepage.stage}", "${homepage.production}"
                 link = f"{roots}/checks.x86_64-linux.${homepage.check}"
                 kept = "${homepage.builds}/${nameOf released}"
-                magnetite.succeed(f"ln -s ${private} {link}", "systemctl start homepage-builds.service")
+                magnetite.succeed(f"ln -s ${private} {link}")
+                # The released build is not there to be kept.
+                magnetite.fail("systemctl start homepage-builds.service")
                 for name in (stage, production):
                     assert "PRIVATE" not in get(name)[1], f"{name} shows a build of another name"
                 magnetite.succeed(f"ln -sfn ${released} {link}")

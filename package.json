@@ -7,7 +7,7 @@
     "type": "git",
     "url": "https://github.com/sciexp/vanixiets.git"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "workspaces": [
     "packages/*"
   ],

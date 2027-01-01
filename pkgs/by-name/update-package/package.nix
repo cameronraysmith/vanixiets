@@ -14,7 +14,7 @@ writeShellApplication {
   text = builtins.readFile ./update-package.sh;
   meta = {
     description = "Realize a pinned package's version with realize-pin, or run an unpinned package's updateScript";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "update-package";
   };
 }

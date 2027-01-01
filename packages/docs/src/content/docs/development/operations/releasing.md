@@ -35,7 +35,7 @@ They get no security updates by this way meanwhile, and the next release grows.
 ## Release
 
 1. Plug in one security key, and only one.
-2. In a checkout of the repository, run:
+2. In orbifold's `platform/vanixiets`, run:
 
    ```bash
    just release              # the newest merged commit that was built
@@ -291,7 +291,7 @@ Release the revert before then: once the hold has ended, the server follows rele
 nixos-rebuild switch --rollback
 ```
 
-This goes back one release. It sets no hold, so the next release replaces it.
+This goes back one release, and the next release replaces it unless you [set a hold first](/development/operations/when-something-is-down/#then-go-back).
 The server does not take the same release twice, so `ConvergenceBehind` may fire until you release something newer.
 
 An older generation opens its secrets with the machine key of its time.
@@ -339,7 +339,7 @@ Without a hold, `RestartChangesSystem` is posted after 20 minutes, and its advic
 Use this to give a server the current release at once, or to install its machine key.
 
 1. Plug in a root key.
-2. Run `just host update-ask <server>`.
+2. In orbifold's `platform/vanixiets`, run `just host update-ask <server>`.
 3. Read the difference it prints, and answer `y`. Anything else changes nothing.
 4. Give the PIN and one touch. If it asks for a second touch, stop with Ctrl-C.
 
@@ -368,6 +368,8 @@ The keys that may sign a release are `steeringKeys` in `modules/home/users/crs58
 A server accepts the keys of the release it runs now, so one rule covers every change:
 
 **Sign with a key that was in the list before and stays in it, until pyrite, cinnabar and magnetite all run the release with the change.**
+
+For a fleet of your own, see [Keys for your own fleet](/guides/keys-for-your-own-fleet/).
 
 **Add a key.** With only the new security key plugged in:
 

@@ -25,7 +25,7 @@ writeShellApplication {
   '';
   meta = {
     description = "Write the page of which key opens what and which key signs or signs in";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "key-table";
   };
 }

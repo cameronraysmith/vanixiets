@@ -240,7 +240,7 @@ It does not reproduce the generator's original `skillsPath` interpolation (a mac
 - comment cleanup (uncomment-driven noise-comment removal, protected-marker preservation; operational arm of the code-comments policy): `preferences-comment-cleanup`
 - jj workflow (full): `jj-workflow`
 - jj history cleanup (atomic reorder/squash/split, conventional-commit narrative; jj analog of git history cleanup): `jj-history-cleanup`
-- documentation (three tiers — user-facing Diataxis, development AMDiRE, and the local README hierarchy with its index/leaf roles and earns-its-place bar; prose defers to prose-clarity, diagrams to architecture-diagramming): `preferences-documentation`
+- documentation (a project's book with its contents by subject and the presentation that opens it, how a text is made and checked against its source, the README hierarchy, AMDiRE-shaped development documentation; prose defers to prose-clarity, diagrams to architecture-diagramming): `preferences-documentation`
 - change management: `preferences-change-management`
 - agentic planning and development (state-machine router across the Linear-canonical board Backlog -> Todo -> In Progress -> In Review -> Done; AFK/HIL/Manual execution-mode fork; four file-anchored OpenSpec-artifact forward gates): `agentic-planning-development-workflow`
 - linear project management (Linear Method ontology, workspace safety gate, ownership-by-layer: Linear + OpenSpec own the work): `linear-project-management`

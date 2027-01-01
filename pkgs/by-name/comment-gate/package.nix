@@ -112,7 +112,7 @@ let
         '';
     meta = {
       description = "Fail a change whose added comments carry ids, dates, measurements, history or banners";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "comment-gate";
     };
   };

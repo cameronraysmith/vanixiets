@@ -8,7 +8,9 @@
 # 1. `exactRecords` and the `production` site go from this file, and the name
 #    from `serverAliases` in ./books.nix, in a release that every Mac has
 #    activated. A Mac that keeps the line in /etc/hosts shows the page that was
-#    here, whatever the public DNS says.
+#    here, whatever the public DNS says. With them goes the name from
+#    `homepageSites` in ./web-reach-probe.nix, which accepts the fleet's root
+#    alone and would report the public page as away.
 # 2. Then the public record. Were it there before, a phone in the mesh would get
 #    the public page by IPv4 and this one by IPv6, because the name servers pass
 #    the A question on.
@@ -27,19 +29,26 @@ let
     fleet
     homepage
     hosts
+    stages
     ;
 in
 {
   flake.lib.homepage = {
     check = "site-homepage";
+    # What cinnabar's probe asks for every minute (./web-reach-probe.nix).
+    visit = {
+      path = "/";
+      text = "<title>SciExp";
+    };
     stage = fleet.siteDomain;
     production = "scientistexperience.net";
     # The builds that the stage has shown last, each under its SHA-256.
     builds = "/nix/var/nix/gcroots/homepage";
     # What a release changes, once the stage has shown the build: the SHA-256 of
     # the build's store path, which `chosen-build name` says on magnetite. With
-    # null, or a build that magnetite has not kept, the address answers 404.
-    released = "8d9f60debd4e6a492f90b06f91106eb3efb491b92f8cc23492ed5005caaf259d";
+    # null, or a build that magnetite has not kept, the address answers 404;
+    # homepage-builds fails then, unless it is null.
+    released = "ed21335b3b653c39fd6e72a8d841ac41b1d63315d25f4555010f88a95dcce5a2";
   };
 
   # A public domain whose bare name alone leads into the mesh. Mail and every
@@ -95,24 +104,43 @@ in
           OnActiveSec = "10s";
           AccuracySec = "1s";
         };
+        # nginx follows a link here by its name and may not list them; the
+        # garbage collector lists them as root.
+        systemd.tmpfiles.settings.homepage-builds.${homepage.builds}.d = {
+          user = "homepage-builds";
+          group = "homepage-builds";
+          mode = "0711";
+        };
+        users.users.homepage-builds = {
+          isSystemUser = true;
+          group = "homepage-builds";
+        };
+        users.groups.homepage-builds = { };
         systemd.services.homepage-builds = {
           description = "Keep the builds of ${homepage.stage} for ${homepage.production}";
-          startAt = "*:0/5";
+          startAt = "*:0/5 UTC";
           restartIfChanged = false;
-          serviceConfig = {
+          serviceConfig = stages.hardening // {
             Type = "oneshot";
             TimeoutStartSec = 60;
-            PrivateNetwork = true;
-            ProtectHome = true;
-            ProtectSystem = "strict";
-            ReadWritePaths = [ (dirOf homepage.builds) ];
+            User = "homepage-builds";
+            Group = "homepage-builds";
+            # Not PrivateNetwork: the hook that posts RESOLVED would lose its
+            # network, too.
+            RestrictAddressFamilies = "none";
+            ReadWritePaths = [ homepage.builds ];
           };
           # The released build comes last, because the ten that ran last stay.
+          # Without it `production` answers 404, which nothing else here reports.
           script = ''
             if [ -e ${stageLink} ]; then ${keep} ${stageLink}; fi
           ''
           + lib.optionalString (released != null) ''
-            if [ -e ${releasedLink} ]; then ${keep} ${releasedLink}; fi
+            if ! [ -e ${releasedLink} ]; then
+              echo "the released build ${released} is not kept, so ${homepage.production} answers 404" >&2
+              exit 1
+            fi
+            ${keep} ${releasedLink}
           '';
         };
       };

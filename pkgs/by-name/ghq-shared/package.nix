@@ -97,7 +97,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   meta = {
     description = "Read-only ghq wrapper, single-writer request handler and migration tool for a host-shared ghq tree";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "ghq";
     platforms = lib.platforms.unix;
   };

@@ -60,14 +60,14 @@ symlinkJoin {
         + builtins.readFile ./fleet-converge-signers.sh;
       meta = {
         description = "Restart comin after its configuration changed, once no deployment is running";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "fleet-converge-signers";
       };
     };
   };
   meta = {
     description = "Check the health of a newly deployed generation, then confirm it or trigger its rollback";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "fleet-converge-health";
   };
 }

@@ -22,7 +22,7 @@ let
     text = builtins.readFile ./carly-memory-sync.sh;
     meta = {
       description = "Commit carly/ (Carly's memory) in a local clone after a gitleaks scan, without contacting a remote";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "carly-memory-sync";
     };
   };

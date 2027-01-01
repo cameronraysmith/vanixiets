@@ -40,7 +40,7 @@ symlinkJoin {
   '';
   meta = {
     description = "Sign a proposed main commit with a release key and push it as a release";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "release-deploy";
   };
 }

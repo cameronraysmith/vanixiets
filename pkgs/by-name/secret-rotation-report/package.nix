@@ -286,7 +286,7 @@ in
   '';
   meta = {
     description = "Report which managed secrets are due for rotation, which questions about them are open, and why";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "secret-rotation-report";
     platforms = lib.platforms.unix;
   };

@@ -162,6 +162,39 @@
           ];
         };
       };
+      # The interactive home with Spotlight on, Jev and the Opus fallback
+      # through Stencil, and Neon still last.
+      stencilOpus = "stencil/anthropic/claude-opus-5-6";
+      spotlit = lib.recursiveUpdate workstation {
+        allowSpotlight = true;
+        settings = {
+          modelRoles.judge = "stencil/jev-1.16.0";
+          retry.fallbackChains = {
+            default = [
+              stencilOpus
+              neon
+            ];
+            smol = [
+              "${opus}:medium"
+              "${stencilOpus}:medium"
+            ];
+            judge = [ "openrouter/typesafe/jev-1.14" ];
+          };
+          models.noSpotlight = false;
+          spotlight.experiment.enabled = true;
+          compaction = {
+            methodOrder = [
+              "remote"
+              "spotlight"
+              "shake"
+            ];
+            idleMethodOrder = [
+              "spotlight"
+              "shake"
+            ];
+          };
+        };
+      };
 
       setIn =
         path: value: data:
@@ -620,6 +653,24 @@
         idle-method-order-undeclared = mutant worker (dropIn [ "settings" "compaction" ]
           "idleMethodOrder"
         ) "compaction.idleMethodOrder: unset, so omp's default, which names spotlight, applies";
+        control-spotlight-allowed = control spotlit;
+        spotlight-on-without-allowance = mutant spotlit (d: d // { allowSpotlight = false; }) [
+          "models.noSpotlight: must be declared true"
+          "spotlight.experiment.enabled: must be declared false"
+          "compaction.methodOrder: names spotlight"
+          "compaction.idleMethodOrder: names spotlight"
+        ];
+        spotlight-allowed-other-endpoint = mutant spotlit (setIn
+          [
+            "settings"
+            "spotlight"
+            "url"
+          ]
+          "https://spotlight.example.com/v1"
+        ) "spotlight.url: https://spotlight.example.com/v1 is an endpoint no entry";
+        stencil-model-unclassified =
+          mutant spotlit (setIn [ "settings" "modelRoles" "task" ] "stencil/google/gemini-4-neon:high")
+            "modelRoles.task: stencil/google/gemini-4-neon:high is on a provider or model the terms table does not class";
         stencil-provider-declared = mutant workstation (setIn [ "models" "providers" "stencil" "baseUrl" ]
           "https://cloud.stencil.so/v1"
         ) "models.providers.stencil: a session on provider stencil may call Stencil Spotlight";

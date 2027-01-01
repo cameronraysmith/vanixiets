@@ -101,6 +101,7 @@ in
                           path = "/";
                           text = "This is ${name}";
                         };
+                        authority = if name == "own.test" then "${own}/cert.pem" else null;
                       })
                       {
                         "app.test" = "everyone";
@@ -110,6 +111,8 @@ in
                         "nameless.test" = "everyone";
                         "open.test" = "everyone";
                         "outside.test" = "everyone";
+                        "own.test" = "mesh";
+                        "untrusted.test" = "mesh";
                         "words.test" = "everyone";
                       };
                 }
@@ -123,6 +126,19 @@ in
                 -not_before 20200101000000Z -not_after 20200201000000Z \
                 -keyout $out/key.pem -out $out/cert.pem
             '';
+            # No client trusts it, and the probe takes it as the authority.
+            own = pkgs.runCommand "own.test" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+              mkdir $out
+              openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 36500 \
+                -subj /CN=own.test -addext subjectAltName=DNS:own.test,DNS:untrusted.test \
+                -keyout $out/key.pem -out $out/cert.pem
+            '';
+            signedByOwn = name: {
+              onlySSL = true;
+              sslCertificate = "${own}/cert.pem";
+              sslCertificateKey = "${own}/key.pem";
+              locations."/".return = ''200 "This is ${name}"'';
+            };
             says = text: {
               enableACME = true;
               forceSSL = true;
@@ -169,6 +185,8 @@ in
                     "open.test" = says "open";
                     "inside.test".locations."/".return = ''200 "This is inside.test"'';
                     "outside.test" = says "This is outside.test";
+                    "own.test" = signedByOwn "own.test";
+                    "untrusted.test" = signedByOwn "untrusted.test";
                     "words.test" = says "Down for maintenance";
                     "down.test" = {
                       enableACME = true;
@@ -221,6 +239,8 @@ in
                       "down.test"
                       "expired.test"
                       "outside.test"
+                      "own.test"
+                      "untrusted.test"
                       "words.test"
                     ];
                   };
@@ -378,13 +398,15 @@ in
                       "expired.test": "certificate has expired",
                       "nameless.test": "no resolver gave an address",
                       "open.test": "at 192.0.2.1: curl: ",
+                      "untrusted.test": "certificate",
                       "words.test": "status 200 without the text: This is words.test",
                   }
                   visits = [line for line in prom if line.startswith("vanixiets_web_visit_success{")]
                   assert sorted(visits) == sorted(
                       [f'vanixiets_web_visit_success{{site="{name}"}} 0' for name in wrong]
-                      + [f'vanixiets_web_visit_success{{site="{name}"}} 1' for name in ("inside.test", "outside.test")]
+                      + [f'vanixiets_web_visit_success{{site="{name}"}} 1' for name in ("inside.test", "outside.test", "own.test")]
                   ), visits
+                  assert not [line for line in prom if "expiry" in line and "own.test" in line], prom
                   for name, reason in wrong.items():
                       said = [line for line in journal if line.startswith(f"https://{name}/ ")]
                       assert len(said) == 1 and reason in said[0], (name, journal)
