@@ -27,6 +27,7 @@ let
     fleet
     homepage
     hosts
+    stages
     ;
 in
 {
@@ -95,17 +96,29 @@ in
           OnActiveSec = "10s";
           AccuracySec = "1s";
         };
+        # nginx follows a link here by its name and may not list them; the
+        # garbage collector lists them as root.
+        systemd.tmpfiles.settings.homepage-builds.${homepage.builds}.d = {
+          user = "homepage-builds";
+          group = "homepage-builds";
+          mode = "0711";
+        };
+        users.users.homepage-builds = {
+          isSystemUser = true;
+          group = "homepage-builds";
+        };
+        users.groups.homepage-builds = { };
         systemd.services.homepage-builds = {
           description = "Keep the builds of ${homepage.stage} for ${homepage.production}";
           startAt = "*:0/5";
           restartIfChanged = false;
-          serviceConfig = {
+          serviceConfig = stages.hardening // {
             Type = "oneshot";
             TimeoutStartSec = 60;
+            User = "homepage-builds";
+            Group = "homepage-builds";
             PrivateNetwork = true;
-            ProtectHome = true;
-            ProtectSystem = "strict";
-            ReadWritePaths = [ (dirOf homepage.builds) ];
+            ReadWritePaths = [ homepage.builds ];
           };
           # The released build comes last, because the ten that ran last stay.
           script = ''

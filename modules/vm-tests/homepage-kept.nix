@@ -112,11 +112,19 @@ in
             # It would make the kept link new again.
             machine.succeed("systemctl stop homepage-builds.timer")
 
-            with subtest("main goes on to a newer build, and the released one stays"):
+            with subtest("the unit's own user keeps the build, also where root had kept it"):
                 machine.succeed(
                     "mkdir -p ${books.roots}",
+                    f"ln -s ${released} {kept}",
+                    "chown root:root ${homepage.builds}",
+                    "systemd-tmpfiles --create --prefix=${homepage.builds}",
                     f"ln -s ${released} {link}",
                     "systemctl start homepage-builds.service",
+                    f"test $(stat -c %U {kept}) = homepage-builds",
+                )
+
+            with subtest("main goes on to a newer build, and the released one stays"):
+                machine.succeed(
                     f"ln -sfn ${newest} {link}",
                     "systemctl start homepage-builds.service",
                 )

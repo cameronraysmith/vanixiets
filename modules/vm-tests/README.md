@@ -395,7 +395,7 @@ It establishes:
 
 `homepage-kept`, a medium test not yet measured, runs the front page's server with magnetite's garbage collector and its cleanup of old links in one QEMU VM.
 Run it after a change to `nixos/homepage.nix`, `system/harmonia-gc.nix` or `system/nix-cleanup-gcroots.nix`, or after an update of harmonia.
-It establishes, after main's link has gone on to a newer build:
+It establishes that `homepage-builds` keeps a build as its own user, also in the folder that root owned before, and, after main's link has gone on to a newer build:
 - that `nix-cleanup-gcroots` leaves the link of the released build, also when it is older than 30 days, and takes an old one of nixbot's;
 - that `harmonia-gc` leaves the released build and deletes one that nothing links;
 - that the released page is still served after the collection and after a restart.
