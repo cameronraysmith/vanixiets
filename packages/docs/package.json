@@ -38,10 +38,10 @@
     "test-release": "semantic-release --dry-run --no-ci"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "15.0.0",
+    "@astrojs/cloudflare": "15.0.1",
     "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/starlight": "0.43.4",
-    "astro": "7.5.3"
+    "astro": "7.5.5"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
