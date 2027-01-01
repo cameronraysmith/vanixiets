@@ -43,7 +43,7 @@ The human gate of 2026-10-15 accepted the recommended answer of every ADR-002 an
 
 - Downstream (browsers): HTTPS at `obs.scientistexperience.net`; nginx proxies `/` to `http://127.0.0.1:8095` with `proxy_set_header x-greptime-auth ""`, and `= /metrics` returns 404 (design D3).
 - Identity provider: Kanidm at `accounts.scientistexperience.net`, issuer `https://accounts.scientistexperience.net/oauth2/openid/perses`, redirect `https://obs.scientistexperience.net/api/auth/providers/oidc/kanidm/callback`, scopes `openid`, `profile` and `email`, PKCE S256; Kanidm refuses a person whose groups do not include `perses_users` with Access Denied (design D2, D4).
-- Upstream (store), PromQL: `greptimedb-promql`, `default = true`, at `http://127.0.0.1:4000/v1/prometheus`, `allowedEndpoints` `POST ^/api/v1/(query|query_range|labels|series)$` and `GET ^/api/v1/(label/[A-Za-z_][A-Za-z0-9_]*/values|labels|series|query|query_range)$` (design D5).
+- Upstream (store), PromQL: `greptimedb-promql`, `default = true`, at `http://127.0.0.1:4000/v1/prometheus`, `allowedEndpoints` `POST ^/api/v1/(query|query_range|labels|series)$` and `GET ^/api/v1/(label/[A-Za-z_][A-Za-z0-9_]*/values|labels|metadata|series|query|query_range)$` (design D5).
 - Upstream (store), SQL: `greptimedb-sql` at `http://127.0.0.1:4000`, `allowedEndpoints` `POST ^/v1/sql$` (design D5).
 - Both datasources: secret `greptimedb-perses`, header `x-greptime-db-name: fleet`, `allowHeaders` exactly `Accept`, `Accept-Encoding`, `Content-Type`, `Content-Length`, `User-Agent` and `x-greptime-db-name`; `datasource.proxy.allowed_networks = [ "127.0.0.0/8" ]` (design D5).
 - Database selection: a PromQL panel reading another database adds `{__database__="<db>"}`; an SQL panel qualifies each table, as `"devloop"."ci_build"`, and uses no CTE (ADR-002 Q10).
@@ -54,8 +54,8 @@ The human gate of 2026-10-15 accepted the recommended answer of every ADR-002 an
   - `kanidm-client-secret`, from the generator `kanidm-oauth2-perses`, as `client_secret_file`.
   - `encryption-key`, from the generator `perses-encryption-key`, 32 bytes, as `security.encryption_key_file`.
   - `perses-password`, from ADR-007's `greptimedb-users`, as the GlobalSecret's `basicAuth.passwordFile`, with `restartUnits = [ "perses.service" ]`.
-- Known interface limit: completion in the query editor shows no metric types, and Explore's Finder shows "Failed to fetch metadata" for a metric, because `allowedEndpoints` of `greptimedb-promql` does not contain `/api/v1/metadata`.
-  Help text would be missing even with that path: GreptimeDB 1.3.3 does not store the description of an OTLP metric and returns an empty `help` (ADR-002 Consequences).
+- Known interface limit: completion in the query editor shows the type of a metric, but no help text, and Explore's Finder shows "unknown" for every metric, because it ignores entries without help text.
+  GreptimeDB 1.3.3 does not store the description of an OTLP metric and returns an empty `help` (ADR-002 Consequences).
 - Known interface limit: any admitted reader can send arbitrary PromQL and SQL reads through the two datasources' query paths under `perses:ro`, which ADR-008 accepts because every admitted human is in one read zone and content is excluded at the collector (ADR-002 Consequences).
 - Known interface limit: `perses` is not in the collector's `systemdUnits`, so `SystemdUnitFailed` and the services panels of `host-health` do not show it (design D8).
 
@@ -148,7 +148,6 @@ Not yet observed:
 - Darwin panels for stibnite: CAM-72 adds a committed chart for any darwin metric whose name differs (design "Later slices").
 - Perses upgrades: `nix run .#update-perses-bin`, then `perses-lint`, `perses-config` and the container test before merging.
   No check opens the page Explore, whose tabs need plugins that no view uses, so run a query there in the tabs Table and Graph and open Finder after the deployment.
-- Metric types in the query editor: need `GET ^/api/v1/metadata$` in `allowedEndpoints` of `greptimedb-promql`.
 - Metric help in the query editor, and any metadata in Finder, which ignores entries without help text: need a store that keeps the descriptions of OTLP metrics (ADR-002 Consequences).
 - Admission of Janette to `perses_users`: when she chooses (ADR-008 Q2).
 - Automating the Kanidm login regulator, and per-person read partitions: not adopted (ADR-002 Q4; ADR-008 Q1).

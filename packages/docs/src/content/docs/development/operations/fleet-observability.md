@@ -607,6 +607,7 @@ Do not start with `SIGTERM` on the worker: Nix acts on it only at an interruptio
 Unit failures go to the same topic as plain messages without a title.
 The notified units of each host are its `notifiedUnits` in `modules/lib/observability-hosts.nix`.
 On every collecting NixOS host they are `opentelemetry-collector` and `otel-envelope`; magnetite adds `greptimedb`, `greptimedb-schema`, `greptimedb-envelope`, `fleet-alert`, `devloop-pg-grants`, `devloop-reconcile`, `perses`, `omnigraph-server` and its `zfs-set-*` and `zfs-assert-*` oneshots, and cinnabar adds `fleet-deadman`.
+cinnabar and pyrite also notify `zfs-assert-root-nix-noautosnap`.
 A host that turns on `vanixiets.omnigraphBackup.enable` must also notify `restic-backups-omnigraph`, `omnigraph-backup-metric` and `zfs-set-root-omnigraph-quota`, which the backup module asserts; the first two exist only with the backup on and the third only on a host that serves a local omnigraph root, and no host does either yet.
 On stibnite only `otel-envelope` posts its own notices, as `FAILED otel-envelope on stibnite` without `.service` (see "Reading FAILED otel-envelope on stibnite"); its other jobs report through the launchd alerts.
 Print the current list for a host:
@@ -633,7 +634,8 @@ systemd restarts it 10 s later with no start limit, and its next successful star
 `SystemdUnitFailed` does not watch `perses`, so this notice is its only failure report; read `sudo journalctl -u perses -n 100 --no-pager` and `systemctl show perses -p NRestarts -p MemoryCurrent -p MemoryPeak` on magnetite.
 
 Within one episode the notifier posts once, however many times the unit fails.
-It also posts at most one `FAILED` per unit per 15 minutes: a failure within 15 minutes of the last posted `FAILED` opens a suppressed episode that ends without a message.
+It also posts at most one `FAILED` per unit per 15 minutes: a failure within 15 minutes of the last posted `FAILED` opens a suppressed episode, which ends without a message if the unit succeeds soon.
+If the unit fails again after those 15 minutes without a success in between, the `FAILED` is posted then.
 A unit in a crash loop therefore shows one `FAILED`/`RESOLVED` pair, then at most one new pair every 15 minutes, so the messages understate how often it is failing; `SystemdUnitRestartLoop` reports the loop itself.
 Check the real restart count on magnetite:
 
@@ -1456,6 +1458,7 @@ The queries below quote identifiers in double quotes, as `SHOW CREATE TABLE` pri
 | `deploy_request` | ended request to the fleet deployer for a deploy of a machine | `id`, `host`, `commit`, `closure`, `outcome`, `finished_at`, `ts` | `id` | `ts` |
 | `release` | release: a commit on the branch `deploy` signed with a steering key | `release`, `commit`, `position`, `ts` | `release` | `ts` |
 | `deploy_head` | reading of the head of `deploy`, every 15 min | `head`, `unreleased`, `unreleased_since`, `ts` | `head` | `ts` |
+| `export` | push to the `main` of the repository nixbot builds, and the public commit it became | `project`, `source_commit`, `public_commit`, `changed`, `ts` | `project`, `source_commit` | `ts` |
 | `episode` | episode of an alert, made by `fleet-records` | `episode`, `watcher`, `rule`, `rule_version`, `host`, `subject`, `severity`, `since`, `last_seen`, `told_at`, `audience`, `told_person_at`, `ended_at`, `ended_why`, `fired_at` | `episode` | `fired_at` |
 | `deploy` | attempt to bring a host to a system, made by `fleet-records` | `deploy`, `host`, `way`, `request`, `commit`, `release`, `closure_before`, `closure`, `changed`, `activated_at`, `ended_at`, `ended`, `began` | `deploy` | `began` |
 | `rule_change` | change of an alert rule, made by `fleet-records` | `rule`, `rule_version`, `change`, `link`, `changed_at` | `rule`, `rule_version` | `changed_at` |
@@ -1515,6 +1518,33 @@ Rows written before these columns existed have neither, and a `fired` row among 
 A row that arrives again with the same key and time replaces the stored one, because the tables are created with `append_mode = 'false'`; the collector re-reads every nixbot row about five times while it is younger than five minutes, and the store keeps it once.
 
 `deploy_request` is a copy of the deployer's own record on cinnabar, which `deploy-request-record.service` makes after each request. The reason, the command, the requester and the session stay in `/var/lib/fleet-deployer/requests.jsonl` there. `ts` is when the request began and `finished_at` when it ended. A release of a hold and a request that names no machine have no row. A line without the expected form is counted, and the unit fails once for it.
+
+`export` links the merge of a change to its deployment.
+Changes are merged in the private repository `sciexp/orbifold`, and its directory `platform/vanixiets` is then published as this repository, which the servers follow.
+So `batch_event.sha` names a commit of the private repository, and `deploy_record.commit` one of the public repository.
+To go from a deployment to the merge, join `deploy_record.commit` to `export.public_commit`, and `export.source_commit` to `batch_event.sha`.
+
+- `project` is the name of the published directory, here `vanixiets`.
+- `changed` is true when a commit of the push touched that directory. Otherwise `public_commit` is the commit that was public before.
+- `ts` is when the publishing step ended.
+- Several rows can have the same `public_commit`. When the step of a push fails or holds the commit back, the row gets the commit and time of the next step that publishes.
+- A host takes only released commits, so `deploy_record` does not name every `public_commit`. The deployment of a later public commit contains the earlier ones; `ts` orders them.
+
+`export-record.service` on magnetite writes this table every 5 min.
+It reads the pushes and the steps `publish-vanixiets` from nixbot's database, and the order of the commits from nixbot's clone.
+The public commit comes from this line in the log of the step:
+
+```text
+PUBLISHED member=vanixiets here=<commit> there=<public commit> state=<state>
+```
+
+Each run appends the pushes that its file lacks.
+The first run, and a run after an outage, therefore record everything that nixbot still holds, which is 90 days.
+Two kinds of push are left out: the oldest one in nixbot's database, and one that was removed from `main` before it was published.
+
+The unit runs under nixbot's account. Of nixbot's state directory it sees only the logs of the steps and that clone, and `InaccessiblePaths` hides nixbot's secrets and forge token from it.
+Its file, `/var/log/export-record/exports.jsonl`, names commits of a private repository, so only the collector's group may read it.
+If `FAILED export-record.service on magnetite` is posted, `journalctl -u export-record` on magnetite has the error. The next successful run records what is missing.
 
 `episode`, `deploy`, `rule_change` and `look` are made from the other tables by `fleet-records.service` on magnetite, which every 5 min reads the last 90 days and writes the rows that are missing or have changed. A row that is written again keeps its key and time. A null means that something is not known.
 In `look`, the rows with `source = 'alerts'` and `subject = 'evaluator'` come from the evaluator's file `/var/lib/fleet-alert/evaluated`: `complete` for an hour or part of an hour in which every rule was evaluated, `failed` for a gap.
@@ -1781,6 +1811,7 @@ Each receiver keeps its position in the collector's storage directory, `/var/lib
 | `file_log/release` | `receiver_filelog_release` | `release` | the whole of `/var/log/release-record/releases.jsonl` |
 | `file_log/deploy-head` | `receiver_filelog_deploy-head` | `deploy_head` | the whole of `/var/log/release-record/deploy-heads.jsonl` |
 | `file_log/commit-title` | `receiver_filelog_commit-title`, on stibnite | `commit_title` | the whole of `/Users/Shared/vanixiets/commit-title-record/commit-title.jsonl` |
+| `file_log/export` | `receiver_filelog_export` | `export` | the whole of `/var/log/export-record/exports.jsonl`; `export-record.service` writes a lost file again |
 | `file_log/deploy-request` (on cinnabar) | `receiver_filelog_deploy-request` | `deploy_request` | the whole of `/var/log/deploy-request-record/requests.jsonl` |
 | `file_log/fleet-records-<table>` | `receiver_filelog_fleet-records-<table>` | `episode`, `deploy`, `rule_change`, `look` | `<table>.jsonl` and the moved `<table>.jsonl.1` under `/var/log/fleet-records`; the program writes again what the store lacks |
 | `file_log/alert-transition` | `receiver_filelog_alert-transition` | `alert_event` | the whole of `/var/log/fleet-alert/transitions.jsonl` |

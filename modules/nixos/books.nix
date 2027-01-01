@@ -27,6 +27,7 @@ let
     fleet
     hosts
     mesh
+    nixbotSecretPaths
     ;
   inherit (hosts) cinnabar magnetite;
 in
@@ -212,6 +213,8 @@ in
           PrivateNetwork = true;
           ProtectSystem = "strict";
           ReadWritePaths = [ books.previews ];
+          # It needs none of nixbot's files.
+          InaccessiblePaths = nixbotSecretPaths ++ [ "-/var/lib/nixbot" ];
         };
         script = ''
           cd ${books.previews}

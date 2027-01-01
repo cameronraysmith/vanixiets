@@ -1176,7 +1176,7 @@
       wrapperMutant =
         let
           source = builtins.readFile ../lib/observability-notify-run.nix;
-          from = ''if [ -e "$stamp" ]; then'';
+          from = ''if [ -e "$stamp" ] && [ "$(< "$stamp")" != suppressed ]; then'';
           mutated =
             assert lib.assertMsg (
               builtins.length (builtins.split (lib.escapeRegex from) source) == 3

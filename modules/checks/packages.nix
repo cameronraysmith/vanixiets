@@ -115,6 +115,10 @@
             package-deploy-record-append.class = "small";
             package-devloop-classify-builds.class = "small";
             package-docs-diagrams.class = "small";
+            package-export-record = {
+              class = "medium";
+              measured = false;
+            };
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "small";
@@ -384,6 +388,10 @@
             package-deploy-record-append.class = "small";
             package-devloop-classify-builds.class = "small";
             package-docs-diagrams.class = "small";
+            package-export-record = {
+              class = "medium";
+              measured = false;
+            };
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "medium";

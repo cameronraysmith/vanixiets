@@ -327,6 +327,16 @@
           };
           lineGone = evaluatorPrints "fleet-alert: the transition file" "the transition file";
         };
+      # Wrong versions of the notifier's `failed` script, each with the case
+      # of the rehearsal that must fail on it and the statement it breaks.
+      failedMutants = {
+        suppressedForGood = {
+          case = "rehearse";
+          fails = "an episode that outlasts the interval posts one pair";
+          from = ''&& [ "$(< "$stamp")" != suppressed ]'';
+          to = "";
+        };
+      };
       notifierRehearsal =
         pkgs.runCommand "observability-notify-rehearsal"
           {
@@ -334,7 +344,7 @@
               pkgs.coreutils
               pkgs.gnugrep
             ];
-            meta.description = "behavioural check: a crash loop yields one FAILED/RESOLVED pair per interval and one failed.log line per posted FAILED, and a refused FAILED is retried within a bounded window";
+            meta.description = "behavioural check: a crash loop yields one FAILED/RESOLVED pair per interval and one failed.log line per posted FAILED, an episode that outlasts the interval is posted, and a refused FAILED is retried within a bounded window";
           }
           ''
             set -euo pipefail
@@ -397,6 +407,14 @@
               SERVICE_RESULT=success ${rehearsedNotify.resolved} stop "$unit"
               expect "a crash after the interval posts a new pair, once" "$failed"$'\n'"$resolved"$'\n'"$failed"$'\n'"$resolved"
               expectLog "a second posted FAILED logs a second line, a repeated failure none" 2
+
+              : > "$NTFY_STUB_LOG"
+              crash; "$failedScript" "$unit"
+              expect "an episode that begins within the interval posts nothing at first" ""
+              echo $(( $(date +%s) - 901 )) > "$TMPDIR/notify/last-failed/$unit"
+              "$failedScript" "$unit"; "$failedScript" "$unit"; start
+              expect "an episode that outlasts the interval posts one pair" "$failed"$'\n'"$resolved"
+              expectLog "the late FAILED logs a third line" 3
             }
             # mutant NAME LINE: the failed script without its one line
             # containing LINE must fail the rehearsal.
@@ -496,6 +514,24 @@
               notice "without the run's name the notice has no line" ""
             mutant drop-append '>> "$log"'
             mutant drop-mode 'install -m 0644'
+            ${lib.concatMapAttrsStringSep "\n" (name: m: ''
+              if (${m.case} ${
+                pkgs.writeShellScript "failed-${name}" (
+                  let
+                    inherit (rehearsedNotify.failed) text;
+                  in
+                  assert lib.assertMsg (
+                    builtins.length (lib.splitString m.from text) == 2
+                  ) "failed mutant ${name}: the replaced text must occur exactly once";
+                  builtins.replaceStrings [ m.from ] [ m.to ] text
+                )
+              }) 2> "$TMPDIR/miss"; then
+                echo "FAIL: the rehearsal accepted mutant ${name}" >&2
+                exit 1
+              fi
+              grep -qF ${lib.escapeShellArg "FAIL: ${m.fails};"} "$TMPDIR/miss" || { cat "$TMPDIR/miss" >&2; exit 1; }
+              echo "ok: mutant ${name} rejected"
+            '') failedMutants}
             touch "$out"
           '';
 

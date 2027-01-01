@@ -633,6 +633,11 @@ On a darwin agent host `observability-notify-run` SHALL post one `RESOLVED` and 
 - **WHEN** the collector check's rehearsal runs the notifier's scripts against a temporary stamp directory and a recording `ntfy-send`, with a crash, a start, a crash and a start within 15 minutes, then a crash after 15 minutes
 - **THEN** the first two crashes post exactly one `FAILED` and one `RESOLVED`, and the later crash posts a new `FAILED` and `RESOLVED`, so a persistent crash loop yields one pair, then at most one new pair per 15 minutes per unit
 
+#### Scenario: A suppressed episode goes on
+
+- **WHEN** the rehearsal lets a unit fail within 15 minutes after its last posted `FAILED`, and lets it fail again after that time with no success in between
+- **THEN** the first failure posts nothing, the later one posts one `FAILED`, the unit's next start posts one `RESOLVED`, and the mutant `suppressedForGood` fails the check
+
 #### Scenario: A darwin episode ends at the next passing run
 
 - **WHEN** the wrapper's cases run a failing run, a passing run, a second failure episode inside 900 s, and a third after 900 s

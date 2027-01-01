@@ -367,7 +367,7 @@ def decide(config, facts, generation, entries_or_error, now):
         if config.get("laptop"):
             idle, on_ac = facts.get("idleSeconds"), facts.get("onAC")
             if config["idleSeconds"] is not None and (idle is None or idle < config["idleSeconds"]):
-                refuse("laptop-active", "the console's idle time could not be read" if idle is None else f"the console was last used {idle:.0f} s ago; it must be idle for {config['idleSeconds']} s")
+                refuse("laptop-active", "the console's idle time could not be read" if idle is None else f"the console was last used {idle:.0f} s ago; lock the screen, or leave it idle for {config['idleSeconds']} s")
             if on_ac is not True:
                 refuse("laptop-battery", "the host is not on AC power" if on_ac is False else "whether the host is on AC power could not be read")
         if facts.get("withoutSession"):

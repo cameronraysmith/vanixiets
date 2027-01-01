@@ -31,7 +31,7 @@
               },
               {
                 "method": "GET",
-                "endpointPattern": "^/api/v1/(label/[A-Za-z_][A-Za-z0-9_]*/values|labels|series|query|query_range)$"
+                "endpointPattern": "^/api/v1/(label/[A-Za-z_][A-Za-z0-9_]*/values|labels|metadata|series|query|query_range)$"
               }
             ]
           }
