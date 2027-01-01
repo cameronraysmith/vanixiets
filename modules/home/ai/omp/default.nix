@@ -70,6 +70,11 @@ let
           "routing"
           "allowTrainingFallbackOnAnyError"
         ] false cfg;
+        # Declared only by homeManager.ai-omp.
+        allowSpotlight = lib.attrByPath [
+          "routing"
+          "allowSpotlight"
+        ] false cfg;
       };
       relayExtension = cfg.browserRelay.extension;
       relayNativeHost = cfg.browserRelay.nativeHost;
@@ -113,7 +118,9 @@ let
       # omp merges a project's .omp config over config.yml; only an overlay
       # named by PI_CONFIG_FILES, the command line and the environment rank
       # above it (src/config/settings.ts getProvenance), so the Spotlight keys
-      # are repeated in an overlay.
+      # are repeated in an overlay. omp refuses to start when a file that
+      # PI_CONFIG_FILES names is missing, and open shells keep the old value,
+      # so the file keeps this name also where Spotlight is on.
       spotlightOverlay = "${cfg.configDir}/spotlight-off.yml";
     in
     {
@@ -146,8 +153,9 @@ let
           default = { };
           description = ''
             Content of {file}`config.yml`, rewritten on every activation.
-            setupVersion and dev.autoqaConsent are kept from the existing file;
-            every other key omp writes lasts until the next activation.
+            setupVersion, dev.autoqaConsent and auth.accountPolicies are kept
+            from the existing file; every other key omp writes lasts until the
+            next activation.
           '';
         };
 
@@ -353,11 +361,11 @@ let
               # A custom role, so scout's fallback list is its own and never
               # default's.
               scout = lib.mkDefault "anthropic/claude-opus-5-6:low";
-              # find, auto-graph and eval judge() only, on the zero-retention
-              # endpoint that models.yml below pins; the empty list keeps
-              # omp's catalog judge list, which names providers outside the
-              # terms table, from being tried after it.
-              judge = lib.mkDefault "openrouter/typesafe/jev-1.14";
+              # find, auto-graph and eval judge() only, through the omp pass.
+              # Its list holds Jev on the zero-retention endpoint that
+              # models.yml below pins, and replaces omp's catalog judge list,
+              # which names providers outside the terms table.
+              judge = lib.mkDefault "stencil/jev-1.16.0";
             };
 
             # The per-agent analog of atomic's subagents.agentOverrides.
@@ -371,24 +379,51 @@ let
             # session at low `sonic` and `reviewer` would run at low whatever
             # their roles say.
             task.capEffortAtParent = lib.mkDefault false;
-            # Each chat role has its own list. The cross-provider backstop is Neon
+            # Each chat role has its own list. Opus continues on the omp pass
+            # (provider stencil) once every Claude account is inside
+            # retry.usageReservePct. The last backstop is Neon
             # through google-ai-ultra, a training provider that the terms table
             # (modules/lib/provider-terms.nix) accepts in a fallback list only as
             # the last entry of the lists named there. The list keyed by the Neon
-            # model is empty, so a session on Neon goes no further.
+            # model is empty, so a session on Neon goes no further. An entry
+            # without a thinking level keeps the session's level.
             retry.fallbackChains = {
-              default = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
-              plan = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
-              task = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
-              vision = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
-              slow = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
-              advisor = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
-              smol = lib.mkDefault [ "anthropic/claude-opus-5-6:medium" ];
+              default = lib.mkDefault [
+                "stencil/anthropic/claude-opus-5-6"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
+              plan = lib.mkDefault [
+                "stencil/anthropic/claude-opus-5-6"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
+              task = lib.mkDefault [
+                "stencil/anthropic/claude-opus-5-6"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
+              vision = lib.mkDefault [
+                "stencil/anthropic/claude-opus-5-6"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
+              slow = lib.mkDefault [
+                "stencil/anthropic/claude-opus-5-6"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
+              advisor = lib.mkDefault [
+                "stencil/anthropic/claude-opus-5-6"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
+              smol = lib.mkDefault [
+                "anthropic/claude-opus-5-6:medium"
+                "stencil/anthropic/claude-opus-5-6:medium"
+              ];
               commit = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
               tiny = lib.mkDefault [ "anthropic/claude-sonnet-5-6:medium" ];
               memory = lib.mkDefault [ "anthropic/claude-sonnet-5-6:medium" ];
               widget = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
-              scout = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
+              scout = lib.mkDefault [
+                "stencil/anthropic/claude-opus-5-6"
+                "google-ai-ultra/gemini-4-neon:high"
+              ];
               # A list keyed by model is matched before any role
               # (src/session/retry-fallback-chains.ts), so this list
               # applies to every session a person puts on Fable.
@@ -396,13 +431,16 @@ let
               # and an entry without one keeps the session's level.
               "anthropic/claude-fable-5-2" = lib.mkDefault [
                 "anthropic/claude-opus-5-6"
+                "stencil/anthropic/claude-opus-5-6"
                 "google-ai-ultra/gemini-4-neon"
               ];
               "google-ai-ultra/gemini-4-neon" = lib.mkDefault [ ];
-              judge = lib.mkDefault [ ];
+              judge = lib.mkDefault [ "openrouter/typesafe/jev-1.14" ];
             };
-            # Only an error omp classes as a usage limit walks a list; rate
-            # limits, 5xx, network and auth errors retry on the same model.
+            # Of errors, only one omp classes as a usage limit walks a list;
+            # rate limits, 5xx, network and auth errors retry on the same
+            # model. retry.usageAwareFallback, on in homeManager.ai-omp, also
+            # walks it before a turn, at the reserve.
             # Omnigent worker homes set "any".
             retry.fallbackOn = lib.mkDefault "usage-limit";
             # A same-provider candidate (Opus after Sonnet) is not skipped on a
@@ -448,17 +486,18 @@ let
             compaction.idleMethodOrder = lib.mkDefault [ "shake" ];
             compaction.idleThresholdTokens = lib.mkDefault 500000;
 
-            # No session content goes to Stencil Spotlight under any Stencil
-            # credential, a Tern pane's sign-in included. models.noSpotlight
+            # Off here, so no session content goes to Stencil Spotlight under
+            # any Stencil credential, a Tern pane's sign-in included;
+            # homeManager.ai-omp turns it on. models.noSpotlight
             # gates every Spotlight client (src/spotlight/access.ts
             # spotlightAllowed) except in a session on provider stencil, so
             # neither method order names spotlight, as omp's defaults do
-            # (src/session/compaction/registry.ts); this one is the default
-            # without it. spotlight.experiment.enabled gates find ranking and
+            # (src/session/compaction/registry.ts).
+            # spotlight.experiment.enabled gates find ranking and
             # tool-output shaping (src/spotlight/session.ts).
-            models.noSpotlight = true;
-            spotlight.experiment.enabled = false;
-            compaction.methodOrder = [
+            models.noSpotlight = lib.mkDefault true;
+            spotlight.experiment.enabled = lib.mkDefault false;
+            compaction.methodOrder = lib.mkDefault [
               "remote"
               "snapcompact"
               "handoff"
@@ -677,6 +716,9 @@ let
             appOwned = [
               "setupVersion"
               "dev.autoqaConsent"
+              # Names accounts by email address, so it is set on each host
+              # with `omp config set` and kept.
+              "auth.accountPolicies"
             ];
           };
           omp-watchdog = {
@@ -698,8 +740,54 @@ in
   flake.modules.homeManager.ai-omp =
     { lib, ... }:
     {
-      imports = [ content ];
-      # Every key here acts only in interactive sessions; the worker homes
+      imports = [
+        content
+        {
+          # Declared only in interactive homes, so no worker home can turn
+          # Spotlight on.
+          options.programs.omp.routing.allowSpotlight = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+            readOnly = true;
+            description = ''
+              Lifts flake.lib.ompModelRouting's rule that Stencil Spotlight is
+              off. Spotlight then ranks tool output, `find` candidates and old
+              context in every session, whichever provider serves its model.
+            '';
+          };
+        }
+      ];
+      # Stencil Spotlight, in sessions on every provider.
+      programs.omp.settings.models.noSpotlight = false;
+      # omp's defaults leave some results unranked to measure Spotlight's
+      # effect: holdout shows them uncut, scoreFree cuts them by fixed rules.
+      programs.omp.settings.spotlight.experiment = {
+        enabled = true;
+        holdout = lib.mkDefault 0;
+        scoreFree = lib.mkDefault 0;
+      };
+      programs.omp.settings.compaction.methodOrder = [
+        "remote"
+        "snapcompact"
+        "handoff"
+        "spotlight"
+        "shake"
+        "smolscan"
+        "soft"
+      ];
+      programs.omp.settings.compaction.idleMethodOrder = [
+        "spotlight"
+        "shake"
+      ];
+      # Before a turn, a model whose every account has at most this percentage
+      # of its quota left gives way to the next entry of its list. A
+      # reservePct in auth.accountPolicies replaces it for that account. An
+      # entry with no login or no quota left is skipped, so Neon, last in the
+      # Opus lists, can serve a turn while Claude still has its reserve.
+      programs.omp.settings.retry.usageAwareFallback = lib.mkDefault true;
+      programs.omp.settings.retry.usageReservePolicy = lib.mkDefault "auto";
+      programs.omp.settings.retry.usageReservePct = lib.mkDefault 5;
+      # The keys below act only in interactive sessions; the worker homes
       # import homeManager.omp alone and run omp only over ACP. There
       # crossInstance would only add a prompt line advertising agent://peers,
       # since only the interactive session joins the project's agent mesh.
@@ -749,9 +837,16 @@ in
   # auth_credentials of ~/.omp/agent/agent.db; Nix delivers none of them.
   flake.secretRotation.secrets = {
     "outside:omp-openrouter-key-stibnite" = {
-      select = "omp's OpenRouter API key on stibnite, issued by OpenRouter's OAuth key exchange at /login and kept in ~/.omp/agent/agent.db; the judge role uses it";
+      select = "omp's OpenRouter API key on stibnite, issued by OpenRouter's OAuth key exchange at /login and kept in ~/.omp/agent/agent.db; the judge role's fallback uses it";
       origin = "issued";
       place = "openrouter";
+      procedure = "relogin";
+      class = "third-party-key";
+    };
+    "outside:omp-stencil-grant-stibnite" = {
+      select = "omp's Stencil OAuth grant on stibnite, from /login and kept in ~/.omp/agent/agent.db; Spotlight, the judge role, web search and the Opus fallback on the omp pass use it";
+      origin = "issued";
+      place = "stencil";
       procedure = "relogin";
       class = "third-party-key";
     };

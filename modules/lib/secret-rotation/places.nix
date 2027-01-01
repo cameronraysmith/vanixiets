@@ -73,6 +73,10 @@
       description = "OpenRouter: API keys";
       url = "https://openrouter.ai/keys";
     };
+    stencil = {
+      description = "Stencil account";
+      url = "https://cloud.stencil.so/";
+    };
     zai = {
       description = "Z.AI console: API Keys";
     };

@@ -199,8 +199,14 @@ in
       # 7-day grant lapses, omp has no key for Neon and skips it, so the walk
       # ends on Sonnet. A worker walks its lists on any error, so a training
       # entry is reached on any failure that also fails Sonnet.
+      #
+      # No worker account is signed in to Stencil, so the judge and smol stay
+      # off it.
+      programs.omp.settings.modelRoles.judge = "openrouter/typesafe/jev-1.14";
       programs.omp.settings.retry.fallbackOn = "any";
       programs.omp.settings.retry.fallbackChains = {
+        judge = [ ];
+        smol = [ "anthropic/claude-opus-5-6:medium" ];
         default = [
           "anthropic/claude-sonnet-5-6:medium"
           "google-ai-ultra/gemini-4-neon:high"
