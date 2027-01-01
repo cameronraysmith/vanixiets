@@ -70,6 +70,10 @@
       description = "Cachix: cache > Settings > Auth tokens";
       url = "https://app.cachix.org";
     };
+    modal = {
+      description = "Modal: Settings > Service users, where a token is created and ended";
+      url = "https://modal.com/settings/tokens/service-users";
+    };
     openrouter = {
       description = "OpenRouter: API keys";
       url = "https://openrouter.ai/keys";
