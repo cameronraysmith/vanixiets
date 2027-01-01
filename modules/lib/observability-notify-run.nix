@@ -3,11 +3,12 @@
 #
 # flake.lib.observabilityNotifyScripts pkgs { ntfySend; stampDir; hostName;
 # topic ? "fleet-alerts"; logFile ? "<stampDir>/failed.log"; retrySec ? 60;
-# retryDelaySec ? 10; repeatSec ? 82800; journalctl ? null; } returns the `failed` and
+# retryDelaySec ? 10; repeatSec ? 82800; systemd ? null; } returns the `failed` and
 # `resolved` scripts, and `failedRetry`, which observability-notify@.service runs on NixOS and which
-# retries `failed` while its post is refused. With `journalctl` the notice of
-# a unit in flake.lib.observabilityNotifyLines has a second line, which
-# `lastLine` reads from the journal. With the defaults the text of
+# retries `failed` while its post is refused. With `systemd`, the host's
+# package, the notice of a unit in flake.lib.observabilityNotifyLines has a
+# second line, which `lastLine` reads from the journal, and a suppressed
+# failure starts a timer that runs the script `recheck`. With the defaults the text of
 # `failed` and `resolved`, and so their store paths, are what
 # modules/nixos/observability-notify.nix rendered before they moved here. A
 # function, so that checks.x86_64-linux.otel-collector-config can rehearse
@@ -22,7 +23,9 @@
 # when a run fails after a pass or a first run fails, RESOLVED when a run
 # passes after a posted FAILED. The FAILED of an episode that begins within
 # minIntervalSec of the last one waits for the first run that fails after that
-# time, and is not posted if a run passes before. A run that fails 23 h or more
+# time, and is not posted if a run passes before. launchd has no failed state
+# to ask later, so a caller's job must run on a short schedule, as the two
+# envelopes do every 300 s. A run that fails 23 h or more
 # after the episode's last post posts STILL FAILING. ntfy-send reads the token through
 # NTFY_TOKEN_FILE, set only for its calls; on darwin, as on NixOS, it posts
 # with the store curl and verifies ntfy against caddy's root, at
@@ -44,7 +47,7 @@ let
       # 23 h rather than 24, because a nightly job does not end at the same
       # second each night.
       repeatSec ? 23 * 3600,
-      journalctl ? null,
+      systemd ? null,
     }:
     rec {
       # `lastLine <unit>`, run by OnFailure=, prints the last line the failed
@@ -62,8 +65,8 @@ let
         '') config.flake.lib.observabilityNotifyLines}
         [ -n "$allowed" ] || exit 0
         # The run's last words may still be on their way to the journal.
-        ${pkgs.coreutils}/bin/timeout 5 ${toString journalctl} --sync || true
-        line=$(${pkgs.coreutils}/bin/timeout 5 ${toString journalctl} --quiet --no-pager --output=cat --lines=1 \
+        ${pkgs.coreutils}/bin/timeout 5 ${toString systemd}/bin/journalctl --sync || true
+        line=$(${pkgs.coreutils}/bin/timeout 5 ${toString systemd}/bin/journalctl --quiet --no-pager --output=cat --lines=1 \
           "_SYSTEMD_INVOCATION_ID=$MONITOR_INVOCATION_ID") || exit 0
         line=''${line//[[:cntrl:]]/}
         if [[ $line =~ $allowed ]]; then
@@ -78,7 +81,12 @@ let
       # was refused. A unit whose last post was less than
       # OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC ago opens a `suppressed` episode
       # instead, which the resolve hooks end without a post. If it goes on, the
-      # first failure after that time posts the FAILED. A persistent crash loop
+      # first failure after that time posts the FAILED, or under systemd
+      # `recheck`, if the unit has not failed again by then. Its timer has the
+      # end of the interval in its name, so several failures start one timer,
+      # and one that is late does not stand in for the next interval's. It
+      # waits a second more, so that it finds the stamp written. A timer that
+      # cannot be started fails this script. A persistent crash loop
       # therefore yields one FAILED/RESOLVED pair, then at most one new pair per
       # interval per unit; detecting crash loops by restart rate belongs to S3.
       # A failed post leaves the stamp as it was, so the next failure posts
@@ -107,11 +115,21 @@ let
           wait=${toString repeatSec}
         fi
         if [ -s "$last" ] && [ $((now - $(< "$last"))) -lt "$wait" ]; then
-          echo "$state $since $runs" > "$stamp"
+          ${
+            lib.optionalString (systemd != null) ''
+              if [ "$state" = suppressed ]; then
+                due=$(($(< "$last") + wait))
+                again="observability-notify-recheck-$due-''${unit%.service}"
+                ${systemd}/bin/systemctl is-active --quiet "$again.timer" \
+                  || ${systemd}/bin/systemd-run --quiet --unit="$again.service" \
+                    --on-active=$((due - now + 1)) --timer-property=AccuracySec=1s ${recheck} "$unit" || exit 1
+              fi
+            ''
+          }echo "$state $since $runs" > "$stamp"
           exit 0
         fi
         ${
-          if journalctl == null then
+          if systemd == null then
             ''${ntfySend} "$text" ${topic} || exit 1''
           else
             ''
@@ -126,6 +144,24 @@ let
         log="${logFile}"
         [ -e "$log" ] || ${pkgs.coreutils}/bin/install -m 0644 /dev/null "$log"
         printf '%s %s %s\n' "$now" "$unit" "${hostName}" >> "$log"
+      '';
+
+      # Run by the timer of a suppressed failure once the interval is over:
+      # starts the notifier again if the unit has failed and was not started
+      # since. A unit that was stopped is not failed, nor is one after a
+      # reboot, `systemctl reset-failed` or a switch, which runs that; then the
+      # unit's next run decides. Nor is one that waits for its automatic
+      # restart. The notifier counts each of its starts as a failed run, and
+      # this one is none. If the unit fails by itself at the same moment,
+      # systemd merges the two starts of the one notifier unit.
+      recheck = pkgs.writeShellScript "observability-notify-recheck" ''
+        unit="$1"
+        stamp="${stampDir}/$unit"
+        ${toString systemd}/bin/systemctl is-failed --quiet "$unit" && [ -e "$stamp" ] || exit 0
+        read -r state since runs < "$stamp"
+        [ "$state" = suppressed ] || exit 0
+        echo "$state $since ''${runs:+$((runs - 1))}" > "$stamp"
+        ${toString systemd}/bin/systemctl start --no-block "observability-notify@$unit.service"
       '';
 
       # Runs as root (`+`) after a notified unit starts (`start`) or stops

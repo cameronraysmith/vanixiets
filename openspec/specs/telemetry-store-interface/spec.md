@@ -616,7 +616,7 @@ The machine SHALL define `observability-notify@.service` in `flake.modules.nixos
 Each unit that sets `OnFailure=observability-notify@%n.service` SHALL carry an `ExecStartPost=` and an `ExecStopPost=` hook running one script that posts one `RESOLVED` and ends the failure episode at the unit's next successful start or exit.
 On a darwin agent host `observability-notify-run` SHALL post one `RESOLVED` and end a label's failure episode at the label's next passing run.
 
-**Discharged by**: the failure-wiring clause and notifier rehearsal of the evaluation-time collector check (R3.1) with their mutants; `checks.x86_64-linux.otel-collector-darwin`'s wrapper cases with the mutant `postEveryFailure`; the operator's stopped-collector control on stibnite.
+**Discharged by**: the failure-wiring clause and notifier rehearsal of the evaluation-time collector check (R3.1) with their mutants; `checks.x86_64-linux.otel-collector-darwin`'s wrapper cases with the mutant `postEveryFailure`; `vmTests.x86_64-linux.observability-notify-line`; the operator's stopped-collector control on stibnite.
 
 #### Scenario: Failure notices continue across automatic restarts
 
@@ -637,6 +637,11 @@ On a darwin agent host `observability-notify-run` SHALL post one `RESOLVED` and 
 
 - **WHEN** the rehearsal lets a unit fail within 15 minutes after its last posted `FAILED`, and lets it fail again after that time with no success in between
 - **THEN** the first failure posts nothing, the later one posts one `FAILED`, the unit's next start posts one `RESOLVED`, and the mutant `suppressedForGood` fails the check
+
+#### Scenario: A unit stays down after a suppressed failure
+
+- **WHEN** on a NixOS host a notified unit fails within 15 minutes after its last posted `FAILED` and does not fail again, as the rehearsal plays it with a recording systemd and `vmTests.x86_64-linux.observability-notify-line` with a real one
+- **THEN** one timer, however many failures were suppressed, has one `FAILED` posted when the 15 minutes are over if the unit is still failed, the unit's next start posts one `RESOLVED`, a unit that recovered or was stopped while it waited for its automatic restart posts nothing, a unit that failed again by itself before the timer's look posts one `FAILED` and not two, and the mutants `neverRechecks` and `rechecksAnyState` fail the check
 
 #### Scenario: A unit keeps failing
 

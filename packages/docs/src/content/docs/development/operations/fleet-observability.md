@@ -638,7 +638,10 @@ Within one episode the notifier posts `FAILED` once, and `STILL FAILING` at most
 Only a failed run brings a repeat: a job that runs weekly repeats weekly, and a service that systemd no longer restarts stays silent after its `FAILED`, so `RESOLVED` is the only sign that it is well again.
 It also posts at most one `FAILED` per unit per 15 minutes: a failure within 15 minutes of the last posted `FAILED` opens a suppressed episode, which ends without a message if the unit succeeds soon.
 If the unit fails again after those 15 minutes without a success in between, the `FAILED` is posted then.
-A unit in a crash loop therefore shows one `FAILED`/`RESOLVED` pair, then at most one new pair every 15 minutes, so the messages understate how often it is failing; `SystemdUnitRestartLoop` reports the loop itself.
+If it does not fail again but stays down, a timer on the host posts the `FAILED` when the 15 minutes are over, provided that `systemctl is-failed <unit>` still says `failed`.
+A reboot, a switch or `systemctl reset-failed` within the 15 minutes clears that state, and then only the unit's next failed run is reported; after one of these, check a unit that had just failed with `systemctl status <unit>`.
+On the Macs no timer is needed, because both jobs that post such notices run every 5 minutes.
+A unit in a crash loop shows one `FAILED`/`RESOLVED` pair, then at most one new pair every 15 minutes, so the messages understate how often it is failing; `SystemdUnitRestartLoop` reports the loop itself.
 Check the real restart count on magnetite:
 
 ```sh
