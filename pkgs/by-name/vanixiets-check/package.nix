@@ -35,7 +35,7 @@ writeShellApplication {
   text = builtins.readFile ./vanixiets-check.sh;
   meta = {
     description = "Build, evaluate and preview the flake's checks and configurations: fast, ifd, uncached, uncached-machine, identity, flake";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "vanixiets-check";
   };
 }

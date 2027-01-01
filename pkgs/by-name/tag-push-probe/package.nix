@@ -7,7 +7,7 @@
   (old: {
     meta = (old.meta or { }) // {
       description = "Write the tags pushed lately to the reported repositories, as Prometheus text";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "tag-push-probe";
     };
   })

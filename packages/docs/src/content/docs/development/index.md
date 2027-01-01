@@ -28,3 +28,7 @@ Technical design and implementation documentation.
 
 - [Architecture](/development/architecture/) - Architectural decisions and technical design documentation
 - [Traceability](/development/traceability/) - Requirements traceability and CI/CD philosophy
+
+## Operations
+
+- [When something is down](/development/operations/when-something-is-down/) - First steps when a server, the private network, the alerts or sign-in fail

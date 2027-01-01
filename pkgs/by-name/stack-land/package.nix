@@ -24,7 +24,7 @@ let
     text = builtins.readFile ./stack-land.sh;
     meta = {
       description = "Assertion-only diagnostics for stacked-PR ancestry, Change-Id trailers, and reported checks";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "stack-land";
     };
   };

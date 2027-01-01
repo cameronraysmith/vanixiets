@@ -20,7 +20,7 @@ else
     {
       meta = {
         description = "Start one Rauthy server for the first time, print its links, restore its backups";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "rauthy-instance";
       };
     }

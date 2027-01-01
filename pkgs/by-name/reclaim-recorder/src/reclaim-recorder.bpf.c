@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Counts what direct memory reclaim does. The counters lie in a map the helper
  * reads without a system call, so reading them never asks for memory.

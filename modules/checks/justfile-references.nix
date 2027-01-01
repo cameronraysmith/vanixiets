@@ -82,6 +82,7 @@
                   "modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-before-you-start.instructions.md"
                   "packages/docs/src/content/docs/about/contributing/ci-cd-setup.md"
                   "packages/docs/src/content/docs/development/operations/fleet-observability.md"
+                  "packages/docs/src/content/docs/guides/getting-started.md"
                   "pkgs/by-name/gh-queue-open-prs/gh-queue-open-prs.sh"
                   "pkgs/by-name/gh-queue-open-prs/test.sh"
                   "pkgs/by-name/vanixiets-publish/README.md"
@@ -90,6 +91,11 @@
             ++ [
               {
                 file = "packages/docs/src/content/docs/about/contributing/ci-cd-setup.md";
+                name = "member";
+                reason = orbifoldRecipe;
+              }
+              {
+                file = "packages/docs/src/content/docs/guides/keys-for-your-own-fleet.md";
                 name = "member";
                 reason = orbifoldRecipe;
               }

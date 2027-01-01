@@ -63,7 +63,7 @@ let
     };
     meta = {
       description = "Send push notification to the fleet's ntfy, verifying its certificate against caddy's root";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "ntfy-send";
     };
   };

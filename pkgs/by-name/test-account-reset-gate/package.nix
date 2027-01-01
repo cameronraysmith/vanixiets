@@ -104,7 +104,7 @@ else
     '';
     meta = {
       description = "Run test-account-reset only after a darwin clone run passed this exact build of it";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "test-account-reset-gate";
       platforms = [ "aarch64-darwin" ];
     };

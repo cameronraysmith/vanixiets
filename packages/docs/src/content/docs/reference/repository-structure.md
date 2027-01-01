@@ -17,44 +17,37 @@ vanixiets/
 │   │   ├── machines.nix # Machine registry
 │   │   ├── meta.nix     # Clan metadata
 │   │   └── inventory/   # Service instances and roles
-│   ├── darwin/          # nix-darwin modules (per-aspect)
-│   │   ├── core/        # Core darwin settings
-│   │   ├── apps/        # Application configurations
-│   │   └── homebrew/    # Homebrew cask management
-│   ├── home/            # home-manager modules (per-aspect)
+│   ├── darwin/          # nix-darwin modules, one file each (base.nix, homebrew.nix …)
+│   ├── home/            # home-manager modules; most folders are one aggregate
 │   │   ├── ai/          # AI tooling (claude-code, MCP servers)
 │   │   ├── core/        # Core settings (XDG, SSH, fonts)
-│   │   ├── development/ # Dev tools (git, editors, languages)
-│   │   ├── shell/       # Shell configuration
+│   │   ├── development/ # Dev tools (git, editors, zsh)
+│   │   ├── shell/       # Shells and their tools (fish, tmux, atuin)
+│   │   ├── terminal/    # Terminal programs
 │   │   ├── tools/       # Miscellaneous tools
-│   │   ├── packages/    # Package bundles
-│   │   ├── users/       # User-specific modules
-│   │   └── _aggregates.nix  # Module composition
+│   │   └── users/       # Each person's content, and lib.nix with the default aggregates
 │   ├── machines/        # Machine-specific configurations
 │   │   ├── darwin/      # Darwin hosts
-│   │   │   ├── stibnite.nix
-│   │   │   ├── blackphos.nix
-│   │   │   ├── rosegold.nix
-│   │   │   └── argentum.nix
+│   │   │   ├── stibnite/
+│   │   │   ├── blackphos/
+│   │   │   ├── rosegold/
+│   │   │   └── argentum/
 │   │   └── nixos/       # NixOS hosts
-│   │       ├── cinnabar.nix
-│   │       ├── electrum.nix
-│   │       ├── galena.nix
-│   │       └── scheelite.nix
-│   ├── nixos/           # NixOS modules (per-aspect)
-│   │   ├── core/        # Core NixOS settings
-│   │   └── services/    # System services
+│   │       ├── cinnabar/
+│   │       ├── electrum/
+│   │       ├── galena/
+│   │       ├── magnetite/
+│   │       ├── pyrite/
+│   │       └── scheelite/
+│   ├── nixos/           # NixOS modules, one per service or feature
 │   ├── nixpkgs/         # Nixpkgs configuration
-│   │   ├── configuration.nix
+│   │   ├── base-defaults.nix
 │   │   ├── compose.nix   # overlayOrder; overlay composition into flake.overlays.default
 │   │   ├── overlays-option.nix  # nixpkgsOverlaysByName and the read-only nixpkgsOverlays
 │   │   ├── per-system.nix   # Per-system nixpkgs configuration
 │   │   └── overlays/    # Overlay modules (auto-discovered, each named in overlayOrder)
 │   │       ├── channels.nix  # Multi-channel nixpkgs access
 │   │       ├── stable-fallbacks.nix  # Platform-specific stable fallbacks
-│   │       ├── overrides.nix  # Per-package build modifications
-│   │       ├── nvim-treesitter.nix  # nvim-treesitter-main external overlay
-│   │       ├── fish-stable-darwin.nix  # Darwin-specific stable fallback
 │   │       └── nuenv.nix  # Nushell utilities external overlay
 │   ├── system/          # Cross-platform system modules
 │   └── terranix/        # Infrastructure as code
@@ -64,9 +57,7 @@ vanixiets/
 ├── pkgs/                # Custom package derivations
 │   └── by-name/         # pkgs-by-name pattern
 │       ├── atuin-format/
-│       ├── beads-viewer/
-│       ├── markdown-tree-parser/
-│       └── starship-jj/
+│       └── markdown-tree-parser/
 ├── vars/                # Clan vars (generated secrets)
 │   ├── per-machine/     # Vars of one machine
 │   └── shared/          # Vars that several machines read
@@ -94,23 +85,25 @@ Shared Nix helpers live in `modules/lib/`, never in a folder beside `modules/`.
 
 | File | Machine | User | Description |
 |------|---------|------|-------------|
-| `modules/machines/darwin/stibnite.nix` | stibnite | crs58 | Primary workstation |
-| `modules/machines/darwin/blackphos.nix` | blackphos | raquel, crs58 | Reserved name, no machine: template for the next MacBook |
-| `modules/machines/darwin/rosegold.nix` | rosegold | janettesmith, cameron | Family workstation |
-| `modules/machines/darwin/argentum.nix` | argentum | christophersmith, raquel, cameron | Family workstation |
+| `modules/machines/darwin/stibnite/default.nix` | stibnite | crs58 | Primary workstation |
+| `modules/machines/darwin/blackphos/default.nix` | blackphos | raquel, crs58 | Reserved name, no machine: template for the next MacBook |
+| `modules/machines/darwin/rosegold/default.nix` | rosegold | janettesmith, cameron | Family workstation |
+| `modules/machines/darwin/argentum/default.nix` | argentum | christophersmith, raquel, cameron | Family workstation |
 
-**Deployment**: `clan machines update <hostname>`
+**Deployment**: `just activate` on the Mac; stibnite, rosegold and argentum also take each signed [release](/development/operations/releasing/)
 
 ### NixOS hosts
 
 | File | Machine | Type | Description |
 |------|---------|------|-------------|
-| `modules/machines/nixos/cinnabar.nix` | cinnabar | Hetzner VPS | Server, name server of the private network |
-| `modules/machines/nixos/electrum.nix` | electrum | Hetzner VPS | Server |
-| `modules/machines/nixos/galena.nix` | galena | GCP VM | CPU compute (togglable) |
-| `modules/machines/nixos/scheelite.nix` | scheelite | GCP VM | GPU compute (togglable) |
+| `modules/machines/nixos/cinnabar/default.nix` | cinnabar | Hetzner VPS | Server, name server of the private network |
+| `modules/machines/nixos/magnetite/default.nix` | magnetite | Hetzner VPS | Build server, the other name server of the private network |
+| `modules/machines/nixos/pyrite/default.nix` | pyrite | Laptop | Workstation |
+| `modules/machines/nixos/electrum/default.nix` | electrum | Hetzner VPS | Test server (switched off) |
+| `modules/machines/nixos/galena/default.nix` | galena | GCP VM | CPU compute (switched off) |
+| `modules/machines/nixos/scheelite/default.nix` | scheelite | GCP VM | GPU compute (switched off) |
 
-**Deployment**: `clan machines update <hostname>`
+**Deployment**: cinnabar, magnetite and pyrite take each signed [release](/development/operations/releasing/)
 
 ## Module organization
 
@@ -123,7 +116,7 @@ File path determines module organization, not flake output names.
 # modules/home/tools/bottom.nix
 { ... }:
 {
-  flake.modules.homeManager.tools-bottom = { ... }: {
+  flake.modules.homeManager.tools = { ... }: {
     programs.bottom.enable = true;
   };
 }
@@ -131,45 +124,28 @@ File path determines module organization, not flake output names.
 
 ### Module aggregates
 
-Related modules composed into aggregates for easier imports:
+Most files of a folder such as `modules/home/tools/` define the same module, `flake.modules.homeManager.tools`, so together they are one aggregate.
+`ai` is instead a list of parts, in `modules/home/ai/default.nix`.
+
+Each person names the aggregates of their home in `meta.nix`; most take the list `defaultAggregates` from `modules/home/users/lib.nix`:
 
 ```nix
-# modules/home/_aggregates.nix
-flake.modules.homeManager = {
-  aggregate-ai = { imports = with config.flake.modules.homeManager; [ ai-claude-code ai-mcp-servers ]; };
-  aggregate-development = { imports = with config.flake.modules.homeManager; [ development-git development-editors ]; };
-  aggregate-shell = { imports = with config.flake.modules.homeManager; [ shell-zsh shell-starship ]; };
-};
+# modules/home/users/raquel/meta.nix (shortened)
+flake.users.raquel.aggregates = config.flake.lib.defaultAggregates;
 ```
 
-Machine configs import aggregates:
-
-```nix
-# modules/machines/darwin/stibnite.nix
-home-manager.users.crs58.imports = with config.flake.modules.homeManager; [
-  aggregate-core
-  aggregate-ai
-  aggregate-development
-  aggregate-shell
-];
-```
+`modules/lib/host-users.nix` says which accounts a host has, and each account gets its person's home.
 
 ## Clan integration
 
 ### Machine registry
 
 ```nix
-# modules/clan/machines.nix
-flake.clan.machines = {
-  stibnite = {
-    nixpkgs.hostPlatform = "aarch64-darwin";
-    imports = [ config.flake.modules.darwin."machines/darwin/stibnite" ];
-  };
-  cinnabar = {
-    nixpkgs.hostPlatform = "x86_64-linux";
-    imports = [ config.flake.modules.nixos."machines/nixos/cinnabar" ];
-  };
-};
+# modules/clan/machines.nix (shortened): every host of flake.fleet.hosts that has a system
+flake.clan.machines = lib.mapAttrs (name: h: {
+  imports = [ config.flake.modules.${h.class}."machines/${h.class}/${name}" ];
+  nixpkgs.hostPlatform = h.system;
+}) (lib.filterAttrs (_: h: h.system != null) config.flake.fleet.hosts);
 ```
 
 ### Inventory services
@@ -218,9 +194,7 @@ Packages defined using pkgs-by-name pattern:
 | Package | Location | Description |
 |---------|----------|-------------|
 | atuin-format | `pkgs/by-name/atuin-format/` | Atuin history formatter |
-| beads-viewer | `pkgs/by-name/beads-viewer/` | TUI for Beads issue tracker |
 | markdown-tree-parser | `pkgs/by-name/markdown-tree-parser/` | Markdown tree parser |
-| starship-jj | `pkgs/by-name/starship-jj/` | Starship jj plugin |
 
 Note: ccstatusline was previously a custom package but is now sourced from the llm-agents flake input.
 
@@ -244,36 +218,31 @@ Generated via `clan vars generate`, encrypted with machine age keys.
 
 ```
 secrets/
-├── hosts/
-│   └── cinnabar.sops.yaml
-├── users/
-│   ├── crs58.sops.yaml
-│   ├── raquel.sops.yaml
-│   └── cameron.sops.yaml
-└── .sops.yaml           # Encryption rules
+├── bridge/               # Keys that a NixOS host hands to a home
+├── clusters/local/       # Secrets of the local test cluster
+├── home-manager/users/
+│   ├── crs58/secrets.yaml
+│   └── raquel/secrets.yaml
+└── shared.yaml           # Operator credentials
 ```
 
-Manually created, encrypted with user age keys.
+Written by hand, and encrypted by the rules in `.sops.yaml` at the top of the repository.
 
 ## Infrastructure as code
 
 ### Terranix modules
 
 ```nix
-# modules/terranix/hetzner.nix
-resource.hcloud_server.cinnabar = {
-  name = "cinnabar";
-  server_type = "cx22";
-  image = "ubuntu-24.04";
-};
-
-# modules/terranix/gcp.nix
-resource.google_compute_instance.galena = {
-  name = "galena";
-  machine_type = "e2-standard-8";
-  zone = "us-west1-b";
-};
+# modules/terranix/hetzner.nix (shortened); gcp.nix has the same form
+resource.hcloud_server = lib.mapAttrs (name: cfg: {
+  inherit name;
+  server_type = cfg.serverType;
+  location = cfg.location;
+  image = cfg.image;
+}) enabledMachines;
 ```
+
+The servers, with type, place and whether they are switched on, are in `modules/lib/cloud-machines.nix`.
 
 **Deployment**: `just terraform plan`, then `just terraform apply`
 
@@ -283,26 +252,23 @@ resource.google_compute_instance.galena = {
 
 | Output | Command |
 |--------|---------|
-| `darwinConfigurations.stibnite` | `clan machines update stibnite` |
+| `darwinConfigurations.stibnite` | `just activate` on stibnite |
 | `darwinConfigurations.blackphos` | none: a reserved name with no machine, kept as the template for the next MacBook |
-| `nixosConfigurations.cinnabar` | `clan machines update cinnabar` |
+| `nixosConfigurations.cinnabar` | a signed [release](/development/operations/releasing/) |
 | `homeConfigurations."crs58@aarch64-darwin"` | `nh home switch` |
 
 ### Packages
 
 | Output | Description |
 |--------|-------------|
-| `packages.${system}.claude-code-bin` | Claude Code (from llm-agents) |
-| `packages.${system}.activate` | Configuration activation script |
+| `packages.${system}.claude-code` | Claude Code |
 | `packages.${system}.atuin-format` | Atuin history formatter |
-| `packages.${system}.starship-jj` | Starship jj plugin |
 
 ### Development
 
 | Output | Command |
 |--------|---------|
 | `devShells.${system}.default` | `nix develop` |
-| `checks.${system}.pre-commit` | `nix flake check` |
 
 ## Directory naming conventions
 
@@ -315,8 +281,8 @@ No `.nix` file has a name, or lies in a folder, that begins with `_`: import-tre
 Module paths follow pattern: `modules/{platform}/{aspect}/{feature}.nix`
 
 Examples:
-- `modules/home/ai/claude-code.nix` - AI tooling for home-manager
-- `modules/darwin/core/defaults.nix` - Core darwin settings
+- `modules/home/ai/claude-code/default.nix` - AI tooling for home-manager
+- `modules/darwin/system-defaults.nix` - macOS settings
 - `modules/nixos/fleet-alert/rules.nix` - Alert rules for NixOS
 
 ## See also

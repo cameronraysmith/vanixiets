@@ -71,6 +71,7 @@ On the host that enables the dead-man:
 - the dead-man is ordered after `ntfy-sh`, `caddy` and `tincr-vanixiets` without wanting them.
 
 With a token set, `nixos/observability-notify.nix` requires every notified unit's resolve hooks to run under the token file.
+It refuses `PrivateNetwork` on a notified unit, because those hooks could not reach ntfy then.
 
 `checks.x86_64-linux.ntfy-provisioning` runs the `ntfy-alerter` generator from `system/ntfy-alerter.nix` and cinnabar's `ntfy-alerter-env` generator in the sandbox.
 It checks the rendered token, password hash and cinnabar's access entries before ntfy could refuse them at start.
@@ -245,6 +246,7 @@ The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligation
 
 Each entry's `visit` names a page and a text on it.
 cinnabar's `web-reach-probe` asks for that page every minute as a visitor would: it takes the address from a public resolver, or from a mesh resolver for a `mesh` service, checks the certificate, and expects status 200 and the text.
+It asks for the front page's two names as well (`nixos/homepage.nix`), whose certificates must come from the fleet's own root.
 `WebSiteUnreachable` posts when that has failed for 5 min, and `WebCertificateEnding` when the certificate has 14 days left or fewer.
 `visit` has no default, so an entry without one fails cinnabar's machine check; together with the obligation above, nginx serves no name with a certificate that nobody watches.
 
@@ -263,6 +265,7 @@ Each of these judges also runs over fixtures and its mutants in its own check on
   - no darwin machine sets an inventory `deploy.targetHost`, which would bypass the network peers.
 - `flake.lib.cacheNixosOrgObligations` (`lib/cache-nixos-org.nix`; check `checks.x86_64-linux.cache-nixos-org-obligations`): every NixOS and darwin machine's `nix.settings` lists `https://cache.nixos.org` and `lib/caches.nix`'s `cache.nixos.org-1` key, so the host keeps that cache whether or not nixpkgs or nix-darwin also appends it.
 - `flake.lib.omnigraphAccess` (`lib/omnigraph-access.nix`; check `checks.x86_64-linux.omnigraph-access-obligations`): on every NixOS and darwin machine declaring an `omnigraph-access` person's token, an attachment of the person owns it and that home reads it as its server target's `file` source; on the instance's server, the person's `extraBearerTokenFiles` entry is that same file.
+- `flake.lib.totumKey` (`system/totum-key.nix`; check `checks.x86_64-linux.totum-key`): see [Totum key](#totum-key).
 - `flake.lib.hermesAgentObligations` (`clan/inventory/services/hermes-agent.nix`; check `checks.x86_64-linux.hermes-agent-obligations`): on cinnabar, the units, activation steps, caddy sites and mesh names of hermes-agent all exist when its role sets `enable` to true and none does when it is false; its vars generators are declared either way.
 - `flake.lib.loginEnvelope` (`lib/login-envelope.nix`; check `checks.x86_64-linux.login-envelope`): on every NixOS machine, each account's `users.users.<account>.openssh.authorizedKeys.keys` equal, as a set, the lines the registries declare for it, and no key source is configured that the judge cannot read at evaluation (`authorizedKeys.keyFiles`, an `AuthorizedKeysCommand`, an unlisted `AuthorizedKeysFile`).
   On crs58 and on each attached account whose clan user service sets them, the declared lines are the people's login keys.
@@ -290,6 +293,20 @@ A ZFS snapshot of the Nix store keeps every path that garbage collection deletes
 Disko sets a dataset's options only when it creates the dataset, so a host whose pool is older than the declaration also needs the entry.
 The judge does not know a pool's age and does not ask for one.
 Setting the property to `false` stops new snapshots and also the expiry of the old ones, which stay until someone deletes them.
+
+### Totum key
+
+`flake.lib.totumKey` judges every NixOS and darwin machine.
+A machine must declare the secret `totum-key` exactly when one of its accounts is marked `totumKey`.
+On a marked machine, the judge requires:
+- the key belongs to that account, with mode 0400;
+- only the machine and the sops group `custodians` read it;
+- the key and its fingerprint are in the repository;
+- the home's `totum/config.json` names the key's file and contains no key.
+
+`checks.x86_64-linux.totum-key` runs the judge over fixtures and runs the generator.
+It computes the fingerprint a second time, with another program.
+Its literal `holders` lists the marked accounts, so a change of the marks updates it too.
 
 ### Fleet deployer
 

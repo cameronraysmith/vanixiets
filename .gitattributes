@@ -4,7 +4,6 @@ apm.lock.yaml linguist-generated=true
 machines/*/facter.json linguist-generated=true
 packages/docs/src/grammars/*.json linguist-vendored=true
 packages/evidence-worker/worker-configuration.d.ts linguist-generated=true
-docs/notes/**/references/** linguist-vendored=true
 pkgs/by-name/prose-gate/kit/** linguist-vendored=true
 modules/home/ai/plugins/agent-orchestration-and-meta-tooling/.apm/skills/herdr/** linguist-vendored=true
 .github/CODE_OF_CONDUCT.md linguist-vendored=true

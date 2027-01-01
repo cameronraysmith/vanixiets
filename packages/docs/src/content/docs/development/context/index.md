@@ -44,7 +44,7 @@ Restrictions influencing the system, distinguishing non-negotiable constraints f
 - Nix ecosystem requirement
 - Platform support (macOS aarch64, NixOS x86_64)
 - Security requirements (encrypted secrets, age encryption)
-- Licensing (MIT)
+- Licensing (Apache-2.0)
 
 **Rules** (conditional procedures):
 - Git workflow (atomic commits, conventional messages)

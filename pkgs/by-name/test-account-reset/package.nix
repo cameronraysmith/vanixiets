@@ -365,7 +365,7 @@ writeShellApplication {
   '';
   meta = {
     description = "Reset one application's state, or the whole home, of a test account that is logged out";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "test-account-reset";
   };
 }

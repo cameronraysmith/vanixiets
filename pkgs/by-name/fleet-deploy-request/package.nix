@@ -48,7 +48,7 @@ symlinkJoin {
   passthru = { inherit modules; };
   meta = {
     description = "Forced command of the fleet deployer: deploy a merged commit to one allowed host";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "fleet-deploy-request";
   };
 }

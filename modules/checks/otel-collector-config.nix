@@ -134,7 +134,7 @@
         ntfySend = lib.getExe self.nixosConfigurations.magnetite.pkgs.ntfy-send;
         stampDir = "/var/lib/observability-notify";
         hostName = "magnetite";
-        journalctl = "${self.nixosConfigurations.magnetite.config.systemd.package}/bin/journalctl";
+        systemd = self.nixosConfigurations.magnetite.config.systemd.package;
       };
 
       # The notifier's scripts against a temporary stamp directory (`$TMPDIR`
@@ -154,7 +154,37 @@
         hostName = "rehearsal";
         retrySec = 4;
         retryDelaySec = 1;
-        journalctl = "${journalStub}";
+        systemd = systemdStub;
+      };
+      # systemd as far as the scripts use it. UNIT_STATE holds the notified
+      # unit's state. A timer is a file in TIMERS with its seconds and its
+      # command, its creation a line in TIMERS_LOG; a start of the notifier
+      # runs NOTIFIER.
+      systemdStub = pkgs.linkFarm "systemd-stub" {
+        "bin/journalctl" = journalStub;
+        "bin/systemctl" = pkgs.writeShellScript "systemctl-stub" ''
+          case "$1 $2 $3" in
+            "is-active --quiet "*.timer) [ -e "$TIMERS/$3" ] ;;
+            "is-failed --quiet opentelemetry-collector.service") [ "$(< "$UNIT_STATE")" = failed ] ;;
+            "start --no-block observability-notify@opentelemetry-collector.service.service")
+              "$NOTIFIER" opentelemetry-collector.service ;;
+            *) echo "systemctl-stub: $*" >&2; exit 99 ;;
+          esac
+        '';
+        "bin/systemd-run" = pkgs.writeShellScript "systemd-run-stub" ''
+          while [[ $1 == --* ]]; do
+            case "$1" in
+              --unit=*.service) timer=''${1#--unit=} timer=''${timer%.service}.timer ;;
+              --on-active=*) seconds=''${1#--on-active=} ;;
+              --quiet | --timer-property=AccuracySec=1s) ;;
+              *) echo "systemd-run-stub: $1" >&2; exit 99 ;;
+            esac
+            shift
+          done
+          [ ! -e "$TIMERS/$timer" ] || exit 1
+          echo "$seconds $*" > "$TIMERS/$timer"
+          echo "$seconds" >> "$TIMERS_LOG"
+        '';
       };
       # A journal whose run `run-1` ends with JOURNAL_STUB, and which cannot be
       # read where that is unset.
@@ -354,6 +384,25 @@
           from = ''-lt "$wait" ]; then'';
           to = ''-lt "$wait" ] || { [ -e "$stamp" ] && [ "$state" = suppressed ]; }; then'';
         };
+        neverRechecks = {
+          case = "rechecks";
+          fails = "a unit still failed after the interval is reported once, though it does not fail again";
+          from = ''if [ "$state" = suppressed ]; then'';
+          to = "if false; then";
+        };
+        rechecksAnyState = {
+          case = "rechecks";
+          fails = "a unit that was stopped is not reported";
+          from = builtins.unsafeDiscardStringContext "${rehearsedNotify.recheck}";
+          to = "${pkgs.writeShellScript "recheck-any-state" (
+            let
+              from = "systemctl is-failed --quiet \"$unit\" && ";
+              inherit (rehearsedNotify.recheck) text;
+            in
+            assert lib.assertMsg (lib.hasInfix from text) "recheck-any-state matched nothing";
+            builtins.replaceStrings [ "${systemdStub}/bin/${from}" ] [ "" ] text
+          )}";
+        };
         neverRepeats = {
           case = "repeats";
           fails = "an episode is repeated 23 h after its last post, with its beginning and its runs";
@@ -386,12 +435,14 @@
               pkgs.coreutils
               pkgs.gnugrep
             ];
-            meta.description = "behavioural check: a crash loop yields one FAILED/RESOLVED pair per interval and one failed.log line per posted FAILED, an episode that outlasts the interval is posted, one that goes on is repeated after 23 h, and a refused FAILED is retried within a bounded window";
+            meta.description = "behavioural check: a crash loop yields one FAILED/RESOLVED pair per interval and one failed.log line per posted FAILED, an episode that outlasts the interval is posted, also without another failure, one that goes on is repeated after 23 h, and a refused FAILED is retried within a bounded window";
           }
           ''
             set -euo pipefail
             export NTFY_STUB_LOG="$TMPDIR/posts" NTFY_STUB_TRIES="$TMPDIR/tries" OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC=900
+            export UNIT_STATE="$TMPDIR/unit-state" TIMERS="$TMPDIR/timers" TIMERS_LOG="$TMPDIR/timers.log"
             echo 0 > "$NTFY_STUB_TRIES"
+            mkdir "$TIMERS"
             # systemd gives services UMask 0022; 0077 here shows the script
             # sets failed.log's mode itself.
             umask 077
@@ -457,6 +508,70 @@
               "$failedScript" "$unit"; "$failedScript" "$unit"; start
               expect "an episode that outlasts the interval posts one pair" "$failed"$'\n'"$resolved"
               expectLog "the late FAILED logs a third line" 3
+            }
+            # rechecks FAILED: a unit that fails within the interval and then
+            # not again, against a fresh stamp directory, with FAILED as the
+            # notifier's failed script.
+            rechecks() {
+              export NOTIFIER=$1
+              local pair="$failed"$'\n'"$resolved"
+              rm -rf "$TMPDIR/notify" "$TIMERS"
+              mkdir "$TMPDIR/notify" "$TIMERS"
+              : > "$NTFY_STUB_LOG"
+              t0=$(date +%s)
+              ago() { echo $(( $(date +%s) - $1 )) > "$TMPDIR/notify/last-failed/$unit"; }
+              fail() { echo failed > "$UNIT_STATE"; "$NOTIFIER" "$unit"; }
+              start() { echo active > "$UNIT_STATE"; ${rehearsedNotify.resolved} start "$unit"; }
+              # elapse COUNT: the COUNT timers that are due first run their
+              # commands; systemd keeps a timer until its command has ended.
+              elapse() {
+                local timer seconds command
+                for timer in $(ls "$TIMERS" | sed -n "1,$1p"); do
+                  read -r seconds command < "$TIMERS/$timer"
+                  $command
+                  rm "$TIMERS/$timer"
+                done
+              }
+              # again SECONDS: FAILED and RESOLVED were posted, the FAILED
+              # SECONDS ago, and no timer is left.
+              again() { start; : > "$NTFY_STUB_LOG"; : > "$TIMERS_LOG"; rm -f "$TIMERS"/*; ago "$1"; }
+
+              fail; again 300
+              fail; fail
+              expect "two failures within the interval post nothing at first" ""
+              ago 901; elapse 9
+              expect "a unit still failed after the interval is reported once, though it does not fail again" "$failed"
+              if [ "$(wc -l < "$TIMERS_LOG")" != 1 ] || [ "$(< "$TIMERS_LOG")" -gt 601 ] || [ "$(< "$TIMERS_LOG")" -lt 570 ]; then
+                echo "FAIL: two failures start one timer for the rest of the interval; it was:" >&2
+                cat "$TIMERS_LOG" >&2
+                exit 1
+              fi
+              [[ "$(< "$TMPDIR/notify/$unit")" = "posted "*" 2" ]] || { echo "FAIL: the recheck counts as no failed run" >&2; exit 1; }
+              expectLog "the recheck's FAILED logs a line" 2
+              fail
+              expect "a failure after the recheck posts no second FAILED" "$failed"
+              start
+              expect "the recheck's FAILED has its RESOLVED" "$pair"
+
+              again 300
+              fail; start; ago 901; elapse 9
+              expect "a unit that recovered within the interval is not reported" ""
+
+              again 300
+              fail; echo inactive > "$UNIT_STATE"; ago 901; elapse 9
+              expect "a unit that was stopped is not reported" ""
+
+              again 300
+              fail; ago 901; fail; elapse 9
+              expect "a unit that fails again before the recheck is reported once" "$failed"
+
+              # The first timer is late, as after a suspend: the unit had its
+              # next FAILED and RESOLVED before it runs.
+              again 300
+              fail; start; ago 901; fail; start; ago 60; fail; elapse 1
+              expect "a late timer keeps the next interval" "$pair"
+              ago 901; elapse 9
+              expect "the next interval has a timer of its own" "$pair"$'\n'"$failed"
             }
             # repeats FAILED: a unit that keeps failing, against a fresh stamp
             # directory, with FAILED as the notifier's failed script.
@@ -555,6 +670,8 @@
             rehearse ${rehearsedNotify.failed}
             rehearse ${rehearsedNotify.failedRetry}
             repeats ${rehearsedNotify.failed}
+            rechecks ${rehearsedNotify.failed}
+            rechecks ${rehearsedNotify.failedRetry}
             retry ${rehearsedNotify.failedRetry}
             if (retry ${rehearsedNotify.failed}); then
               echo "FAIL: the rehearsal accepted the notifier without its retry" >&2

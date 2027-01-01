@@ -14,7 +14,7 @@ if stdenv.hostPlatform.isLinux then
     {
       meta = {
         description = "Collect the Nix store at once when its disk fills, and record whether it helped";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "nix-store-relief";
         platforms = lib.platforms.linux;
       };

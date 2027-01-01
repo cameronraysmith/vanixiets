@@ -23,7 +23,7 @@ writeShellApplication {
   text = builtins.readFile ./cluster-test.sh;
   meta = {
     description = "Run a cluster's NixOS test for the computer one sits at, or bring its machines up and leave them running";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "cluster-test";
   };
 }

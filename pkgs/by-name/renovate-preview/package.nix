@@ -30,7 +30,7 @@ symlinkJoin {
   passthru = { inherit unwrapped; };
   meta = {
     description = "Preview Renovate's decisions on the working tree, without a login";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "renovate-preview";
   };
 }

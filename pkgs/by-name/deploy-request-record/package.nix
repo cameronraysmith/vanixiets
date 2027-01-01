@@ -96,7 +96,7 @@ writers.writePython3Bin "deploy-request-record" { flakeIgnore = [ "E501" ]; } so
       '';
   meta = {
     description = "Copy the fleet deployer's ended deploys into a record for the telemetry store";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "deploy-request-record";
     platforms = lib.platforms.unix;
   };

@@ -6,16 +6,18 @@ sidebar:
 
 This guide covers onboarding a new host to this infrastructure.
 The workflow differs considerably between darwin (macOS) and NixOS platforms.
+For a new Mac, [Getting started](/guides/getting-started/) is the complete way, with an example; this page has the lists and the single steps to look up.
 
 ## Platform overview
 
 | Platform | Hosts | Deployment command | Secrets |
 |----------|-------|-------------------|---------|
-| Darwin (nix-darwin) | stibnite, rosegold, argentum (blackphos: reserved name, no machine) | `just activate` | Clan vars (machine key installed with `clan vars upload`) + legacy sops tree |
-| NixOS (clan-managed) | cinnabar, electrum, galena, scheelite, magnetite, pyrite | `clan machines update` | Clan vars + legacy sops tree |
+| Darwin (nix-darwin) | stibnite, rosegold, argentum (blackphos: reserved name, no machine) | `just activate` on the Mac | Clan vars (machine key installed with a root key) + legacy sops tree |
+| NixOS (clan-managed) | cinnabar, electrum, galena, scheelite, magnetite, pyrite | a signed [release](/development/operations/releasing/) | Clan vars + legacy sops tree |
 
 Darwin hosts use nix-darwin with standalone builds.
 NixOS hosts are managed by [clan](/concepts/clan-integration) which handles deployment, secrets generation, and multi-machine coordination.
+electrum, galena and scheelite are switched off (`modules/lib/cloud-machines.nix`).
 
 ## Architecture references
 
@@ -25,13 +27,14 @@ Before proceeding, understand the configuration patterns:
 
 Configuration files live in `modules/machines/darwin/` and `modules/machines/nixos/`, not `configurations/`.
 
-For detailed learning-oriented walkthroughs, see the [Darwin Deployment Tutorial](/tutorials/darwin-deployment/) for macOS or [NixOS Deployment Tutorial](/tutorials/nixos-deployment/) for servers.
+For a walkthrough of servers, see the [NixOS Deployment Tutorial](/tutorials/nixos-deployment/).
 
 ## Adding a host to the configuration
 
 A host is declared once, as its record `flake.fleet.hosts.<host>` in `modules/lib/hosts.nix`, and composed once, in `modules/machines/<class>/<host>/default.nix`.
 Its people's accounts are attachments in `modules/lib/host-users.nix`.
 Every other list that names hosts is one of three kinds, and the table says what each needs for a new host.
+For a Mac, [Add the Mac](/guides/getting-started/#add-the-mac) shows a complete example.
 
 ### Host lists to update
 
@@ -44,14 +47,16 @@ Every other list that names hosts is one of three kinds, and the table says what
 | ssh `logins` (`modules/home/core/ssh.nix`, `flake.lib.sshLogins`) | hand-written, checked | the login used for the host; `host-list-keys` fails until it exists |
 | the `structure-fleet` pin (`modules/checks/structure/flake-shape.nix`) | hand-written, checked | the host and its class; `checks.x86_64-linux.structure-fleet` fails until it is added |
 | machine `testSizes` entries (`modules/checks/machines.nix`) | hand-written, checked | `nixos-<host> = { class = "medium"; measured = false; };` (or `darwin-<host>`): a check with fewer than three recorded runs is medium and unmeasured (`modules/checks/README.md`, "Conventions"), whatever class the existing hosts' measured entries give; `test-size-classes` fails naming a check with no entry |
-| `.sops.yaml` | hand-written, checked | the machine's anchor and its place in the creation rules; `checks.x86_64-linux.sops-correspondence` fails until it matches `sops/machines/<host>/key.json` |
+| `.sops.yaml` | hand-written, checked | for a NixOS host, the machine's anchor and its place in the creation rules; `checks.x86_64-linux.sops-correspondence` fails until it matches `sops/machines/<host>/key.json`. A Mac's machine key is no reader there |
 | `flake.lib.darwinHostKeys` (`modules/lib/darwin-host-keys.nix`) | hand-written, checked | for a Mac, its `/etc/ssh/ssh_host_ed25519_key.pub`, once its clan machine key is committed; `host-list-keys` fails on an enrolled darwin host without a key, and on a key for any other name |
+| the machine keys (`modules/lib/secret-rotation/machines.nix`) | hand-written, checked | once the machine key is committed, its record in `readerKeys` and its name in the list of stored keys; `checks.x86_64-linux.secret-rotation-registry` fails until both are there |
+| `commitSigningLegacyMachines` (`modules/lib/commit-signing.nix`) | hand-written, checked | a Mac's name while it has no machine key; it leaves the list when the key is committed |
+| `excluded` (`modules/lib/fleet-deployer.nix`) | hand-written, checked | a Mac's name, unless it is to take releases. Without its name here it needs a machine key, and its admin account has to accept the current login key of the fleet's owner (`modules/lib/login-key-floor.nix`) |
+| `updateHosts` (`pkgs/by-name/with-sops-identity/package.nix`) | left | the name, so that `just host update-ask <host>` may deploy the host; no check reads it |
 | the evaluator table in `modules/lib/README.md` | left | a row; no check reads it |
 
-Outside `modules/lib/hosts.nix` and the host's own directory, a new host's name is written by hand in 8 files.
-Six are the files of these checked rows in the table above: cloud table, observability table, ssh logins, `structure-fleet`, `testSizes` and `.sops.yaml`.
-The others are `modules/lib/host-users.nix`, when the host carries accounts, and the evaluator table in `modules/lib/README.md`, which is kept by convention only.
-A Mac's name is also written in `flake.lib.darwinHostKeys`.
+Outside `modules/lib/hosts.nix` and the host's own directory, a new host's name is written by hand in the files of the rows above that apply to it.
+Two more places name it: `modules/lib/host-users.nix`, when the host carries accounts, and the evaluator table in `modules/lib/README.md`, which is kept by convention only.
 
 `host-list-keys` reports a missing or extra host as `"<list>": { "<host>": false }` in its diff, where `<list>` is `cloudMachines`, `observabilityHosts`, `sshLogins` or `darwinHostKeys`.
 
@@ -63,6 +68,8 @@ A Mac's name is also written in `flake.lib.darwinHostKeys`.
 ### Generated steps, in order
 
 No declaration produces these; each is done once, in this order, and a check fails until it is done.
+An administrator with a root key does the first two: both can have to decrypt a stored secret.
+In the folder `platform/vanixiets` of `sciexp/orbifold`, clan needs `--flake "path:$PWD"` and a fresh clone ([why](/guides/secrets-management#where-this-flake-is-a-folder-of-a-larger-repository)).
 
 1. **The machine key and vars.** `clan vars generate <host>` writes the machine's age key under `sops/machines/<host>/` and its vars under `vars/per-machine/<host>/`. Until the generated `openssh` public key is committed, the host-key obligation fails the host's machine check, naming the file to commit.
 2. **The bridge files re-encrypted for the new recipient.** With the machine's anchor in `.sops.yaml`, re-encrypt each file under `secrets/` its rules now reach, among them the `secrets/bridge/<identity>-age-key.enc` file of every account bridged on the host (`sops updatekeys <file>`). `sops-correspondence` fails on a file whose recipients differ from its rule's anchors, and `hm-sops-bridge` fails the host's evaluation when its machine key is not a recipient of a bridged account's file.
@@ -73,12 +80,13 @@ A deploy target's machine key gets no `fleet-deployers` link: the fleet deployer
 ### Joining the private network
 
 The private network is a tincr mesh, and its members come from the registry: every NixOS host and Mac whose machine key is committed under `sops/machines/<host>/` is a peer (`modules/clan/inventory/services/tincr.nix`).
-Nothing has to be joined or approved by hand.
+No command joins a host: the servers accept it with a release, which only the fleet's owner can sign.
 `clan vars generate <host>` makes the host's network key, its address follows from its name, and its deploy starts the daemon.
 
 Every member carries a file with the public key of each other member, so a member accepts the new host only once it runs a commit that has the new host's key.
-Deploy cinnabar and magnetite from that commit first: they have public addresses, which the others dial, and they answer the names `<host>.sciexp.internal`.
-Each remaining member reaches the new host after its own next deploy.
+cinnabar and magnetite need that commit first: they have public addresses, which the others dial, and they answer the names `<host>.sciexp.internal`.
+They get it by a release, or by hand with `just host update-ask` ([Releasing](/development/operations/releasing/)), so ask an administrator.
+Each remaining member reaches the new host after its own next release or activation.
 A phone is no Nix host; `modules/clan/services/tincr/README.md` says how one joins by invitation.
 
 ### Server settings
@@ -91,30 +99,33 @@ A phone is no Nix host; `modules/clan/services/tincr/README.md` says how one joi
 
 Use this for Apple Silicon Macs: stibnite, rosegold, argentum, and the next MacBook, which takes the reserved name blackphos.
 That name still has the accounts of two of us; replace them in `modules/lib/host-users.nix` before you activate it.
+Follow [Getting started](/guides/getting-started/) for a new Mac; the steps below explain single points and are not complete.
 
 ### Prerequisites
 
 Before starting, ensure you have:
 - macOS with admin access
-- Nix installed with flakes enabled (see Step 2)
-- Git access to this repository
-- Homebrew installed (the configuration installs graphical apps through it)
+- Access to the repository `sciexp/orbifold` ([what to ask an administrator for](/guides/getting-started/#what-to-ask-an-administrator-for))
+- Apple's command line tools, which bring `git`: `xcode-select --install`
 
 ### Step 1: Clone the repository
 
 ```bash
 cd ~/projects  # Or your preferred directory for repositories
-git clone https://github.com/sciexp/vanixiets
-cd vanixiets
+git clone git@github.com:sciexp/orbifold.git
+cd orbifold/platform/vanixiets
 ```
+
+Without access, see [With only the public repository](/guides/getting-started/#with-only-the-public-repository).
 
 ### Step 2: Install Nix and enter the repository
 
 ```bash
-bash scripts/bootstrap.sh
+bash scripts/bootstrap/bootstrap-prep-darwin.sh   # Homebrew, where there is none
+bash scripts/bootstrap.sh                         # Nix, where there is none
 ```
 
-It leaves a Nix that is already there as it is.
+The second leaves a Nix that is already there as it is.
 Say yes when it offers direnv, which activates the development shell; where Nix was there before, `bash scripts/bootstrap.sh --with-direnv` installs direnv.
 Open a new terminal in the repository afterwards:
 
@@ -122,7 +133,8 @@ Open a new terminal in the repository afterwards:
 direnv allow
 ```
 
-The devshell provides all required tools (just, sops, age, gh).
+The development shell provides `just`, `sops`, `age` and `clan`.
+GitHub's program `gh` is not in it; `nix shell nixpkgs#gh` starts a shell that has it.
 First entry may take several minutes as Nix builds dependencies.
 
 ### Step 3: Verify host configuration exists
@@ -135,27 +147,24 @@ ls modules/machines/darwin/
 
 Expected: a directory named after the host, holding `default.nix` (e.g., `modules/machines/darwin/stibnite/default.nix`), and the host's record in `modules/lib/hosts.nix`.
 
-If your host configuration doesn't exist, create one following the pattern in existing files.
+If there is none, write it as [Add the Mac](/guides/getting-started/#add-the-mac) shows, and go through the [host lists](#host-lists-to-update).
 
 ### Step 4: Build validation
 
 Test that the configuration builds before deploying:
 
 ```bash
-# Replace <hostname> with your machine name
+# Replace <hostname> with the name of your Mac
 nix build .#darwinConfigurations.<hostname>.system
-
-# Examples:
-nix build .#darwinConfigurations.stibnite.system
-nix build .#darwinConfigurations.blackphos.system
 ```
 
 This builds the configuration without applying it.
-If this succeeds, deployment should work.
+The activation can still stop at a missing machine key, at a file in `/etc` that Nix does not manage, or at Homebrew.
 
 ### Step 5: Install the machine key (hosts with clan vars)
 
 If the repository holds a machine key for this host (`sops/secrets/<hostname>-age.key` exists), install it before the first activation ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)).
+An administrator with a root key does that; a Mac without such a file skips this step.
 On stibnite, whose machine key only the root keys and the recovery key read, install it with a root key, in a checkout of this repository:
 
 ```bash
@@ -168,6 +177,7 @@ rm -rf "$dir"
 
 `clan vars upload stibnite` without `--directory` logs in over SSH to stibnite's mesh address, which stibnite cannot reach from itself, and `with-root-key` refuses it.
 For argentum and rosegold, the hand deploy `just host update-ask <host>` uploads the key before it activates; it needs a root key too, and the fleet deployer uploads no key.
+A Mac outside the private network is reached by neither way: [settle one first](/guides/secrets-management#installing-a-darwin-hosts-machine-key).
 
 Either way `/var/lib/sops-nix/key.txt` is written, which sops-nix needs to install the host's clan vars.
 A local activation never writes it, and `just activate` refuses to run while it is missing or differs from `sops/machines/<hostname>/key.json`, printing the command for that host.
@@ -175,13 +185,18 @@ A new host gets its machine key the first time `clan vars generate <hostname>` r
 
 ### Step 6: Deploy configuration
 
-Before the first time, read [what activation changes](/guides/getting-started#before-the-first-activation): it also uninstalls Homebrew programs that are not in the configuration.
+Do these before the first time:
+
+- Read [what activation changes](/guides/getting-started#before-the-first-activation): it also uninstalls Homebrew programs that are not in the configuration.
+- [Record the hash of `nix.conf`](/guides/getting-started/#record-the-hash-of-nixconf), or the activation can stop there.
+- Make your home key as in Step 7, because the activation decrypts your home's secrets with it.
+
 Then apply the nix-darwin configuration:
 
 ```bash
 just host darwin <hostname>
 
-# On the host itself, the hostname is detected:
+# Later, once the Mac itself has that name:
 just activate
 ```
 
@@ -201,6 +216,7 @@ After deployment:
 Your home-manager secrets (`secrets/home-manager/users/<user>/secrets.yaml`) decrypt with your home key in `~/.config/sops/age/keys.txt`.
 That key is generated with `age-keygen -pq` in your account on this workstation and stays there: each workstation's home has its own key, never copied and never derived from an SSH key; follow [Workstation age key](/guides/secrets-management#workstation-age-key).
 
+[Changing recipients and rotating keys](/guides/secrets-management#changing-recipients-and-rotating-keys) lists what a new key needs.
 A new user's public key is recorded in `flake.secretRotation.readerKeys` (`modules/lib/secret-rotation/`) and added to `.sops.yaml` as an anchor named after that entry, with a rule for that user's home secrets (see the [Secrets Setup Tutorial](/tutorials/secrets-setup)):
 
 ```yaml
@@ -217,17 +233,20 @@ creation_rules:
         - *yourname-home-thishost
 ```
 
-Then run `just secrets update-all-keys`, with a root key or the recovery key in reach, and `nix build .#checks.x86_64-linux.sops-correspondence`.
+A secrets file that is new needs no more, because sops encrypts it to the keys of its rule.
+If the rule of an existing file changed, ask an administrator to run `just secrets update-all-keys`, which takes a root key or the recovery key.
+nixbot runs the check `sops-correspondence` on your pull request; a Mac without a Linux builder cannot build it.
 
 #### Verify secrets decrypt
 
 ```bash
+export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt    # on a Mac that was never activated
 sops -d secrets/home-manager/users/<user>/secrets.yaml >/dev/null && echo ok
 ```
 
 If decryption fails, verify:
 - `age-keygen -y ~/.config/sops/age/keys.txt` lists the public key `.sops.yaml` names for you
-- the file's recipients include it (`yq '.sops.age[].recipient' <file>`); if not, run `just secrets update-all-keys`
+- the file's recipients include it (`jaq '.sops.age[].recipient' <file>`); if not, ask an administrator to run `just secrets update-all-keys`
 
 ### Step 8: Verify deployment
 
@@ -238,7 +257,7 @@ Check that everything is working:
 which git gh just rg fd bat
 
 # Home-manager active
-echo $HOME_MANAGER_GENERATION
+readlink ~/.local/state/home-manager/gcroots/current-home
 
 # Shell configured correctly
 echo $SHELL
@@ -247,7 +266,7 @@ echo $SHELL
 ls ~/.config/sops-nix/secrets/
 ```
 
-The deploy also made the Mac a member of the private network.
+If the repository has a machine key for the Mac, the activation also made it a member of the private network.
 Check it once cinnabar and magnetite run a commit that has this Mac's key ([Joining the private network](#joining-the-private-network)):
 
 ```bash
@@ -293,8 +312,8 @@ What it does not cure:
 
 Your darwin host is now:
 - Running nix-darwin with your configuration
-- A member of the private network
-- Using clan vars for machine secrets and sops-nix for user secrets
+- A member of the private network, if it has a machine key
+- Using sops-nix for user secrets, and clan vars for machine secrets if it has a machine key
 
 For updates, run:
 
@@ -306,7 +325,9 @@ just activate
 
 ## NixOS host onboarding (clan-managed)
 
-Use this for NixOS servers: cinnabar, electrum, galena, scheelite.
+Use this for the NixOS hosts: cinnabar, magnetite, the laptop pyrite, and electrum, galena and scheelite, which are switched off.
+Only an administrator with a root key can do all of it.
+In the folder `platform/vanixiets` of `sciexp/orbifold`, give every `clan` command `--flake "path:$PWD"` and use a fresh clone ([why](/guides/secrets-management#where-this-flake-is-a-folder-of-a-larger-repository)).
 
 NixOS hosts are managed by [clan](/concepts/clan-integration), which provides:
 - Unified deployment commands
@@ -319,33 +340,32 @@ NixOS hosts are managed by [clan](/concepts/clan-integration), which provides:
 Before starting, ensure you have:
 - SSH access to deploy machine (or physical access for initial install)
 - A root key or the recovery key, for encrypting secrets to the new host; no account's own key reads every file
-- Cloud provider credentials (for new VMs):
-  - Hetzner: API token
-  - GCP: Service account JSON
+- For a cloud server nothing more: that key also opens the credentials of Hetzner and Google Cloud, kept under `sops/secrets/`
 
 ### Step 1: Provision infrastructure (new VMs only)
 
-For cloud VMs, provision the infrastructure first using terranix:
+An apply costs money, and a plan can also destroy servers, so read the plan first.
+For a cloud server, the apply also installs NixOS, as soon as the server exists (`modules/terranix/install.nix`).
+So do Steps 2 and 3 first, bring them to `main`, and leave out Step 4.
 
 ```bash
-# Provision Hetzner or GCP infrastructure, once its definition is on main
-just terraform plan
-just terraform apply
-
-# This creates the VM and outputs the IP address
+# Both read the definition and the state from origin/main
+with-root-key just terraform plan
+with-root-key just terraform apply
 ```
 
-For Hetzner VMs (cinnabar, electrum):
-- Creates VPS with specified server type
-- Configures networking and SSH keys
-- Outputs IP address for deployment
+The apply leaves the new state as a commit, which you [bring to `main`](/tutorials/nixos-deployment/#bring-the-new-state-to-main) right away.
 
-For GCP VMs (galena, scheelite):
-- Creates compute instance
-- Configures firewall and SSH
-- Outputs external IP
+For Hetzner servers (cinnabar, electrum, magnetite) it:
+- Creates a server of the type in its row of `modules/lib/cloud-machines.nix`
+- Puts a deploy key on it, made for OpenTofu
+- Writes its address to DNS as `<hostname>.scientistexperience.net`
 
-Skip this step if deploying to existing infrastructure.
+For Google Cloud servers (galena, scheelite) it:
+- Creates the compute instance
+- Opens its firewall for SSH and the private network
+
+Skip this step for a machine of your own.
 
 ### Step 2: Verify clan machine configuration
 
@@ -368,10 +388,6 @@ Clan vars handles system-level secrets automatically:
 ```bash
 # Generate secrets for the machine
 clan vars generate <hostname>
-
-# Examples:
-clan vars generate cinnabar
-clan vars generate galena
 ```
 
 This generates:
@@ -410,35 +426,36 @@ The machine has a different age private key at `/var/lib/sops-nix/key.txt`, so d
 
 ### Step 4: Initial installation (new machines)
 
-For fresh machines (bare metal or new VMs):
+For a machine of your own; a cloud server gets this from Step 1.
+
+:::caution[This erases every disk of the target]
+`clan machines install` wipes, partitions and formats all disks of the machine at the address you give.
+Check the name and the address before you answer its question with `y`.
+:::
+
+In `platform/vanixiets` of `sciexp/orbifold`, first run `export CLAN_DIR="path:$PWD"`, because `with-root-key` refuses `--flake` here.
 
 ```bash
 # Install NixOS via clan
-clan machines install <hostname> --target-host root@<ip>
-
-# Examples:
-clan machines install cinnabar --target-host root@49.13.68.78
-clan machines install galena --target-host root@34.82.xxx.xxx
+with-root-key clan machines install <hostname> --target-host root@<address>
 ```
 
 This:
-- Partitions disks (if using disko)
+- Erases and partitions the disks
 - Installs NixOS with your configuration
 - Deploys clan vars secrets to `/run/secrets/`
 - Starts the daemon of the private network ([Joining the private network](#joining-the-private-network))
 
 ### Step 5: Update existing machines
 
-For machines already running NixOS:
+cinnabar, magnetite and pyrite take each signed release by themselves ([Releasing](/development/operations/releasing/)).
+To give one of them the current release at once, an administrator with a root key runs:
 
 ```bash
-# Update configuration
-clan machines update <hostname>
-
-# Examples:
-clan machines update cinnabar
-clan machines update electrum
+just host update-ask <hostname>
 ```
+
+It shows what changes and asks before it deploys.
 
 This:
 - Rebuilds and deploys NixOS configuration
@@ -472,7 +489,7 @@ Check it once cinnabar and magnetite run a commit that has this host's key ([Joi
 
 ```bash
 # SSH to the host over the private network
-ssh cameron@<hostname>.sciexp.internal
+ssh <user>@<hostname>.sciexp.internal
 
 # The daemon, and the members it reaches
 systemctl status tincr-vanixiets
@@ -494,7 +511,7 @@ ls /run/secrets/
 ping -c 3 cinnabar.sciexp.internal
 
 # Home-manager (if configured)
-echo $HOME_MANAGER_GENERATION
+readlink ~/.local/state/home-manager/gcroots/current-home
 ```
 
 ### NixOS onboarding complete
@@ -504,11 +521,7 @@ Your NixOS host is now:
 - Using clan vars for system secrets
 - A member of the private network
 
-For updates, run:
-
-```bash
-clan machines update <hostname>
-```
+For updates, see [Step 5](#step-5-update-existing-machines).
 
 ---
 
@@ -516,6 +529,7 @@ clan machines update <hostname>
 
 After initial onboarding, you may need to manage machine age keys and re-encrypt secrets.
 This section covers critical maintenance operations that preserve existing secret values while updating encryption.
+They need a root key, so they are an administrator's work.
 
 ### Re-encrypting vars after key changes
 
@@ -523,24 +537,25 @@ Understand when to use `clan vars fix` versus `clan vars generate`:
 
 | Command | Purpose | Effect |
 |---------|---------|--------|
-| `clan vars generate <machine>` | Initial generation or regeneration | Creates NEW secret values |
+| `clan vars generate <machine>` | Initial generation | Creates the values that are missing or outdated, and those that depend on them; keeps the rest |
+| `clan vars generate <machine> --regenerate` | Rotation | Creates NEW values for all, also for values that other machines share |
 | `clan vars fix <machine>` | Re-encryption only | Preserves existing values, updates encryption keys |
 
 **When to use each**:
-- Use `generate` for: New machines, intentional secret rotation
+- Use `generate` for: New machines and new secrets; with `--generator <name>` it makes the values of that generator anew
 - Use `fix` for: Correcting registered age key, adding machines to shared vars
 
 **Example workflow**: After correcting a machine's registered age key:
 ```bash
 # Update the registered key in the repository
-clan secrets machines add <machine> --age-key "age1..."
+clan secrets machines add --force <machine> "age1..."
 
 # Re-encrypt existing vars with the new key (preserves values)
 clan vars fix <machine>
-
-# Deploy the updated configuration
-clan machines update <machine>
 ```
+
+Correct the same key in `modules/lib/secret-rotation/machines.nix` and, for a NixOS host, in `.sops.yaml`.
+Then merge and release it.
 
 ### Verifying age key correspondence
 
@@ -550,19 +565,18 @@ Before troubleshooting decryption issues, verify the registered key matches the 
 # Get registered key from repository
 registered=$(jq -r '.[0].publickey' sops/machines/<machine>/key.json)
 
-# Get actual key from deployed machine
-actual=$(ssh root@<machine> 'cat /var/lib/sops-nix/key.txt | age-keygen -y')
+# Get the current key from the deployed machine; a second line is the key before it
+actual=$(ssh root@<machine> 'age-keygen -y /var/lib/sops-nix/key.txt' | head -n 1)
 
 # Compare
 if [ "$registered" = "$actual" ]; then
   echo "Keys match - decryption should work"
 else
-  echo "MISMATCH - run: clan secrets machines add <machine> --age-key \"$actual\""
-  echo "Then: clan vars fix <machine>"
+  echo "MISMATCH - the machine holds $actual"
 fi
 ```
 
-This verification script shows exactly which key is wrong and how to fix it.
+On a mismatch, first find out which of the two is wrong, and who changed it.
 
 ### Troubleshooting machine secrets
 
@@ -578,23 +592,13 @@ Diagnosis:
 jq -r '.[0].publickey' sops/machines/<machine>/key.json
 
 # Check which key the machine actually has
-ssh root@<machine> 'cat /var/lib/sops-nix/key.txt | age-keygen -y'
+ssh root@<machine> 'age-keygen -y /var/lib/sops-nix/key.txt' | head -n 1
 ```
 
-Solution:
-```bash
-# Extract the correct key from the machine
-actual_key=$(ssh root@<machine> 'cat /var/lib/sops-nix/key.txt | age-keygen -y')
+Solution, if the repository is right: `just host update-ask <machine>` installs its key on the machine.
+On stibnite, install it as [Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key) says.
 
-# Update the registered key
-clan secrets machines add <machine> --age-key "$actual_key"
-
-# Re-encrypt vars (preserves values)
-clan vars fix <machine>
-
-# Deploy
-clan machines update <machine>
-```
+Solution, if the machine is right: register its key as in [the example above](#re-encrypting-vars-after-key-changes).
 
 **"WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED"**
 
@@ -639,7 +643,7 @@ See the [Secrets Management Guide](/guides/secrets-management) for procedures an
 clan vars generate <machine>
 ```
 
-**Deployment**: `clan machines install` or `clan machines update` on NixOS; on darwin, `clan vars upload <host>` installs the machine key once and `just activate` installs the vars
+**Deployment**: a release on NixOS; on darwin, somebody with a root key installs the machine key once, and `just activate` installs the vars
 
 **Location on target**: `/run/secrets/`
 
@@ -660,7 +664,7 @@ clan vars generate <machine>
 sops secrets/home-manager/users/<username>/secrets.yaml
 ```
 
-**Configuration**: Home-manager sops module (`sops.defaultSopsFile` in `modules/home/users/<username>/default.nix`)
+**Configuration**: `mkUserContent` (`modules/home/users/lib.nix`) sets `sops.defaultSopsFile`; the secrets are declared in `modules/home/users/<username>/default.nix`
 
 **Location on target**: `~/.config/sops-nix/secrets/`
 
@@ -670,7 +674,7 @@ sops secrets/home-manager/users/<username>/secrets.yaml
 
 | Aspect | Darwin | NixOS |
 |--------|--------|-------|
-| Clan vars | `clan vars generate`; machine key via `clan vars upload`; `/run/secrets/` | `clan vars generate`, `/run/secrets/` |
+| Clan vars | `clan vars generate`; machine key installed with a root key; `/run/secrets/` | `clan vars generate`, `/run/secrets/` |
 | User secrets | Personal key at XDG path + home-manager | Personal key bridged by `hm-sops-bridge` + home-manager |
 | SSH host keys | macOS-managed, pinned in `flake.lib.darwinHostKeys` | Clan vars generated |
 | Private network key | Clan vars generated | Clan vars generated |
@@ -685,15 +689,17 @@ Host configurations follow the [deferred module composition pattern](/concepts/d
 modules/
 ├── machines/
 │   ├── darwin/
-│   │   ├── stibnite.nix      # stibnite-specific config
-│   │   ├── blackphos.nix     # blackphos-specific config
-│   │   ├── rosegold.nix      # rosegold-specific config
-│   │   └── argentum.nix      # argentum-specific config
+│   │   ├── stibnite/         # stibnite-specific config, in default.nix
+│   │   ├── blackphos/        # the reserved name's config
+│   │   ├── rosegold/         # rosegold-specific config
+│   │   └── argentum/         # argentum-specific config
 │   └── nixos/
-│       ├── cinnabar.nix      # cinnabar-specific config
-│       ├── electrum.nix      # electrum-specific config
-│       ├── galena.nix        # galena-specific config
-│       └── scheelite.nix     # scheelite-specific config
+│       ├── cinnabar/         # cinnabar-specific config
+│       ├── electrum/         # electrum-specific config
+│       ├── galena/           # galena-specific config
+│       ├── magnetite/        # magnetite-specific config
+│       ├── pyrite/           # pyrite-specific config
+│       └── scheelite/        # scheelite-specific config
 ├── darwin/                    # Shared darwin modules (all hosts)
 ├── nixos/                     # Shared nixos modules (all hosts)
 └── home/                      # Shared home-manager modules (all users)
@@ -750,7 +756,7 @@ nix build .#darwinConfigurations.<hostname>.system --show-trace
 age-keygen -y ~/.config/sops/age/keys.txt
 
 # The file's recipients
-yq '.sops.age[].recipient' secrets/home-manager/users/<username>/secrets.yaml
+jaq '.sops.age[].recipient' secrets/home-manager/users/<username>/secrets.yaml
 ```
 
 **Solution**: generate your key if it is missing ([Workstation age key](/guides/secrets-management#workstation-age-key)); if your anchor is in `.sops.yaml` but not among the file's recipients, run `just secrets update-all-keys` with a root key or the recovery key.
@@ -790,8 +796,8 @@ sudo tail -n 50 /var/log/tincr-vanixiets.log
 ```
 
 **Common causes**:
-- cinnabar or magnetite does not run a commit with the host's key yet: deploy them
-- The two ends run commits with different `meshCrypto` for one of them: deploy both from the same commit
+- cinnabar or magnetite does not run a commit with the host's key yet: release one that has it
+- The two ends run commits with different `meshCrypto` for one of them: bring both to the same commit
 - A firewall on the way blocks TCP and UDP 655 to cinnabar and magnetite
 
 ### Both: Flake trust prompts
@@ -825,5 +831,5 @@ A successful NixOS onboarding:
 
 - [Deferred Module Composition](/concepts/deferred-module-composition) - Module organization pattern
 - [Clan Integration](/concepts/clan-integration) - Multi-machine coordination
-- [Getting Started](/guides/getting-started/) - Initial repository setup
+- [Getting Started](/guides/getting-started/) - The complete way for a new Mac
 - [User Onboarding](/guides/home-manager-onboarding/) - Standalone home-manager for non-admin users

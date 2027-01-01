@@ -96,6 +96,7 @@ let
               "greptimedb"
               "greptimedb-envelope"
               "greptimedb-schema"
+              "homepage-builds"
               "host-sampler-sender"
               "ironstar-main-announce"
               "ironstar-main-backup-check"

@@ -31,7 +31,7 @@ let
   inherit (config.flake.modules.nixos) start-up-system totum-copy;
   # What a release changes. Null until there is a first build: nothing starts
   # then, and there is no nightly copy.
-  released = "e690dddd7a157c2cfe257844ec5be0731bb0573a4698f5fcad74a0ab1257a19f";
+  released = "eb78ed5f7006e6c3a97e15a9064014faca918c968bea6463bef4ab5f4214e753";
 
   name = "totum-main";
   domain = "totum.scientistexperience.net";
@@ -43,6 +43,7 @@ let
 in
 {
   flake.lib.totumReleased = released;
+  flake.lib.totumAddress = address;
 
   flake.modules.nixos.${name} =
     {
@@ -310,6 +311,9 @@ in
           server = host: {
             enableACME = true;
             forceSSL = true;
+            # A lower level would log the whole address, with what a reader
+            # typed, whenever totum does not answer.
+            extraConfig = "error_log stderr crit;";
             locations."/" = {
               proxyPass = "http://127.0.0.1:${toString port}";
               recommendedProxySettings = false;

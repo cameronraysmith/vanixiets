@@ -5,6 +5,11 @@ sidebar:
   order: 2
 ---
 
+:::note
+To set up a new Mac, follow [Getting started](/guides/getting-started/): it is the complete way, with an example.
+This tutorial explains the ideas behind the steps, and leaves out some that a new Mac needs.
+:::
+
 This tutorial guides you through setting up a new machine with this infrastructure, teaching you the concepts behind each step so you can confidently work with the system going forward.
 
 ## What you will learn
@@ -23,7 +28,8 @@ Before starting, you need:
 
 - **Physical or SSH access** to a macOS or NixOS machine
 - **Administrator privileges** (sudo access)
-- **Git installed** and configured with your credentials
+- **Git and make installed**; on a Mac, `xcode-select --install` brings both
+- **Access** to the repository `sciexp/orbifold`, or a public clone ([what differs](/guides/getting-started/#with-only-the-public-repository))
 - **Internet connectivity** for downloading packages
 
 No prior Nix experience is required, but familiarity with command-line basics helps.
@@ -80,7 +86,7 @@ modules/
 │   └── nixos/        # NixOS hosts
 ├── home/             # User environment modules
 │   ├── users/        # Per-user configurations
-│   └── all/          # Shared user features
+│   └── shell/, core/ …  # Shared features, one folder each
 ├── nixpkgs/          # Package customizations
 └── clan/             # Multi-machine coordination
 ```
@@ -96,8 +102,8 @@ Let's start by getting the configuration onto your machine.
 
 ```bash
 cd ~/projects  # Or wherever you keep your code
-git clone https://github.com/sciexp/vanixiets.git
-cd vanixiets
+git clone git@github.com:sciexp/orbifold.git
+cd orbifold/platform/vanixiets
 ```
 
 Take a moment to explore the structure:
@@ -136,11 +142,7 @@ Where that file is kept by something else, home-manager for example, the script 
 When you enter a directory with a `.envrc` file, direnv automatically activates the appropriate environment.
 You get the right tools, environment variables, and shell configuration without remembering to run anything.
 
-After bootstrap completes, restart your shell or run:
-
-```bash
-source ~/.zshrc  # or ~/.bashrc
-```
+After bootstrap completes, open a new terminal in this directory, so that the shell finds Nix and direnv.
 
 ## Step 3: Allow direnv
 
@@ -158,9 +160,7 @@ Once complete, your prompt may change (depending on your shell configuration), a
 **Verify the environment:**
 
 ```bash
-which just
-which darwin-rebuild  # On macOS
-which nixos-rebuild   # On NixOS
+which just clan
 ```
 
 These commands should point to paths inside `/nix/store/`, confirming the development shell is active.
@@ -184,10 +184,10 @@ ls modules/machines/nixos/
 The current fleet includes:
 
 - **Darwin**: stibnite, rosegold, argentum, and blackphos, a reserved name with no machine whose configuration is the template for the next MacBook
-- **NixOS**: cinnabar, electrum, galena, scheelite
+- **NixOS**: cinnabar, magnetite, the laptop pyrite, and electrum, galena and scheelite, which are switched off
 
 Find your machine's directory.
-If your machine isn't listed, you'll need to create a configuration first; see the [Host Onboarding Guide](/guides/host-onboarding).
+If a new Mac is not listed, write its configuration as [Add the Mac](/guides/getting-started/#add-the-mac) shows; for a server, see [Adding a host](/guides/host-onboarding#adding-a-host-to-the-configuration).
 
 ### Understand the module structure
 
@@ -204,17 +204,16 @@ These imports follow the deferred module composition pattern, pulling in feature
 Notice how the file is relatively short.
 Most configuration comes from:
 
-- Aggregate modules that bundle related features
-- User modules that define personal environments
-- Shared modules that all machines inherit
+- Shared modules, such as `darwin-workstation`, which the host file imports by name
+- The accounts that `modules/lib/host-users.nix` names for the machine, each of which gets its person's home
 
 ### Trace an import
 
-Pick one import and follow it.
-For example, if you see an import of an aggregate module:
+The homes are composed in the same way, from aggregates, modules that bundle related features.
+The list of a person's aggregates is in the file `meta.nix`:
 
 ```bash
-cat modules/home/users/crs58/default.nix
+cat modules/home/users/crs58/meta.nix
 ```
 
 This shows how a user's environment is composed from smaller, focused modules.
@@ -235,10 +234,10 @@ The `--dry-run` flag shows what would be built without actually building.
 **For NixOS machines:**
 
 ```bash
-nix build .#nixosConfigurations.cinnabar.config.system.build.toplevel --dry-run
+nix build .#nixosConfigurations.<hostname>.config.system.build.toplevel --dry-run
 ```
 
-If validation succeeds with no errors, you're ready to activate.
+If there are no errors, Nix can evaluate the configuration; it has not built it, and the activation can still stop.
 
 ## Step 6: Activate your configuration
 
@@ -248,22 +247,15 @@ Then apply the configuration to your system.
 **For darwin machines:**
 
 ```bash
-darwin-rebuild switch --flake .#<hostname>
+just host darwin <hostname> --ask
 ```
 
-Or use the just task:
-
-```bash
-just activate
-```
-
-The `just activate` command auto-detects your platform and hostname.
+`--ask` shows which Nix packages change, and waits for your yes.
+Once the Mac itself has that name, `just activate` detects it.
 
 **For NixOS machines managed by clan:**
 
-```bash
-clan machines update <hostname>
-```
+You run nothing: they take each signed [release](/development/operations/releasing/), which an administrator makes.
 
 ### What happens during activation?
 
@@ -274,24 +266,24 @@ The activation process:
 3. **Switches** symlinks to point to the new generation
 4. **Runs** activation scripts (creating users, starting services, etc.)
 
-This is a transactional operation.
-If something fails, your previous generation remains intact.
+If the build fails, nothing has changed.
+If the activation fails, your previous generation is still there, but programs that Homebrew uninstalled do not come back by themselves.
 
 ### Verify activation
 
 After activation completes:
 
 ```bash
-# Check the current generation
-darwin-rebuild --list-generations | head -5  # macOS
-nixos-rebuild --list-generations | head -5   # NixOS
+# The newest generations, the current one marked
+sudo darwin-rebuild --list-generations | tail -n 5  # macOS
+nixos-rebuild list-generations | head -n 5          # NixOS
 
 # Verify a package is available
 which git
 git --version
 
-# Check home-manager status (if you have user configuration)
-home-manager generations | head -3
+# The current home-manager generation (if you have user configuration)
+readlink ~/.local/state/home-manager/gcroots/current-home
 ```
 
 If the machine is a member of the private network ([Joining the private network](/guides/host-onboarding#joining-the-private-network)), list the members it reaches:
@@ -309,7 +301,7 @@ Along the way, you learned:
 - **Deferred module composition** groups modules by aspect, reducing duplication
 - **direnv** automatically activates your development environment
 - **Validation before activation** catches errors before they affect your system
-- **Generations** provide rollback safety for every change
+- **Generations** let you go back to an earlier system, except for what Homebrew removed
 
 ## Next steps
 
@@ -321,7 +313,7 @@ Now that your machine is activated, you should:
 2. **Understand your user configuration** by reading through your user module in `modules/home/users/`.
 
 3. **Explore the guides** for operational tasks:
-   - [Getting Started Guide](/guides/getting-started) for quick command reference
+   - [Getting Started Guide](/guides/getting-started), the complete way for a new Mac
    - [Host Onboarding Guide](/guides/host-onboarding) for adding new machines
 
 4. **Deepen your understanding** with the concepts documentation:
@@ -345,29 +337,18 @@ source ~/.zshrc
 
 ### Build fails with hash mismatch
 
-A hash mismatch usually means a flake input was updated but not locked:
-
-```bash
-nix flake update
-nix flake check
-```
+The file that Nix downloaded is not the one whose hash the repository records.
+Do not run `nix flake update`: it raises every input of the repository and does not repair the hash.
+If you did not change the package, report the message; [Handling broken packages](/guides/handling-broken-packages/) has the ways to repair one.
 
 ### darwin-rebuild not found
 
-Ensure your development shell is active:
-
-```bash
-cd /path/to/infra
-direnv allow
-which darwin-rebuild
-```
+The development shell does not have it: it comes with the first activation.
+Use `just host darwin <hostname>`, which works without `darwin-rebuild`.
 
 ### Permission denied during activation
 
-You need administrator privileges:
-
-```bash
-sudo darwin-rebuild switch --flake .#hostname
-```
+You need administrator privileges.
+`just host darwin <hostname>` asks for them itself, and `darwin-rebuild switch` has to run with `sudo`.
 
 For more troubleshooting, see the [Host Onboarding Guide](/guides/host-onboarding#troubleshooting).

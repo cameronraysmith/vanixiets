@@ -175,7 +175,8 @@ def judge(dump, root, scanned, allowances, exceptions, targets):
         base = root / top
         files = [base] if base.is_file() else sorted(base.rglob("*"))
         for path in files:
-            if not path.is_file():
+            # The English of a license, such as "make exceptions", reads like a call of make.
+            if not path.is_file() or path.name.startswith(("LICENSE", "COPYING")):
                 continue
             try:
                 text = path.read_text()

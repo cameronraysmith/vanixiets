@@ -643,7 +643,7 @@ symlinkJoin {
   };
   meta = {
     description = "Make the keys the repository stores, write new public halves into the tree, replace every sops file's readers with a renewed data key, and compare the result with a reader that stays";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "reencrypt-all";
     platforms = lib.platforms.unix;
   };

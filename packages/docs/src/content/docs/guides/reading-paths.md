@@ -25,8 +25,8 @@ These tracks converge at Fleet coordination and Architecture respectively, then 
 For users setting up their first machine with this infrastructure.
 This path takes you from initial installation through understanding the repository structure and common operations.
 
-1. [Getting started](/guides/getting-started/) - Bootstrap nix and tools
-2. [Bootstrap to Activation](/tutorials/bootstrap-to-activation/) - Understand the full bootstrap process
+1. [Getting started](/guides/getting-started/) - The complete way for a new Mac
+2. [Bootstrap to Activation](/tutorials/bootstrap-to-activation/) - Background to these steps
 3. [Repository Structure](/reference/repository-structure/) - Familiarize with layout
 4. [Architecture Overview](/concepts/architecture-overview/) - High-level understanding
 5. [Justfile Recipes](/reference/justfile-recipes/) - Common operations reference
@@ -69,11 +69,12 @@ This path builds from overview to detailed specification, covering each layer in
 For users adding new Darwin or NixOS machines to the fleet.
 This path covers the procedural steps and conceptual understanding needed for machine registration.
 
-1. [Host Onboarding](/guides/host-onboarding/) - Step-by-step procedure (Darwin vs NixOS sections)
-2. [Secrets Setup](/tutorials/secrets-setup/) - Required for host secrets
-3. [System-User Integration](/concepts/system-user-integration/) - Admin vs standalone user patterns
-4. [Clan Integration](/concepts/clan-integration/) - Machine registry and deployment
-5. [Deployment Requirements](/development/requirements/deployment-requirements/) - Platform-specific deployment details
+1. [Getting started](/guides/getting-started/) - For a Mac, the complete way with an example
+2. [Host Onboarding](/guides/host-onboarding/) - Host lists, and the steps for servers
+3. [Secrets Setup](/tutorials/secrets-setup/) - Your home key and your secrets
+4. [System-User Integration](/concepts/system-user-integration/) - Admin vs standalone user patterns
+5. [Clan Integration](/concepts/clan-integration/) - Machine registry and deployment
+6. [Deployment Requirements](/development/requirements/deployment-requirements/) - Platform-specific deployment details
 
 ## Path 5: User environment setup
 
@@ -134,11 +135,12 @@ This path covers the terranix-based infrastructure provisioning and its integrat
 For macOS-specific configuration and deployment.
 This path covers the complete Darwin workflow from initial setup through platform-specific considerations.
 
-1. [Darwin Deployment](/tutorials/darwin-deployment/) - Complete darwin workflow
-2. [Host Onboarding](/guides/host-onboarding/) - Darwin section
-3. [Architecture Overview](/concepts/architecture-overview/) - Platform support table
-4. [Deployment Requirements](/development/requirements/deployment-requirements/) - DR-001: Darwin deployment
-5. [System Constraints](/development/requirements/system-constraints/) - SC-004: Platform-specific constraints
+1. [Getting started](/guides/getting-started/) - The complete way for a new Mac
+2. [Darwin Deployment](/tutorials/darwin-deployment/) - How a Mac is configured
+3. [Host Onboarding](/guides/host-onboarding/) - Darwin section
+4. [Architecture Overview](/concepts/architecture-overview/) - Platform support table
+5. [Deployment Requirements](/development/requirements/deployment-requirements/) - DR-001: Darwin deployment
+6. [System Constraints](/development/requirements/system-constraints/) - SC-004: Platform-specific constraints
 
 ## Path 11: Contributor and developer
 
@@ -182,8 +184,8 @@ This path covers all decisions in chronological order and related decisions in t
 1. [ADRs Index](/development/architecture/adrs/) - All decisions chronologically
 2. Thematic ADR clusters:
    - Nix fleet: ADR-0017 to ADR-0018 to ADR-0019 to ADR-0020 to ADR-0021
-   - CI/CD evolution: ADR-0012 to ADR-0015 to ADR-0016
-   - Overlay patterns: ADR-0003 to ADR-0017
+   - CI/CD evolution: ADR-0012 to ADR-0016
+   - Overlay patterns: ADR-0017
    - Monorepo structure: ADR-0004 to ADR-0005 to ADR-0006 to ADR-0007 to ADR-0008
 3. [Goals and Objectives](/development/context/goals-and-objectives/) - What decisions serve
 4. [Quality Requirements](/development/requirements/quality-requirements/) - Quality drivers

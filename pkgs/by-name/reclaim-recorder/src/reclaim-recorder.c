@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * reclaim-recorder DIRECTORY: record what the kernel does while memory is
  * reclaimed. It counts in locked memory and never waits for the disk: a second

@@ -8,7 +8,9 @@ sidebar:
 These tutorials intend to explain how this infrastructure works through hands-on learning, building your understanding progressively from fundamentals to advanced topics. 
 
 :::note
-This repository pertains to a particular set of users and machines and is not directly structured as a template, but could relatively easily be treated as such via renaming.
+This repository describes our own users and machines and is not a template.
+To use it as a starting point, renaming is not enough, because our encrypted files open only with our keys.
+You replace the keys and make every secret anew.
 :::
 
 ## Tutorials and guides
@@ -33,7 +35,8 @@ Tutorials build the understanding that makes guides useful.
 
 ## Recommended learning path
 
-If you're new to this infrastructure, follow this sequence:
+To set up a new Mac, follow [Getting started](/guides/getting-started/), which is the complete way, and not these tutorials.
+To understand how this infrastructure works, follow this sequence:
 
 ![Tutorial progression: Bootstrap to Activation leads to Secrets Setup, which branches to Darwin and NixOS Deployment, both converging to Guides and Concepts](/diagrams/tutorials-flow.svg)
 
@@ -44,7 +47,7 @@ If you're new to this infrastructure, follow this sequence:
 Learn how to set up a machine from scratch.
 You'll understand Nix flakes, the deferred module composition pattern, direnv integration, and the activation process.
 
-- **Prerequisites**: macOS or NixOS machine with admin access
+- **Prerequisites**: macOS or NixOS machine with admin access, and access to the repository
 - **Teaches**: Nix fundamentals, repository structure, first activation
 - **Estimated time**: 45-60 minutes
 
@@ -55,7 +58,7 @@ You'll understand Nix flakes, the deferred module composition pattern, direnv in
 Learn how secrets management works.
 You'll understand how clan vars and the legacy sops tree divide the fleet's secrets, generate your own age key, and set up encrypted secrets that deploy with your configuration.
 
-- **Prerequisites**: Completed Bootstrap to Activation
+- **Prerequisites**: Steps 1 to 3 of Bootstrap to Activation; the machine need not be activated
 - **Teaches**: Age encryption, sops-nix
 - **Estimated time**: 30-45 minutes
 
@@ -81,7 +84,7 @@ You'll understand how nix-darwin differs from NixOS and the practical implicatio
 Learn how to provision infrastructure and deploy NixOS servers.
 You'll understand terranix, clan orchestration, and multi-cloud patterns.
 
-- **Prerequisites**: Completed Bootstrap, Secrets Setup
+- **Prerequisites**: Steps 1 to 3 of Bootstrap, and a root key to carry anything out
 - **Teaches**: Terranix, clan deployment, multi-cloud
 - **Estimated time**: 90-120 minutes
 
@@ -109,7 +112,7 @@ Secure credential management from first principles.
 - Creating and managing encrypted secrets
 - Platform differences (darwin vs NixOS)
 
-**Prerequisites:** Completed Bootstrap to Activation
+**Prerequisites:** Steps 1 to 3 of Bootstrap to Activation
 
 ### [Darwin Deployment](/tutorials/darwin-deployment)
 
@@ -121,7 +124,7 @@ Complete macOS machine deployment.
 - How a deployed Mac joins the private network
 - Darwin-specific secrets patterns
 
-**Prerequisites:** Completed Bootstrap and Secrets tutorials, macOS machine
+**Prerequisites:** Bootstrap and Secrets tutorials, a Mac with Apple silicon
 
 ### [NixOS Deployment](/tutorials/nixos-deployment)
 
@@ -133,7 +136,7 @@ Cloud infrastructure and NixOS server deployment.
 - Multi-cloud patterns (Hetzner, GCP)
 - Clan vars and legacy sops-nix on NixOS
 
-**Prerequisites:** Completed Bootstrap and Secrets tutorials, cloud provider access
+**Prerequisites:** Steps 1 to 3 of Bootstrap to Activation, a root key to carry anything out
 
 ## After completing tutorials
 
@@ -142,7 +145,7 @@ Once you've worked through the relevant tutorials, you're ready to:
 ### Use the guides
 
 The [Guides](/guides/) section provides task-oriented procedures:
-- [Getting Started](/guides/getting-started): Quick command reference
+- [Getting Started](/guides/getting-started): The complete way for a new Mac
 - [Host Onboarding](/guides/host-onboarding): Adding new machines
 - [Secrets Management](/guides/secrets-management): Secret operations
 

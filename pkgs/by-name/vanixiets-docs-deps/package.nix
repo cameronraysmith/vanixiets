@@ -93,6 +93,5 @@ stdenv.mkDerivation {
 
   meta = {
     description = "Hermetic node_modules tree for the bun workspace (packages/docs, packages/evidence-worker)";
-    license = lib.licenses.mit;
   };
 }

@@ -160,10 +160,10 @@ The views reach the store only through Perses' proxy, which adds the `perses` re
 ### Granting and revoking access
 
 Membership of `perses_users` lives in the running Kanidm, not in the repository; `modules/nixos/kanidm.nix` declares the group with no members and `overwriteMembers = false`, so a deploy keeps the members added by hand.
-Change it as `idm_admin` on magnetite, typing the password from `clan vars get magnetite kanidm-idm-admin-password/password` at the login prompt, as the Kanidm runbook (`identity/kanidm.md`) describes:
+Change it as `idm_admin` on your own computer, in the flake's folder of a checkout, whose development shell has the client.
+The [Kanidm runbook](/development/operations/identity/kanidm/#prerequisites) says how to get the password for the login prompt.
 
 ```sh
-ssh magnetite.sciexp.internal
 export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 nix develop -c kanidm group add-members perses_users <account> --name idm_admin
@@ -319,14 +319,16 @@ Every client reads the same file: `ntfy-send` carries it in its closure as a sto
 The root and key are the ones caddy generated on 2026-01-27.
 The operator (crs58) imported them on 2026-11-08 at 15:43:24Z, piping each file from caddy's storage on cinnabar into `CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/<file>`, with `TMPDIR` on a RAM disk that was detached afterwards, so the key's clear text reached no disk.
 The imported root is `CN=Caddy Local Authority - 2026 ECC Root`, SHA-256 fingerprint `7E:78:F6:7C:83:BD:DC:81:51:FF:EB:8F:82:1A:68:5D:02:89:9F:93:27:33:7F:9B:F2:41:9B:F9:3B:AA:2E:82`, valid until 2035-12-06 14:29:17 GMT.
-The key's readers are `machines/cinnabar` and `users/cameron`; the sops users `cameron` and `crs58` hold one age key.
+The key's readers are cinnabar and the sops group `custodians`, which holds the root keys and the recovery key.
 `clan vars generate` cannot mint them: the generator's script only fails, and a generator whose files exist counts as current.
 Never run `clan vars generate` with `--regenerate` on `caddy-root-ca`; replace its files only with `clan vars set`, as the rotation below does.
 
 The key in the repository is a security trade-off.
-It is sops-encrypted to cinnabar's age key and the importing admin's age key, so an encrypted copy lives in every clone and in the forge, and anyone holding one of those private keys, or root on cinnabar, can sign a certificate every `ntfy.sciexp.internal` client trusts.
+It is sops-encrypted to cinnabar's age key and to the keys of `custodians`, so every clone and the forge have an encrypted copy.
+Whoever holds one of those private keys, or root on cinnabar, can sign a certificate that every `ntfy.sciexp.internal` client trusts.
 The alternative was worse: a reinstall of cinnabar without the key would mint a root no client trusts, the operator's phone included.
-The admin key's holder already holds root on cinnabar, and no other sops user is a recipient; adding one to the var gives that person the same power.
+The holder of the root and recovery keys already holds root on cinnabar, and nobody else is a recipient.
+A reader added to the var gets the same power.
 
 ### After a reinstall of cinnabar
 
@@ -430,6 +432,34 @@ Every step is the operator's, and each merge lands through a pull request; run e
    After this deploy, remove `/root/caddy-root-rotation` and `/root/caddy-intermediate-old` on cinnabar.
 
 `services.fleet-services-trust` imports the root into a darwin host's System keychain by its common name; whether it imports both certificates of the overlap is checked at the first rotation, and it affects only browsers on darwin, not any `ntfy.sciexp.internal` client.
+
+## Logs of web requests
+
+Two web servers log the requests for our sites: Caddy on cinnabar, for the sites inside the mesh, and nginx on magnetite, which also answers Caddy for the sites that run there.
+The part of an address after its `?` can hold private words, such as what a reader typed or the code of a sign-in.
+So in the lines for requests, both servers log an address only up to the first `?` or `#`.
+The time, the client's address, the method, the path and the status are kept.
+nginx's lines also have the `Referer`, cut in the same way, and the name of the browser; Caddy's have no headers at all, because programs also send keys and the text of messages in them.
+`modules/nixos/caddy-logs.nix` and `modules/nixos/nginx-logs.nix` set this.
+
+| Log | Where | Kept for |
+|---|---|---|
+| Caddy, each request for a site | cinnabar, `/var/log/caddy/access-<name of the site>.log`; the earlier days beside it, compressed | 30 days |
+| Caddy, each request that it could not answer, for example because nginx was down | cinnabar, `journalctl -u caddy` | as long as the journal |
+| nginx, each request | magnetite, `journalctl -u nginx` | as long as the journal |
+| nginx, errors | magnetite, `journalctl -u nginx` | as long as the journal |
+
+Some sites are not logged, such as the front page and the files beside totum's questions, because nobody needs a record of who visits the front page, and whoever knows the address of a file can open it.
+
+Caddy begins a new file for a site each midnight (UTC), and `systemd-tmpfiles-clean.timer` removes each file that was last written more than 30 days ago, also those of a site that no longer exists.
+A line can stay longer, up to 60 days, on a site that is rarely visited: if Caddy restarts on the day of a visit and nobody asks for the site again that day, its file stays in use until the next visit.
+cinnabar also makes snapshots of its disk, and they keep a removed file for up to another month.
+
+nginx's error lines have no format that could be set, and each of them contains the whole request and `Referer`, with what follows the `?`.
+nginx writes one whenever the program behind a site does not answer in time.
+The servers of ironstar, totum, the books and the sign-in server Rauthy leave these lines out with `error_log stderr crit`.
+For ironstar, totum and the books, the status 502 or 504 in the line of the request still shows such a failure; nginx logs no requests for Rauthy.
+For magnetite's other sites, such as nixbot, Gitea and Kanidm, they are still written.
 
 ## Reading alerts
 
@@ -638,7 +668,10 @@ Within one episode the notifier posts `FAILED` once, and `STILL FAILING` at most
 Only a failed run brings a repeat: a job that runs weekly repeats weekly, and a service that systemd no longer restarts stays silent after its `FAILED`, so `RESOLVED` is the only sign that it is well again.
 It also posts at most one `FAILED` per unit per 15 minutes: a failure within 15 minutes of the last posted `FAILED` opens a suppressed episode, which ends without a message if the unit succeeds soon.
 If the unit fails again after those 15 minutes without a success in between, the `FAILED` is posted then.
-A unit in a crash loop therefore shows one `FAILED`/`RESOLVED` pair, then at most one new pair every 15 minutes, so the messages understate how often it is failing; `SystemdUnitRestartLoop` reports the loop itself.
+If it does not fail again but stays down, a timer on the host posts the `FAILED` when the 15 minutes are over, provided that `systemctl is-failed <unit>` still says `failed`.
+A reboot, a switch or `systemctl reset-failed` within the 15 minutes clears that state, and then only the unit's next failed run is reported; after one of these, check a unit that had just failed with `systemctl status <unit>`.
+On the Macs no timer is needed, because both jobs that post such notices run every 5 minutes.
+A unit in a crash loop shows one `FAILED`/`RESOLVED` pair, then at most one new pair every 15 minutes, so the messages understate how often it is failing; `SystemdUnitRestartLoop` reports the loop itself.
 Check the real restart count on magnetite:
 
 ```sh

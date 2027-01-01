@@ -121,7 +121,7 @@ else
     '';
     meta = {
       description = "Make, remove and report the marker that keeps fseventsd from delivering Nix store events";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "nix-store-fseventsd";
       platforms = [ "aarch64-darwin" ];
     };

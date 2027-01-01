@@ -12,7 +12,7 @@
   {
     meta = {
       description = "Print the size of each composed agent context file against its budget";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "agent-context-sizes";
     };
   }

@@ -91,6 +91,13 @@ in
       ];
       risk = "inside";
     };
+    agent-key = {
+      description = "API keys of our own web apps, each of which ends at most 90 days after a person enters it there; due two weeks before that";
+      intervalDays = 76;
+      triggers = everyClass ++ [ "issuer-expiry" ];
+      sources = [ nistKeyManagement ];
+      risk = "inside";
+    };
     webhook = {
       description = "Webhook HMAC secrets";
       intervalDays = 365;

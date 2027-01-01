@@ -20,7 +20,7 @@ else
     {
       meta = {
         description = "Wait for one ironstar to answer, copy its database and tables each night, and restore a copy";
-        license = lib.licenses.mit;
+        license = lib.licenses.asl20;
         mainProgram = "ironstar-instance";
       };
     }

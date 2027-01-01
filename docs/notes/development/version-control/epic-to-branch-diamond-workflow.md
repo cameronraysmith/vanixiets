@@ -179,7 +179,7 @@ The adaptive planning skill's MPC framework suggests this depends on the volatil
 - Lamport, L. (1978). "Time, Clocks, and the Ordering of Events in a Distributed System."
 - Beer, S. (1972). "Brain of the Firm." Allen Lane.
 - Dilworth, R. P. (1950). "A Decomposition Theorem for Partially Ordered Sets."
-- Krycho, C. (2024). ["Jujutsu Megamerges and jj absorb."](https://raw.githubusercontent.com/chriskrycho/v5.chriskrycho.com/3f330be8861378587da76f33fe272799f5b84d97/site/journal/2024/Jujutsu%20Megamerges%20and%20jj%20absorb.md) Pinned to commit 3f330be. Local cache: `docs/notes/development/version-control/references/krycho-jujutsu-megamerges-and-jj-absorb.md`.
+- Krycho, C. (2024). ["Jujutsu Megamerges and jj absorb."](https://raw.githubusercontent.com/chriskrycho/v5.chriskrycho.com/3f330be8861378587da76f33fe272799f5b84d97/site/journal/2024/Jujutsu%20Megamerges%20and%20jj%20absorb.md) Pinned to commit 3f330be. Summary: `docs/notes/development/version-control/references/krycho-jujutsu-megamerges-and-jj-absorb.md`.
 - Bird, C. et al. (2009). "Does Distributed Development Affect Software Quality?"
 
 ## Implemented in

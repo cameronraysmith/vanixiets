@@ -63,9 +63,21 @@
           class = "small";
           measured = false;
         };
+        vm-test-evaluates-homepage-kept = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-host-sampler.class = "small";
         vm-test-evaluates-kanidm-backup-restore = {
           class = "medium";
+          measured = false;
+        };
+        vm-test-evaluates-log-addresses = {
+          class = "small";
+          measured = false;
+        };
+        vm-test-evaluates-log-addresses-unfiltered = {
+          class = "small";
           measured = false;
         };
         vm-test-evaluates-matrix-public-paths.class = "small";

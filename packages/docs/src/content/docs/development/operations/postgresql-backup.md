@@ -45,11 +45,12 @@ The password's readers are the custodian keys, which are the two root keys and t
 
 Synapse's signing key and Gitea's `secret_key` are encrypted once more before restic takes them, for the same three keys as the copies of Kanidm and Rauthy below. Whoever has the first can speak in the Matrix server's name.
 
-Kanidm's and Rauthy's copies are encrypted once more before restic takes them, with age, for the two root keys and the recovery key alone.
-Whoever is root on magnetite can read both services' own databases and the copies on its disk, but not the ones in the bucket.
+The copies of Kanidm, Rauthy, ironstar and totum are encrypted once more before restic takes them.
+Only the two root keys and the recovery key open that layer, made with age.
+Whoever is root on magnetite can read these services' own databases and the copies on its disk, but not the ones in the bucket.
 The keys are read from `sops/users/root/key.json` and `sops/users/recovery/key.json`; the host's machine check fails when one of them is missing or any other key is added.
 
-**Without one of these three keys nobody can restore Kanidm or Rauthy from the bucket.**
+**Without one of these three keys nobody can restore any of the four from the bucket.**
 A copy opens only with a key it was made for. After a root key is replaced, keep the former one until the last copy made for it has expired, about six months after the deploy that brought the new key.
 
 This guards the bucket and the repository's password, not the machine: magnetite's disk holds Rauthy's copies of the last three days and Kanidm's last seven in the clear.
@@ -740,7 +741,9 @@ If they may also have the encryption key, they can sign tokens as the server and
 
 3. As an administrator, on `/auth/v1/admin/config/encryption`, move the stored secrets to key `k2`.
 4. Replace the signing keys. The button for it on `/auth/v1/admin/config/jwks` is not enough, because Rauthy goes on accepting the former keys until they are 90 days old. Run the block of step 1 again with `'DELETE FROM jwks'`; Rauthy makes new ones at its start.
-5. For each app, which `rauthy-main` has none of today, make a new secret, deploy the host of Rauthy and the app, and restart the app, which may remember the former signing keys:
+5. Make a new secret for each app under `confidentialClients` in `modules/machines/nixos/magnetite/rauthy.nix`.
+
+   Then deploy the host of Rauthy and the app, and restart the app, which may remember the former signing keys:
 
    ```bash
    clan vars generate magnetite --generator rauthy-main-client-<id> --regenerate

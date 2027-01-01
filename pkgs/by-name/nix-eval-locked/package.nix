@@ -65,7 +65,7 @@ writeShellApplication {
   };
   meta = {
     description = "nix that takes the host evaluation lock for nix eval and nix derivation show";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "nix";
   };
 }

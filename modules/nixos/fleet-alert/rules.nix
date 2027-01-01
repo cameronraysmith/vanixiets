@@ -2276,7 +2276,7 @@ in
             for = "5m";
             severity = "critical";
             annotations = {
-              summary = "Visitors have not been able to load the site below for 5 min; if its name begins with auth or accounts, people cannot sign in to the apps either. cinnabar requests one of its pages every minute as a visitor would, and got no response, an invalid certificate, a status other than 200 or a page without the expected text. To see which, run on cinnabar: sudo journalctl -u web-reach-probe -n 30 --no-pager. If several sites are named, check nginx on magnetite first: systemctl status nginx. If only one is, check the service behind it";
+              summary = "Visitors have not been able to load the site below for 5 min; if its name begins with auth or accounts, people cannot sign in to the apps either. cinnabar requests one of its pages every minute as a visitor would, and got no response, an invalid certificate, a status other than 200 or a page without the expected text. To see which, run on cinnabar: sudo journalctl -u web-reach-probe -n 30 --no-pager. If several sites are named, check nginx on magnetite first: systemctl status nginx. If only one is, check the service behind it. sciexp.internal and scientistexperience.net go through Caddy on cinnabar first: systemctl status caddy";
               resolved = "Visitors can load the site below again";
             };
             presence = [ (presence [ "cinnabar" ] "vanixiets_web_visit_success") ];

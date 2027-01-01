@@ -1,6 +1,6 @@
 # ADR authoring conventions
 
-For architecture decision records in `docs/development/architecture/adrs/`.
+For architecture decision records in `docs/decisions/`, or in `docs/development/architecture/adrs/` in a project with requirements documentation.
 The structure follows Richards and Ford, *Fundamentals of Software Architecture*, chapter 21.
 
 ## What constitutes an architecturally significant decision
@@ -38,6 +38,7 @@ The Context section describes.
 - *Proposed*: awaits approval by a person, in the repository's review process where it has one; an agent never marks a record accepted on its own. It is changed in place, never superseded.
 - *Accepted*: approved and ready to implement. Only an accepted record can be superseded.
 - *Superseded*: update both records, the old one to "Superseded by ADR-NNNN" and the new one to "Accepted, supersedes ADR-NNNN". The link in both directions keeps rejected alternatives from being argued again.
+- *Removed*: delete a record once no text cites it and nobody could still undo its decision by mistake. Git history keeps it. If a newer record supersedes it, first copy the rejected alternatives that still matter into that one.
 
 ## Antipatterns
 

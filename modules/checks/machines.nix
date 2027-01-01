@@ -77,6 +77,7 @@
         "sopsBootInstallObligations"
         "testAccounts"
         "topologyPorts"
+        "totumKey"
         "webReach"
         "zenBrowserObligations"
         "zfsStoreSnapshots"

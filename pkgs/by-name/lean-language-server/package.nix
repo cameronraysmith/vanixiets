@@ -17,7 +17,7 @@
   {
     meta = {
       description = "Run `lake serve` in the Lake project at, above or below the current directory, passing on a file's diagnostics once Lean has finished it";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "lean-language-server";
     };
   }

@@ -53,7 +53,7 @@ let
       '';
     meta = {
       description = "Record in git notes the pull request that landed each commit on main";
-      license = lib.licenses.mit;
+      license = lib.licenses.asl20;
       mainProgram = "pull-request-notes";
     };
   };

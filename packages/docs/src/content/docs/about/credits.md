@@ -58,3 +58,10 @@ These implementations informed the architectural patterns:
 - **[home-manager](https://github.com/nix-community/home-manager)** - User environment management with Nix
 - **[sops-nix](https://github.com/Mic92/sops-nix)** - Secrets management for Nix
 - **[terranix](https://terranix.org/)** - NixOS-native Terraform configuration
+
+## Artwork and fonts on this site
+
+- The [NixOS logo](https://github.com/NixOS/branding) by Simon Frankau and Tim Cuthbertson, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with a smaller file size
+- The typeface [Computer Modern Unicode](https://cm-unicode.sourceforge.io) by Andrey V. Panov, under the [SIL Open Font License 1.1](https://openfontlicense.org)
+
+The repository's [THIRD-PARTY.md](https://github.com/sciexp/vanixiets/blob/main/THIRD-PARTY.md) names the files that come from other projects, with their licenses.

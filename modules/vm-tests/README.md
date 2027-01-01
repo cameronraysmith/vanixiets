@@ -55,6 +55,8 @@ nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.log-addresses                # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.log-addresses-unfiltered     # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ntfy-restart                 # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
@@ -68,6 +70,7 @@ nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.nixbot-restart               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.nix-build-groups             # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.mglru-off                    # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.homepage-kept                # Pyrite, kvm
 nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.headscale                    # Pyrite, kvm
@@ -369,6 +372,13 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.sciexp.internal`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
 
+### `log-addresses`
+
+`log-addresses`, a small test not yet measured, runs cinnabar's Caddy in front of magnetite's nginx in two systemd-nspawn containers and searches their logs for a word that stood in an address after the `?`.
+`log-addresses-unfiltered` is the same without the modules that cut the addresses, and passes only when the marked words are in all four logs.
+What they establish: the header of `modules/vm-tests/log-addresses.nix`.
+Run both before merging a change to `nixos/caddy-logs.nix`, to `nixos/nginx-logs.nix` or to the version of Caddy or nginx.
+
 ### `fleet-alert-switch`
 
 `fleet-alert-switch`, a medium test not yet measured, runs the evaluator and its dead-man as `flake.modules.nixos.fleet-alert` declares them, in one VM.
@@ -385,8 +395,22 @@ It establishes:
 Its own sender writes each notice to a file.
 It establishes:
 - that the notice of a listed unit has the last line of the run that failed, and not of an earlier run;
+- that a hook like the one that posts `RESOLVED` reaches the network from a unit with `RestrictAddressFamilies = "none"`, and not from one with `PrivateNetwork`;
 - that a last line the list does not allow is left out, and no earlier line takes its place;
-- that a unit that is not listed has no line.
+- that a unit that is not listed has no line;
+- that two suppressed failures of a unit that stays down start one timer, which has one `FAILED` with the last line of the last failed run posted when the 15 minutes are over, and that the next start posts the `RESOLVED`;
+- that a unit which was stopped while it waited for its automatic restart is not reported.
+
+### `homepage-kept`
+
+`homepage-kept`, a medium test not yet measured, runs the front page's server with magnetite's garbage collector and its cleanup of old links in one QEMU VM.
+Run it after a change to `nixos/homepage.nix`, `system/harmonia-gc.nix` or `system/nix-cleanup-gcroots.nix`, or after an update of harmonia.
+It establishes that `homepage-builds` keeps a build as its own user, also in the folder that root owned before, that it fails when the released build is not among the kept ones, that a failure and the next success are each reported once, and, after main's link has gone on to a newer build:
+- that `nix-cleanup-gcroots` leaves the link of the released build, also when it is older than 30 days, and takes an old one of nixbot's;
+- that `harmonia-gc` leaves the released build and deletes one that nothing links;
+- that the released page is still served after the collection and after a restart.
+
+It gives `harmonia-gc` stricter limits than magnetite's, under which only a link spares a build.
 
 ### `ntfy-restart`
 

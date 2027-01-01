@@ -217,7 +217,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   meta = {
     description = "Fail a change whose added or edited prose carries a stock phrase";
-    license = lib.licenses.mit;
+    # Some rules in kit/styles are changed copies, and the others are fetched.
+    license = with lib.licenses; [
+      asl20
+      mit
+    ];
     mainProgram = "prose-gate";
     platforms = lib.platforms.unix;
   };

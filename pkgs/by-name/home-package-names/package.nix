@@ -18,7 +18,7 @@ writeShellApplication {
   text = builtins.readFile ./home-package-names.sh;
   meta = {
     description = "Print the sorted home.packages names of every home configuration for one system";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "home-package-names";
   };
 }

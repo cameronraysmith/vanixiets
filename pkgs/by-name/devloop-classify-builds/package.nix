@@ -20,7 +20,7 @@ writeShellApplication {
   text = builtins.readFile ./devloop-classify-builds.sh;
   meta = {
     description = "Write the repository, commit and pull-request number onto devloop.ci_build rows stored without them, from their attribute rows";
-    license = lib.licenses.mit;
+    license = lib.licenses.asl20;
     mainProgram = "devloop-classify-builds";
   };
 }

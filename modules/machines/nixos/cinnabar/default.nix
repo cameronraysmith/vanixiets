@@ -28,6 +28,7 @@ in
           caddy-root-ca
           caddy-root-check
           caddy
+          caddy-logs
           books-front
         ])
         ++ [
