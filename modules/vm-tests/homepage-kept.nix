@@ -8,7 +8,11 @@
 { config, lib, ... }:
 let
   inherit (config.flake.lib) books homepage mesh;
-  inherit (config.flake.modules.nixos) base-harmonia-gc base-nix-cleanup-gcroots;
+  inherit (config.flake.modules.nixos)
+    base-harmonia-gc
+    base-nix-cleanup-gcroots
+    observability-notify
+    ;
   serving = config.flake.modules.nixos.books;
   frontPage = config.flake.modules.nixos.homepage;
   cinnabar = mesh.addressOf mesh.instance "cinnabar";
@@ -48,14 +52,30 @@ in
             kvm = true;
             nixos-test = true;
           };
-          node.pkgs = lib.mkForce fleetPkgs;
+          # A notice goes to a file, if the server's network can be reached
+          # from where it is sent.
+          node.pkgs = lib.mkForce (
+            fleetPkgs.extend (
+              final: _: {
+                ntfy-send = final.writeShellScriptBin "ntfy-send" ''
+                  ${lib.getExe final.curl} -s -o /dev/null --max-time 5 'http://[::1]:${toString books.port}/' || exit 1
+                  echo "$1" >> /var/lib/observability-notify/sent
+                '';
+              }
+            )
+          );
           nodes.machine = {
             imports = [
               base-harmonia-gc
               base-nix-cleanup-gcroots
               frontPage
+              observability-notify
               serving
             ];
+            services.observability-notify.units = [ "homepage-builds" ];
+            # Started by hand: a run by itself would report that nothing is kept
+            # yet, and would make the kept link new again.
+            systemd.timers.homepage-builds.wantedBy = lib.mkForce [ ];
             vanixiets.homepage.released = nameOf released;
             # The disk is nearly empty and every path new, so magnetite's 40 %
             # of free space and its 12 hours would spare everything. These
@@ -109,9 +129,6 @@ in
 
             machine.start(allow_reboot=True)
             is_up()
-            # It would make the kept link new again.
-            machine.succeed("systemctl stop homepage-builds.timer")
-
             with subtest("the unit's own user keeps the build, also where root had kept it"):
                 machine.succeed(
                     "mkdir -p ${books.roots}",
@@ -130,6 +147,21 @@ in
                 )
                 assert shows("${homepage.stage}") == ("200", "newest"), shows("${homepage.stage}")
                 assert shows("${homepage.production}") == ("200", "released"), shows("${homepage.production}")
+
+            with subtest("a failure and its end are each reported once"):
+                sent = "/var/lib/observability-notify/sent"
+                machine.succeed(f"ln -sfn /etc/passwd {link}")
+                machine.fail("systemctl start homepage-builds.service")
+                machine.wait_until_succeeds(f"test -e {sent}", timeout=30)
+                machine.succeed(f"ln -sfn ${newest} {link}", "systemctl start homepage-builds.service")
+                notices = machine.succeed(f"cat {sent}").splitlines()
+                assert notices == [f"{what} homepage-builds.service on machine" for what in ("FAILED", "RESOLVED")], notices
+
+            with subtest("the released build missing among the kept ones is a failure"):
+                machine.succeed(f"rm {kept}")
+                machine.fail("systemctl start homepage-builds.service")
+                assert shows("${homepage.production}")[0] == "404", shows("${homepage.production}")
+                machine.succeed(f"ln -s ${released} {kept}", "systemctl start homepage-builds.service")
 
             with subtest("the cleanup takes an old link of nixbot's, and not the kept one"):
                 machine.succeed(

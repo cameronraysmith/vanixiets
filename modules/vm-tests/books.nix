@@ -351,7 +351,9 @@ in
                 stage, production = "${homepage.stage}", "${homepage.production}"
                 link = f"{roots}/checks.x86_64-linux.${homepage.check}"
                 kept = "${homepage.builds}/${nameOf released}"
-                magnetite.succeed(f"ln -s ${private} {link}", "systemctl start homepage-builds.service")
+                magnetite.succeed(f"ln -s ${private} {link}")
+                # The released build is not there to be kept.
+                magnetite.fail("systemctl start homepage-builds.service")
                 for name in (stage, production):
                     assert "PRIVATE" not in get(name)[1], f"{name} shows a build of another name"
                 magnetite.succeed(f"ln -sfn ${released} {link}")

@@ -39,7 +39,8 @@ in
     builds = "/nix/var/nix/gcroots/homepage";
     # What a release changes, once the stage has shown the build: the SHA-256 of
     # the build's store path, which `chosen-build name` says on magnetite. With
-    # null, or a build that magnetite has not kept, the address answers 404.
+    # null, or a build that magnetite has not kept, the address answers 404;
+    # homepage-builds fails then, unless it is null.
     released = "8d9f60debd4e6a492f90b06f91106eb3efb491b92f8cc23492ed5005caaf259d";
   };
 
@@ -110,22 +111,29 @@ in
         users.groups.homepage-builds = { };
         systemd.services.homepage-builds = {
           description = "Keep the builds of ${homepage.stage} for ${homepage.production}";
-          startAt = "*:0/5";
+          startAt = "*:0/5 UTC";
           restartIfChanged = false;
           serviceConfig = stages.hardening // {
             Type = "oneshot";
             TimeoutStartSec = 60;
             User = "homepage-builds";
             Group = "homepage-builds";
-            PrivateNetwork = true;
+            # Not PrivateNetwork: the hook that posts RESOLVED would lose its
+            # network, too.
+            RestrictAddressFamilies = "none";
             ReadWritePaths = [ homepage.builds ];
           };
           # The released build comes last, because the ten that ran last stay.
+          # Without it `production` answers 404, which nothing else here reports.
           script = ''
             if [ -e ${stageLink} ]; then ${keep} ${stageLink}; fi
           ''
           + lib.optionalString (released != null) ''
-            if [ -e ${releasedLink} ]; then ${keep} ${releasedLink}; fi
+            if ! [ -e ${releasedLink} ]; then
+              echo "the released build ${released} is not kept, so ${homepage.production} answers 404" >&2
+              exit 1
+            fi
+            ${keep} ${releasedLink}
           '';
         };
       };
