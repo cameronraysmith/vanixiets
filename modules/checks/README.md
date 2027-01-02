@@ -218,6 +218,7 @@ The word covers what nginx serves with a certificate and nothing else: a virtual
 
 `base-web-reach` also makes every nginx of the fleet answer with `Content-Security-Policy: frame-ancestors 'self'`, so that no page of another origin can show a service in a frame and have a signed-in person click there unseen.
 A service that sends `frame-ancestors` or `X-Frame-Options: DENY` itself keeps its own answer.
+With `X-Frame-Options: ALLOWALL` a service lets one response be framed by anybody, which a frame inside a sandboxed page needs; it is for files on which nobody is signed in.
 `mesh` makes `flake.modules.nixos.base-web-reach` (`nixos/web-reach.nix`), which every NixOS host imports, write the refusal into the virtual host, ahead of every location; the service's module writes only its locations.
 
 `publicRequests` in the entry lists the requests a `mesh` service answers from everywhere, each a method and a path that must match exactly as the client wrote them, because nginx forwards the client's own spelling of the path.
