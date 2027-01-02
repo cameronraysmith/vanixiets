@@ -218,6 +218,14 @@ in
                           add_header X-Frame-Options DENY;
                           return 200 deny;
                         '';
+                        "/anybody".extraConfig = ''
+                          add_header X-Frame-Options ALLOWALL;
+                          return 200 anybody;
+                        '';
+                        "/sameorigin".extraConfig = ''
+                          add_header X-Frame-Options SAMEORIGIN;
+                          return 200 sameorigin;
+                        '';
                       };
                     };
                   };
@@ -371,6 +379,10 @@ in
               with subtest("a service's own refusal to be framed stays as it is"):
                   assert policies(member, overlay, "/own") == "frame-ancestors 'none'"
                   assert policies(member, overlay, "/deny") == ""
+
+              with subtest("only a service that says so itself can be framed by anybody"):
+                  assert policies(member, overlay, "/anybody") == ""
+                  assert policies(member, overlay, "/sameorigin") == frame
 
               with subtest("the probe tells a refusing service from an open one"):
                   ca = server.succeed("cat /var/lib/acme/.minica/cert.pem")
