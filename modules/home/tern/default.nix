@@ -110,6 +110,8 @@ in
             }
             // lib.optionalAttrs (editor != null) { external_editor = lib.getExe editor; };
             carly.model = "@default";
+            # Typed agent commands such as claude and agy open in Tern's chat.
+            agents.auto_acp = true;
             agents.notify_turn_finished = true;
             font_size = cfg.fontSize;
           }
