@@ -68,12 +68,15 @@ let
   # pages included. A service that sends `frame-ancestors`, or an
   # `X-Frame-Options: DENY`, which browsers ignore beside `frame-ancestors`,
   # keeps its own answer; any other policy it sends applies beside this one.
+  # `X-Frame-Options: ALLOWALL`, which the HTML standard reads as no limit, is
+  # how a service lets a response stand in a sandboxed frame: the origin of such
+  # a frame is opaque, and no `frame-ancestors` matches it.
   # `merge` keeps the header where a server or location has an add_header of
   # its own, which would otherwise drop it.
   framePolicy = ''
     map "$sent_http_x_frame_options;$sent_http_content_security_policy" $vanixiets_frame_policy {
       default "frame-ancestors 'self'";
-      "~*^deny;" "";
+      "~*^(deny|allowall);" "";
       "~*[;,]\s*frame-ancestors([\s;,]|$)" "";
     }
     add_header Content-Security-Policy $vanixiets_frame_policy always;
