@@ -23,6 +23,7 @@
         recipientsFile
         versionFile
         ;
+      signInRefusals = pkgs.callPackage ../../pkgs/by-name/sign-in-refusals/package.nix { };
       keys = self.lib.ownCopyTestKeys { inherit pkgs lib; };
       material =
         pkgs.runCommand "kanidm-backup-restore-material"
@@ -313,6 +314,18 @@
                 kanidm("login")
                 assert "name: ada_example" in kanidm("person get ada_example"), "the person is not back"
                 assert "ada_example@${domain}" in kanidm("group list-members demo_users"), "the membership is not back"
+
+            with subtest("refused sign-ins are counted, and a program's own is none that worked"):
+                since = idp.succeed("sleep 1; date +%s").strip()
+                for _ in range(3):
+                    idp.fail("KANIDM_PASSWORD=wrong kanidm login")
+                count = f"${lib.getExe signInRefusals} /tmp/counts @{since} example=kanidm:kanidm.service"
+                idp.succeed(count)
+                assert idp.succeed("grep -v '^#' /tmp/counts").split()[1::2] == ["3", "0"]
+                # Kanidm locks the account for a moment after a wrong password.
+                idp.wait_until_succeeds("kanidm login", timeout=60)
+                idp.succeed(count)
+                assert idp.succeed("grep -v '^#' /tmp/counts").split()[3] == "0"
           '';
         };
       };

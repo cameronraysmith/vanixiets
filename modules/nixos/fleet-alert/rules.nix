@@ -2281,6 +2281,22 @@ in
             };
             presence = [ (presence [ "cinnabar" ] "vanixiets_web_visit_success") ];
           }
+          # The numbers are those of a moving hour, so the alert ends when
+          # somebody gets in or when nobody has tried for an hour. Three, because
+          # one person's wrong key is no fault of the server.
+          {
+            alert = "SignInRefusesEverybody";
+            subjectPrivate = false;
+            endsByClock = null;
+            expr = "max by (host_name, server) (vanixiets_sign_in_last_hour{outcome=\"refused\"}) >= 3 unless on (host_name, server) max by (host_name, server) (vanixiets_sign_in_last_hour{outcome=\"worked\"}) > 0";
+            for = "0s";
+            severity = "warning";
+            annotations = {
+              summary = "The sign-in server below has refused at least 3 sign-ins within the last hour and let nobody in; the value is the refusals in its journal. Try to sign in there yourself: if that works, somebody has a wrong passkey or password. If not, its journal on magnetite says why";
+              resolved = "The sign-in server below has let somebody in, or nobody has been refused there within the last hour";
+            };
+            presence = [ (presence [ "magnetite" ] "vanixiets_sign_in_last_hour") ];
+          }
           # A certificate is renewed when a third of its time is left, 30 days
           # of 90, so one with 14 days left has missed its renewal.
           {

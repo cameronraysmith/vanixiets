@@ -84,7 +84,13 @@ from deploy_branch import (
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 UPDATES_SHOWN = 15
 # What holds the hosts' keys, and what decides whose release they take.
-KEYS = ("sops/", "vars/", "modules/lib/fleet-convergence.nix", "modules/home/users/*/meta.nix")
+KEYS = (
+    "sops/",
+    "vars/",
+    "modules/lib/fleet-convergence.nix",
+    "modules/system/fleet-convergence.nix",
+    "modules/home/users/*/meta.nix",
+)
 # Sets whose strings are explanations for a reader. Those strings are not
 # compared, but the names they stand under are, since the names decide too, and
 # so is anything there that is no string. Every other value is compared, so a
