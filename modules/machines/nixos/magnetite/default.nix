@@ -73,6 +73,7 @@ in
         postgresql-backup
         service-files-backup
         r2-usage
+        sign-in-refusals
         rauthy-main
         ironstar-main
         ironstar-stage

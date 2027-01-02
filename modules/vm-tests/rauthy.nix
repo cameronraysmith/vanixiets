@@ -34,6 +34,7 @@
           "mail.example.org"
         ];
       };
+      signInRefusals = pkgs.callPackage ../../pkgs/by-name/sign-in-refusals/package.nix { };
       material = pkgs.runCommand "rauthy-test-material" { nativeBuildInputs = [ pkgs.openssl ]; } ''
         mkdir $out && cd $out
         openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=rauthy test authority" \
@@ -379,6 +380,13 @@
                 commands.append(f"/etc/rauthy-variants/{name}.command")
 
 
+            def sign_ins(since: str) -> tuple[int, int]:
+                """How many the alert's counter finds refused, and how many let in."""
+                server.succeed(f"${lib.getExe signInRefusals} /tmp/counts @{since} example=rauthy:${unit}.service")
+                counts = re.findall(r'^vanixiets_sign_in_last_hour\{.*\} (\d+)$', server.succeed("cat /tmp/counts"), re.M)
+                return int(counts[0]), int(counts[1])
+
+
             def restart() -> None:
                 server.succeed("systemctl restart ${unit}")
 
@@ -553,6 +561,18 @@
                 account = browse("ada.id()")
                 # The page offers a link only to somebody without a passkey.
                 browse("root.delete_passkeys('ada@example.org')")
+
+                # To the server, a passkey that it has lost is one it refuses.
+                time.sleep(1)
+                since = server.succeed("date +%s").strip()
+                assert sign_ins(since) == (0, 0)
+                for _ in range(3):
+                    browse("ada.refused('Passkey')")
+                refused, worked = sign_ins(since)
+                assert refused >= 3 and worked == 0, (refused, worked)
+                browse("root.sign_in()")
+                assert sign_ins(since) == (refused, 1)
+
                 browse("ada.ask_for_link('ada@example.org')")
                 newest_link("ada@example.org")
                 made = link("ada@example.org")

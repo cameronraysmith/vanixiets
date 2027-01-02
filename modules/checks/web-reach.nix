@@ -64,6 +64,9 @@
         ''vanixiets_web_reach{host_name="cinnabar",site="app.test",way="${way}",answer="${answer}"}'';
       record =
         value: ''vanixiets_web_reach_record{host_name="cinnabar",site="app.test",record="${value}"}'';
+      signIn =
+        outcome:
+        ''vanixiets_sign_in_last_hour{host_name="magnetite",server="auth.test",outcome="${outcome}"}'';
       healthy = {
         ${visit} = "1x30";
         ${expiry} = days 30;
@@ -72,6 +75,8 @@
         ${reach "ipv4" "none"} = "0x30";
         ${record "own"} = "1x30";
         ${record "other"} = "0x30";
+        ${signIn "refused"} = "2x30";
+        ${signIn "worked"} = "0x30";
       };
       case = name: changed: firing: {
         inherit name;
@@ -84,16 +89,27 @@
               alertname = alert;
               exp_alerts = lib.optional (alert == firing) {
                 exp_labels = {
-                  host_name = "cinnabar";
-                  site = "app.test";
                   inherit severity;
-                };
+                }
+                // (
+                  if alert == "SignInRefusesEverybody" then
+                    {
+                      host_name = "magnetite";
+                      server = "auth.test";
+                    }
+                  else
+                    {
+                      host_name = "cinnabar";
+                      site = "app.test";
+                    }
+                );
                 exp_annotations = annotationsOf alert;
               };
             })
             {
               MeshServiceOpen = "critical";
               MeshServiceUnproven = "warning";
+              SignInRefusesEverybody = "warning";
               WebCertificateEnding = "warning";
               WebSiteUnreachable = "critical";
             };
@@ -117,6 +133,17 @@
                 ${reach "ipv4" "none"} = "1x30";
               } "WebSiteUnreachable")
               (case "a certificate with two weeks left" { ${expiry} = days 14; } "WebCertificateEnding")
+              (case "a sign-in page that refused three and let nobody in" {
+                ${signIn "refused"} = "3x30";
+              } "SignInRefusesEverybody")
+              (case "a sign-in page that refused three and let one in" {
+                ${signIn "refused"} = "3x30";
+                ${signIn "worked"} = "1x30";
+              } null)
+              (case "a sign-in page that somebody got into again" {
+                ${signIn "refused"} = "4x30";
+                ${signIn "worked"} = "0x12 1x17";
+              } null)
               (case "a certificate with fifteen days left" { ${expiry} = days 15; } null)
             ];
           }
@@ -217,6 +244,7 @@
               refuse ${testOf "record-ignored" (without ''record=\"other\"'' ''record=\"absent\"'')} MeshServiceOpen
               refuse ${testOf "visit-ignored" (without "(vanixiets_web_visit_success) == 0" "(vanixiets_web_visit_success) == 2")} WebSiteUnreachable
               refuse ${testOf "certificate-ignored" (without "/ 86400) <= 14\",\"for\":\"10m\"" "/ 86400) <= 0\",\"for\":\"10m\"")} WebCertificateEnding
+              refuse ${testOf "refusals-ignored" (without "{outcome=\\\"refused\\\"}) >= 3" "{outcome=\\\"refused\\\"}) >= 4")} SignInRefusesEverybody
               touch $out
             '';
       };
