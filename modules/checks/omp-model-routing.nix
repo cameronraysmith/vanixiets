@@ -61,6 +61,7 @@
               "google-ai-ultra/gemini-4-neon"
             ];
             "google-ai-ultra/gemini-4-neon" = [ ];
+            "google-ai-ultra/gemini-helium" = [ ];
             judge = [ ];
           };
         };
@@ -121,17 +122,23 @@
         haiku
         "google-ai-ultra/gemini-4-neon"
       ];
+      neonReview = "google-ai-ultra/gemini-4-neon:xhigh";
+      helium = "google-ai-ultra/gemini-helium:high";
       # The interactive home picks a task call's model from the allow list,
       # which omp grants only for a configured role's value, so Neon has the
-      # review role and that role an empty list.
+      # review role. That role's list is the one keyed by its exact value.
       workstation = lib.recursiveUpdate shared {
         settings = {
-          modelRoles.review = neon;
+          modelRoles.review = neonReview;
           task = {
+            agentModelOverrides.reviewer = "@review";
             perCallModel = "on";
             perCallModelAllow = perCallAllow;
           };
-          retry.fallbackChains.review = [ ];
+          retry.fallbackChains = {
+            review = [ ];
+            ${neonReview} = [ "${opus}:max" ];
+          };
         };
       };
       sonnet-neon = [
@@ -162,8 +169,8 @@
           ];
         };
       };
-      # The interactive home with Spotlight on, Jev and the Opus fallback
-      # through Stencil, and Neon still last.
+      # The interactive home with Spotlight on, Jev through Stencil, and the
+      # omp pass last, after Neon and Helium.
       stencilOpus = "stencil/anthropic/claude-opus-5-6";
       spotlit = lib.recursiveUpdate workstation {
         allowSpotlight = true;
@@ -171,12 +178,22 @@
           modelRoles.judge = "stencil/jev-1.16.0";
           retry.fallbackChains = {
             default = [
-              stencilOpus
               neon
+              "${stencilOpus}:low"
             ];
             smol = [
               "${opus}:medium"
-              "${stencilOpus}:medium"
+              helium
+              "stencil/${sonnet}:high"
+            ];
+            commit = [
+              "${haiku}:medium"
+              helium
+              "stencil/${sonnet}:high"
+            ];
+            ${neonReview} = [
+              "${opus}:max"
+              "${stencilOpus}:low"
             ];
             judge = [ "openrouter/typesafe/jev-1.14" ];
           };
@@ -350,6 +367,58 @@
             opus
           ]
         ) "retry.fallbackChains.${fable}[0]: google-ai-ultra/gemini-4-neon reaches the training provider";
+        neon-after-omp-pass = mutant spotlit (setIn
+          [ "settings" "retry" "fallbackChains" "default" ]
+          [
+            "${stencilOpus}:low"
+            neon
+          ]
+        ) "retry.fallbackChains.default[1]: ${neon} reaches the training provider";
+        claude-after-neon-and-pass = mutant spotlit (setIn
+          [ "settings" "retry" "fallbackChains" "default" ]
+          [
+            neon
+            "${stencilOpus}:low"
+            "${sonnet}:medium"
+          ]
+        ) "retry.fallbackChains.default[0]: ${neon} reaches the training provider";
+        helium-after-omp-pass = mutant spotlit (setIn
+          [ "settings" "retry" "fallbackChains" "smol" ]
+          [
+            "${opus}:medium"
+            "stencil/${sonnet}:high"
+            helium
+          ]
+        ) "retry.fallbackChains.smol[2]: ${helium} reaches the training provider";
+        helium-before-claude = mutant spotlit (setIn
+          [ "settings" "retry" "fallbackChains" "commit" ]
+          [
+            helium
+            "${haiku}:medium"
+          ]
+        ) "retry.fallbackChains.commit[0]: ${helium} reaches the training provider";
+        helium-in-chat-list = mutant spotlit (setIn
+          [ "settings" "retry" "fallbackChains" "default" ]
+          [ helium ]
+        ) "retry.fallbackChains.default[0]: ${helium} reaches the training provider";
+        worker-small-list-reaches-helium = mutant worker (setIn
+          [ "settings" "retry" "fallbackChains" "commit" ]
+          [
+            "${haiku}:medium"
+            helium
+          ]
+        ) "retry.fallbackChains.commit[1]: ${helium} reaches the training provider";
+        review-value-list-reaches-training = mutant workstation (setIn
+          [ "settings" "retry" "fallbackChains" neonReview ]
+          [ neon ]
+        ) "retry.fallbackChains.${neonReview}[0]: ${neon} reaches the training provider";
+        review-value-list-reaches-fable = mutant workstation (setIn
+          [ "settings" "retry" "fallbackChains" neonReview ]
+          [ "${fable}:max" ]
+        ) (onFable "retry.fallbackChains.${neonReview}[0]" "${fable}:max");
+        review-level-leaves-its-list =
+          mutant workstation (setIn [ "settings" "modelRoles" "review" ] neon)
+            "retry.fallbackChains.${neonReview}: the list of a training provider's model or role must be empty";
         default-last-on-unaccepted-training-provider =
           mutant workstation
             (setIn [ "settings" "retry" "fallbackChains" "default" ] [ "antigravity-cli/gemini-4-neon:high" ])
@@ -439,8 +508,8 @@
           "settings"
           "task"
           "agentModelOverrides"
-          "reviewer"
-        ] "@review") (trainingAt "task.agentModelOverrides.reviewer" neon);
+          "security-reviewer"
+        ] "@review") (trainingAt "task.agentModelOverrides.security-reviewer" neonReview);
         task-role-on-neon = mutant workstation (
           d:
           lib.recursiveUpdate d {
