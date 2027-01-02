@@ -1273,14 +1273,15 @@
         ],
         "nixpkgs": [
           "nixpkgs"
-        ]
+        ],
+        "nixpkgs-stable": "nixpkgs-stable"
       },
       "locked": {
-        "lastModified": 1798050129,
-        "narHash": "sha256-H3Uk1vGBFK4lbSinWWXuX5eLZeT6Y/j1jN/RlF+nw84=",
+        "lastModified": 1798506453,
+        "narHash": "sha256-K+CGebJ/kDLarTQhRQ07ScxS12zg8SSZSRVGY2TKn4E=",
         "owner": "Mic92",
         "repo": "nix-grpc-store",
-        "rev": "daebb553fb04edfe928a9896ebade4b38b5db807",
+        "rev": "467164e9573714456851168e13af5352fcb9e416",
         "type": "github"
       },
       "original": {
@@ -1521,6 +1522,22 @@
       "original": {
         "type": "tarball",
         "url": "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1144026.1e69be93f906/nixexprs.tar.xz"
+      }
+    },
+    "nixpkgs-stable": {
+      "locked": {
+        "lastModified": 1798352418,
+        "narHash": "sha256-HyxoX4B6qSi9OVwY6Pu7vbnonVWqjkEUvfUGelIZ3W8=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "6aa7b2cef3e53e8098d6f01a7dc8f54b350f4957",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.11",
+        "repo": "nixpkgs",
+        "type": "github"
       }
     },
     "nixpkgs_2": {
