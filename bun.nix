@@ -4271,17 +4271,17 @@
     url = "https://registry.npmjs.org/starlight-katex/-/starlight-katex-0.0.4.tgz";
     hash = "sha512-bb2oR/K4+wK61tZvOTSo9/zH7FI/+guwGLGgIuJSld8vKmcxeAG1kmde8CfH0IKohXlSwUYE3YCR/r6qd0jIEA==";
   };
-  "starlight-links-validator@0.27.2" = fetchurl {
-    url = "https://registry.npmjs.org/starlight-links-validator/-/starlight-links-validator-0.27.2.tgz";
-    hash = "sha512-GgypMPmVcKfwIKKgOQXaCFWxOxF06uAaSSGLDjz8ymSue7Q3uLfg8qTvcqZKL0fmL04muoe2No3sZDvytETjrg==";
+  "starlight-links-validator@0.28.0" = fetchurl {
+    url = "https://registry.npmjs.org/starlight-links-validator/-/starlight-links-validator-0.28.0.tgz";
+    hash = "sha512-FX+NV/7niA73kD+W0fRLNfTQt/gepPw1FbdeFyF4cWru11DGPw66qERaYKo5inkm/DxllfCpC0g04TQVXOKbBQ==";
   };
   "starlight-llms-txt@0.12.0" = fetchurl {
     url = "https://registry.npmjs.org/starlight-llms-txt/-/starlight-llms-txt-0.12.0.tgz";
     hash = "sha512-ya4c0ZoiPUXuHDzd3AYCKh78Y3II3EToSE9Yp6uVN0c2UUKoNpqTjijhW86W/4toZzSUhWSnxeYs7QBcXNIPGg==";
   };
-  "starlight-md-txt@0.2.0" = fetchurl {
-    url = "https://registry.npmjs.org/starlight-md-txt/-/starlight-md-txt-0.2.0.tgz";
-    hash = "sha512-uzZai1PJJoDLkuFTe2D2dKR5O839skOxHU+kbVwRhJsZgwHy/Xen5rsRi4uTvp6ssC2E4PVxWoDp2r/D/cA7rw==";
+  "starlight-md-txt@0.2.1" = fetchurl {
+    url = "https://registry.npmjs.org/starlight-md-txt/-/starlight-md-txt-0.2.1.tgz";
+    hash = "sha512-U99SeVUGYIizywEaqDXkjURsbr6Ydtk2GWGetqZozdQJn8YCBa/Lt5n07NbnZqpbsj4R0yVOYUa1YV41K8SIDA==";
   };
   "std-env@4.3.0" = fetchurl {
     url = "https://registry.npmjs.org/std-env/-/std-env-4.3.0.tgz";
