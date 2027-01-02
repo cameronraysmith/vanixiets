@@ -12,6 +12,7 @@
           root = ../..;
           trees = [
             "packages/docs"
+            "docs-book"
             "modules"
             "pkgs"
             ".github"
@@ -88,6 +89,13 @@
                   "pkgs/by-name/vanixiets-publish/README.md"
                   "pkgs/by-name/vanixiets-publish/publish.py"
                 ]
+            ++ [
+              {
+                file = "docs-book/elsewhere/keys-for-your-own-fleet.md";
+                name = "member";
+                reason = "a recipe that the page tells its reader to write";
+              }
+            ]
             ++ [
               {
                 file = "packages/docs/src/content/docs/about/contributing/ci-cd-setup.md";
