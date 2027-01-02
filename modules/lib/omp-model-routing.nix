@@ -2,17 +2,20 @@
 # requiredRoles }: the problems in an omp home's declared routing. The result
 # is empty when all of the following hold:
 #
-# - no setting that names a model reaches a training provider except at the
-#   last entry of a list in backstopLists, at the review role's own site, or
-#   in task.perCallModelAllow while task.perCallModel is not off;
+# - no setting that names a model reaches a training provider, except:
+#   - a list in backstopModels, with the model and at the place given there;
+#   - the review role's own value;
+#   - "@review" for the reviewer agent;
+#   - task.perCallModelAllow while task.perCallModel is not off;
 # - no such setting reaches a Fable model, which only a person picks, except
 #   the model of an advisor declared off;
 # - task.perCallModelAllow is not empty while task.perCallModel is not off;
 # - no terms entry accepts a use beyond those exceptions;
-# - no error but a usage limit reaches a list entry on a training provider,
-#   and its model keys an empty list (retry.usageAwareFallback, which this
-#   does not judge, also reaches the entry before a turn, at the reserve);
-# - the list of a role on a training provider is empty;
+# - of a session's errors, only a usage limit reaches a training provider's
+#   entry;
+# - the model of such an entry keys an empty list;
+# - only the review role's exact value may key a non-empty list on a training
+#   provider;
 # - a zero-retention model carries its terms' routing block;
 # - every required role has a list of its own;
 # - unusable providers are disabled;
@@ -23,6 +26,11 @@
 # - Stencil Spotlight is off, unless allowSpotlight is set: models.noSpotlight
 #   true, spotlight.experiment.enabled false, both compaction method orders
 #   declared without spotlight, and no models.yml provider named stencil.
+#
+# It does not judge two other ways to such an entry. retry.usageAwareFallback
+# reaches it before a turn, at the reserve. omp's background requests (memory
+# extraction, titles, side requests, completion()) reach it after any error,
+# whatever retry.fallbackOn says.
 #
 # The function reads modelRoles, retry.fallbackChains, task.agentModelOverrides,
 # task.agentPrewalk/agentPrewalkAuto/agentAdvisor, task.perCallModelAllow,
@@ -49,9 +57,11 @@ let
     unique
     ;
 
-  # The lists whose last entry may be a training provider: the chat roles
-  # and the list keyed by the Fable model.
-  backstopLists = [
+  # The lists that may hold a training provider's model, each with that model.
+  # The chat roles and the list keyed by the Fable model have Neon, and the
+  # small roles have Helium. It stands after every entry on another provider
+  # than the omp pass (stencil), and before every entry on the pass.
+  chatBackstopLists = [
     "default"
     "plan"
     "task"
@@ -61,15 +71,29 @@ let
     "advisor"
     "anthropic/claude-fable-5-2"
   ];
-  # The exceptions a training provider's acceptedUses may name: those last
-  # entries, the review role's own value, which omp's per-call model choice
-  # requires of a listed model (only a configured role's value is granted),
-  # and the per-call allow list itself. A selector written elsewhere, "@review"
-  # included, is no exception. Any other accepted use is undeclared.
-  permittedExceptions = map (key: "retry.fallbackChains.${key}[last]") backstopLists ++ [
-    "modelRoles.review"
-    "task.perCallModelAllow"
+  smallBackstopLists = [
+    "smol"
+    "commit"
+    "tiny"
+    "memory"
+    "widget"
   ];
+  backstopModels =
+    lib.genAttrs chatBackstopLists (_: "gemini-4-neon")
+    // lib.genAttrs smallBackstopLists (_: "gemini-helium");
+  # The exceptions a training provider's acceptedUses may name. They are those
+  # entries, the review role's own value, the reviewer agent's "@review" and
+  # the per-call allow list. omp's per-call model choice needs the review
+  # role's value, because it grants only a model that a role is set to. A
+  # selector written elsewhere, "@review" included, is no exception. Any other
+  # accepted use is undeclared.
+  permittedExceptions =
+    map (key: "retry.fallbackChains.${key}[backstop]") (lib.attrNames backstopModels)
+    ++ [
+      "modelRoles.review"
+      "task.agentModelOverrides.reviewer"
+      "task.perCallModelAllow"
+    ];
 
   # Fable has a small weekly cap of its own, so only a person picks it, in any
   # version and through any provider.
@@ -305,12 +329,24 @@ let
           key: list:
           let
             entries = patternsOf list;
-            last = length entries - 1;
+            reached = map (resolve [ ]) entries;
+            onPass = r: (r.provider or null) == "stencil";
+            onTraining = r: !(r ? error) && classOf r.provider r.model == "training";
+            # A home that walks its lists on any error keeps training
+            # providers out of the small roles' lists.
+            mayHoldBackstop =
+              backstopModels ? ${key} && (elem key chatBackstopLists || !allowTrainingFallbackOnAnyError);
+            isBackstop =
+              i:
+              mayHoldBackstop
+              && lib.all (r: (r.model or null) == backstopModels.${key}) (lib.elemAt reached i)
+              && !(lib.any (lib.any (r: onPass r || onTraining r)) (lib.take i reached))
+              && lib.all (lib.all onPass) (lib.drop (i + 1) reached);
           in
           imap0 (i: selector: {
             site = "retry.fallbackChains.${key}[${toString i}]";
             inherit selector;
-            tag = if i == last then "retry.fallbackChains.${key}[last]" else null;
+            tag = if isBackstop i then "retry.fallbackChains.${key}[backstop]" else null;
           }) entries
         ) chains
       );
@@ -321,6 +357,8 @@ let
           map (selector: {
             site = "task.agentModelOverrides.${agent}";
             inherit selector;
+            tag =
+              if agent == "reviewer" && selector == "@review" then "task.agentModelOverrides.reviewer" else null;
           }) (patternsOf value)
         ) overrides
       );
@@ -498,9 +536,11 @@ let
       );
 
       # A list keyed by a model or provider wildcard (`provider/model`,
-      # `provider/*`) whose provider is training, or the list of a role that
-      # resolves to a training provider, must be empty: once a session is on
-      # that provider it goes no further.
+      # `provider/*`) whose provider is training must be empty, and so must
+      # the list of a role that resolves to one. A session started on that
+      # provider then goes no further. The exception is the list keyed by the
+      # review role's exact value, level included. Its entries are judged like
+      # any other list's, so they reach no training provider.
       trainingKeyProblems = concatLists (
         mapAttrsToList (
           key: list:
@@ -514,9 +554,12 @@ let
               && lib.any (r: !(r ? error) && classOf r.provider r.model == "training") (resolve [ ] "@${key}");
             keyIsTraining = isModelKey && classOf keyProvider (lib.removeSuffix "/*" keyModel) == "training";
             keyProviderIsTraining = isModelKey && (terms.${keyProvider}.class or null) == "training";
+            keyIsReviewValue = isModelKey && lib.hasInfix ":" key && key == (roles.review or null);
           in
           optional (
-            (keyIsTraining || keyProviderIsTraining || roleReachesTraining) && patternsOf list != [ ]
+            (keyIsTraining || keyProviderIsTraining || roleReachesTraining)
+            && !keyIsReviewValue
+            && patternsOf list != [ ]
           ) "retry.fallbackChains.${key}: the list of a training provider's model or role must be empty"
         ) chains
       );
@@ -590,9 +633,9 @@ let
         selector:
         lib.any (r: !(r ? error) && classOf r.provider r.model == "training") (resolve [ ] selector);
 
-      # Of errors, only a usage limit reaches a list entry on a training
-      # provider: other errors retry on the same model, and a usage limit walks
-      # the list instead of waiting for its reset.
+      # Of errors in a session, only a usage limit reaches a list entry on a
+      # training provider. Other errors retry on the same model, and a usage
+      # limit walks the list instead of waiting for its reset.
       fallbackGateProblems = optionals (lib.any (s: reachesTraining s.selector) chainSites) (
         optional (!allowTrainingFallbackOnAnyError && (settings.retry.fallbackOn or null) != "usage-limit")
           "retry.fallbackOn: must be usage-limit while a fallback list holds an entry on a training provider"
@@ -722,7 +765,7 @@ in
   flake.lib.ompModelRouting = {
     inherit
       problems
-      backstopLists
+      backstopModels
       permittedExceptions
       kindRoles
       builtinRoles

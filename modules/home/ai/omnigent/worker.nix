@@ -194,7 +194,7 @@ in
       # A worker resumes sessions with no one present, so nothing should trim
       # a resumed session before its next prompt.
       programs.omp.settings.compaction.idleEnabled = false;
-      # Each list ends on Neon like the workstation's, with Sonnet before it.
+      # Each list ends on Neon, with Sonnet before it.
       # Until the worker account is signed in to google-ai-ultra, or once its
       # 7-day grant lapses, omp has no key for Neon and skips it, so the walk
       # ends on Sonnet. A worker walks its lists on any error, so a training
@@ -202,11 +202,25 @@ in
       #
       # No worker account is signed in to Stencil, so the judge and smol stay
       # off it.
-      programs.omp.settings.modelRoles.judge = "openrouter/typesafe/jev-1.14";
+      #
+      # Its roles and small lists are set here where the workstation's differ:
+      # Opus at lower levels, and no training provider in a small role's list.
+      programs.omp.settings.modelRoles = {
+        default = "anthropic/claude-opus-5-6:low";
+        task = "anthropic/claude-opus-5-6:low";
+        vision = "anthropic/claude-opus-5-6:low";
+        scout = "anthropic/claude-opus-5-6:low";
+        plan = "anthropic/claude-opus-5-6:medium";
+        judge = "openrouter/typesafe/jev-1.14";
+      };
       programs.omp.settings.retry.fallbackOn = "any";
       programs.omp.settings.retry.fallbackChains = {
         judge = [ ];
         smol = [ "anthropic/claude-opus-5-6:medium" ];
+        commit = [ "anthropic/claude-haiku-5-5:medium" ];
+        tiny = [ "anthropic/claude-sonnet-5-6:medium" ];
+        memory = [ "anthropic/claude-sonnet-5-6:medium" ];
+        widget = [ "anthropic/claude-haiku-5-5:medium" ];
         default = [
           "anthropic/claude-sonnet-5-6:medium"
           "google-ai-ultra/gemini-4-neon:high"

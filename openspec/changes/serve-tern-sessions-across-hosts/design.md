@@ -94,6 +94,7 @@ Facts of the design: pyrite's session host runs as a NixOS unit under the person
 | `git.diff_wrap` | `true` | declared | every viewer |
 | `git.path_tree` | `true` | declared | every viewer |
 | `carly.model` | `"@default"` | declared | every viewer |
+| `agents.auto_acp` | `true` | declared; typed `claude`, `codex`, `copilot`, `agy` and `vibe` open in Tern's chat, and `tern plain <command>` opens the agent's own interface | every viewer |
 | `agents.notify_turn_finished` | `true` | declared; the macOS notification permission stays a manual grant in System Settings | every viewer |
 | `font_size` | `15` | declared, fleet-wide default with a per-host override (`vanixiets.tern.fontSize`) | every viewer |
 | `shell` | `"fish"` | declared; the login shell stays zsh | session hosts only |

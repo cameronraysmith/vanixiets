@@ -61,11 +61,59 @@ The `ai` aggregate uses an omp pass (provider `stencil`) in four ways:
 - **Spotlight** ranks tool output, `find` candidates and old context in every session, whichever provider serves the model, so parts of every session go to Stencil.
 - **Jev** (`modelRoles.judge`) answers the judge role's questions; Jev through OpenRouter is its fallback.
 - **Web search** needs no setting: omp's list starts with Parallel, which goes through Stencil while there is a Stencil login and no Parallel key.
-- **Claude Opus 5.6** is the fallback of the Opus roles and of `smol`. omp moves to it before a turn once every Claude account has at most `retry.usageReservePct` (5) percent of a 5-hour or weekly limit left, and goes back once one has more.
+- **Claude Opus 5.6**, at low to save allowance, and **Sonnet 5.6** come last in the fallback lists.
 
-When the pass is used up or has no login, the Opus roles go on to Gemini Neon through Google AI Ultra, if that is signed in and has quota.
-Google may train on what Neon is sent (`flake.lib.providerTerms`), and this can happen while the Claude accounts still have their last 5 percent.
-If Neon is unavailable too, the session stays on Claude and uses that remainder.
+## Fallback order
+
+A session leaves a model before a turn once every Claude account has at most `retry.usageReservePct` (5) percent of a limit left.
+The 5-hour and the weekly limit both count, and the session goes back once an account has more.
+When it leaves, it takes the next entry of the role's list that has a login and quota.
+The Omnigent worker homes have lists of their own and walk them on any error, so this table does not describe them:
+
+| Role | Claude accounts | Google AI Ultra | omp pass |
+|---|---|---|---|
+| `default`, `task`, `scout`, `vision`, `plan`, `slow` | Opus high | Neon high | Opus low |
+| `advisor`, and Watchdog, which starts at xhigh | Opus high | Neon xhigh | Opus low |
+| Fable, when a person picks it | Fable, then Opus high | Neon high | Opus low |
+| `smol` | Sonnet high, then Opus medium | Helium high | Sonnet high |
+| `commit`, `widget` | Sonnet medium, then Haiku medium | Helium high | Sonnet high |
+| `tiny`, `memory` | Haiku medium, then Sonnet medium | Helium high | Sonnet high |
+
+The `review` role starts on Google instead: Neon at xhigh, then Opus at max on the Claude accounts, then Opus at low on the omp pass.
+omp matches a list keyed by model before the role's own, so its list is the one keyed `google-ai-ultra/gemini-4-neon:xhigh`.
+
+### What goes to Google
+
+Google may train on what Neon and Helium are sent, and people may read it (`flake.lib.providerTerms`).
+Text or audio goes there in these cases, in every repository:
+
+- **The `reviewer` agent sends the code it reviews to Google on every run**, because it takes the `review` role.
+- A session of any other chat role goes there once the Claude accounts are at their reserve.
+- **Background requests go there when the Claude models before it in the list fail**, for any reason.
+- An agent can start any subagent on Neon, because `task.perCallModelAllow` lists it.
+- A transcript of a recording is made by Neon, because the Claude models take no audio.
+
+The background requests are memory extraction, session titles, commit messages of isolated subagents, widgets and other short side requests, and `completion()` in Eval.
+`retry.fallbackOn` and the reserve do not hold them back.
+The `judge` role never goes to Google.
+
+In a repository whose code must not go to Google, put this in `.omp/config.yml`:
+
+```yaml
+disabledProviders:
+  - antigravity-cli
+  - google-ai-ultra
+  - openai-codex
+task:
+  agentModelOverrides:
+    reviewer: "@slow"
+```
+
+omp reads this file only in the directory where a session starts.
+A session started in a subdirectory still sends code to Google.
+`reviewer: "@slow"` alone only keeps reviews from starting there.
+
+### Logins
 
 On each host, sign in once with `/login stencil`, and turn model training off in the Stencil account's settings.
 An API key in place of the login works too, but omp cannot read the pass's usage with one before a turn.

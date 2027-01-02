@@ -116,7 +116,7 @@ On a viewer, the declared settings of `managedConfigs.tern` SHALL be exactly the
 #### Scenario: The declared viewer settings are rendered
 
 - **WHEN** the declared settings of `managedConfigs.tern` are evaluated for stibnite's home
-- **THEN** apart from `shell` they are exactly `theme = "System"`, `tabs = "Vertical"`, `prompt_style = "starship"`, `prompt_parts.palette = "catppuccin"`, `prompt_parts.layout.left = ["dir", "vcs", "go_version", "node_version", "virtualenv", "rust_version", "command_execution_time", "background_jobs", "direnv", "vi_mode", "context", "kubecontext"]`, `prompt_parts.layout.right = []`, `git.diff_wrap = true`, `git.path_tree = true`, `carly.model = "@default"`, `agents.notify_turn_finished = true` and `font_size = 15`
+- **THEN** apart from `shell` they are exactly `theme = "System"`, `tabs = "Vertical"`, `prompt_style = "starship"`, `prompt_parts.palette = "catppuccin"`, `prompt_parts.layout.left = ["dir", "vcs", "go_version", "node_version", "virtualenv", "rust_version", "command_execution_time", "background_jobs", "direnv", "vi_mode", "context", "kubecontext"]`, `prompt_parts.layout.right = []`, `git.diff_wrap = true`, `git.path_tree = true`, `carly.model = "@default"`, `agents.auto_acp = true`, `agents.notify_turn_finished = true` and `font_size = 15`
 - Witness: `nix eval --json` of `managedConfigs.tern.settings` in stibnite's home compared with this literal
 
 ### Requirement: Two pane widths are left to Tern

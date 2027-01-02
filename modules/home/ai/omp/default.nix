@@ -331,26 +331,26 @@ let
             # list, agent or active advisor names it, which
             # flake.lib.ompModelRouting asserts. Every chat role names its
             # model and a fallback list of its own, so none inherits
-            # `default`'s. Opus runs at low where it works directly and at
-            # high where it reviews or advises. Sonnet runs at high where it
-            # edits code, and the other Anthropic roles run at medium.
+            # `default`'s. Opus runs at high, Sonnet at high where it edits
+            # code, and the other Anthropic roles at medium.
             modelRoles = {
               # The session model.
-              default = lib.mkDefault "anthropic/claude-opus-5-6:low";
+              default = lib.mkDefault "anthropic/claude-opus-5-6:high";
               # Plan mode (src/modes/interactive-mode.ts resolveRoleModelWithThinking)
               # and the automatic planning step (prewalk.from below).
-              plan = lib.mkDefault "anthropic/claude-opus-5-6:medium";
+              plan = lib.mkDefault "anthropic/claude-opus-5-6:high";
               # The bundled `task` subagent carries model "@task"
               # (src/task/agents.ts), so this is the delegated-worker model.
-              task = lib.mkDefault "anthropic/claude-opus-5-6:low";
+              task = lib.mkDefault "anthropic/claude-opus-5-6:high";
               # The `reviewer` agent carries model "@slow"
-              # (src/prompts/agents/reviewer.md), and advisor reuses the slow
-              # chain without inheriting the primary.
+              # (src/prompts/agents/reviewer.md) unless an override names
+              # another, and advisor reuses the slow chain without inheriting
+              # the primary.
               slow = lib.mkDefault "anthropic/claude-opus-5-6:high";
               advisor = lib.mkDefault "anthropic/claude-opus-5-6:high";
               # smol drives `sonic`; `scout` has a role of its own below.
               smol = lib.mkDefault "anthropic/claude-sonnet-5-6:high";
-              vision = lib.mkDefault "anthropic/claude-opus-5-6:low";
+              vision = lib.mkDefault "anthropic/claude-opus-5-6:high";
               commit = lib.mkDefault "anthropic/claude-sonnet-5-6:medium";
               # Titles and the unexpected-stop classifier.
               tiny = lib.mkDefault "anthropic/claude-haiku-5-5:medium";
@@ -360,7 +360,7 @@ let
               widget = lib.mkDefault "anthropic/claude-sonnet-5-6:medium";
               # A custom role, so scout's fallback list is its own and never
               # default's.
-              scout = lib.mkDefault "anthropic/claude-opus-5-6:low";
+              scout = lib.mkDefault "anthropic/claude-opus-5-6:high";
               # find, auto-graph and eval judge() only, through the omp pass.
               # Its list holds Jev on the zero-retention endpoint that
               # models.yml below pins, and replaces omp's catalog judge list,
@@ -379,50 +379,73 @@ let
             # session at low `sonic` and `reviewer` would run at low whatever
             # their roles say.
             task.capEffortAtParent = lib.mkDefault false;
-            # Each chat role has its own list. Opus continues on the omp pass
-            # (provider stencil) once every Claude account is inside
-            # retry.usageReservePct. The last backstop is Neon
-            # through google-ai-ultra, a training provider that the terms table
-            # (modules/lib/provider-terms.nix) accepts in a fallback list only as
-            # the last entry of the lists named there. The list keyed by the Neon
-            # model is empty, so a session on Neon goes no further. An entry
-            # without a thinking level keeps the session's level.
+            # Each chat role has its own list. A session walks it once every
+            # Claude account is inside retry.usageReservePct. Background requests
+            # walk it after any error (README.md, "What goes to Google").
+            # Gemini through google-ai-ultra comes first. The omp pass
+            # (provider stencil) comes last, and for Opus at low, because its
+            # allowance is limited.
+            #
+            # google-ai-ultra is a training provider. The terms table
+            # (modules/lib/provider-terms.nix) names the lists that may hold it,
+            # and only at that place. The lists keyed by the Gemini models are
+            # empty, so a session started on one goes no further. A session
+            # that fell back onto one continues its own role's list. An advisor
+            # on Neon at xhigh then also takes the review role's list.
             retry.fallbackChains = {
               default = lib.mkDefault [
-                "stencil/anthropic/claude-opus-5-6"
                 "google-ai-ultra/gemini-4-neon:high"
+                "stencil/anthropic/claude-opus-5-6:low"
               ];
               plan = lib.mkDefault [
-                "stencil/anthropic/claude-opus-5-6"
                 "google-ai-ultra/gemini-4-neon:high"
+                "stencil/anthropic/claude-opus-5-6:low"
               ];
               task = lib.mkDefault [
-                "stencil/anthropic/claude-opus-5-6"
                 "google-ai-ultra/gemini-4-neon:high"
+                "stencil/anthropic/claude-opus-5-6:low"
               ];
               vision = lib.mkDefault [
-                "stencil/anthropic/claude-opus-5-6"
                 "google-ai-ultra/gemini-4-neon:high"
+                "stencil/anthropic/claude-opus-5-6:low"
               ];
               slow = lib.mkDefault [
-                "stencil/anthropic/claude-opus-5-6"
                 "google-ai-ultra/gemini-4-neon:high"
+                "stencil/anthropic/claude-opus-5-6:low"
               ];
+              # An advisor that names its own model walks this list too.
               advisor = lib.mkDefault [
-                "stencil/anthropic/claude-opus-5-6"
-                "google-ai-ultra/gemini-4-neon:high"
+                "google-ai-ultra/gemini-4-neon:xhigh"
+                "stencil/anthropic/claude-opus-5-6:low"
               ];
               smol = lib.mkDefault [
                 "anthropic/claude-opus-5-6:medium"
-                "stencil/anthropic/claude-opus-5-6:medium"
+                "google-ai-ultra/gemini-helium:high"
+                "stencil/anthropic/claude-sonnet-5-6:high"
               ];
-              commit = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
-              tiny = lib.mkDefault [ "anthropic/claude-sonnet-5-6:medium" ];
-              memory = lib.mkDefault [ "anthropic/claude-sonnet-5-6:medium" ];
-              widget = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
+              commit = lib.mkDefault [
+                "anthropic/claude-haiku-5-5:medium"
+                "google-ai-ultra/gemini-helium:high"
+                "stencil/anthropic/claude-sonnet-5-6:high"
+              ];
+              tiny = lib.mkDefault [
+                "anthropic/claude-sonnet-5-6:medium"
+                "google-ai-ultra/gemini-helium:high"
+                "stencil/anthropic/claude-sonnet-5-6:high"
+              ];
+              memory = lib.mkDefault [
+                "anthropic/claude-sonnet-5-6:medium"
+                "google-ai-ultra/gemini-helium:high"
+                "stencil/anthropic/claude-sonnet-5-6:high"
+              ];
+              widget = lib.mkDefault [
+                "anthropic/claude-haiku-5-5:medium"
+                "google-ai-ultra/gemini-helium:high"
+                "stencil/anthropic/claude-sonnet-5-6:high"
+              ];
               scout = lib.mkDefault [
-                "stencil/anthropic/claude-opus-5-6"
                 "google-ai-ultra/gemini-4-neon:high"
+                "stencil/anthropic/claude-opus-5-6:low"
               ];
               # A list keyed by model is matched before any role
               # (src/session/retry-fallback-chains.ts), so this list
@@ -430,18 +453,20 @@ let
               # A key without a thinking level matches the model at any level,
               # and an entry without one keeps the session's level.
               "anthropic/claude-fable-5-2" = lib.mkDefault [
-                "anthropic/claude-opus-5-6"
-                "stencil/anthropic/claude-opus-5-6"
-                "google-ai-ultra/gemini-4-neon"
+                "anthropic/claude-opus-5-6:high"
+                "google-ai-ultra/gemini-4-neon:high"
+                "stencil/anthropic/claude-opus-5-6:low"
               ];
               "google-ai-ultra/gemini-4-neon" = lib.mkDefault [ ];
+              "google-ai-ultra/gemini-helium" = lib.mkDefault [ ];
               judge = lib.mkDefault [ "openrouter/typesafe/jev-1.14" ];
             };
-            # Of errors, only one omp classes as a usage limit walks a list;
-            # rate limits, 5xx, network and auth errors retry on the same
-            # model. retry.usageAwareFallback, on in homeManager.ai-omp, also
-            # walks it before a turn, at the reserve.
-            # Omnigent worker homes set "any".
+            # In a session, only an error that omp classes as a usage limit
+            # walks a list. Rate limits, 5xx, network and auth errors retry on
+            # the same model. retry.usageAwareFallback, on in
+            # homeManager.ai-omp, also walks it before a turn, at the reserve.
+            # Background requests do not read this setting and walk their list
+            # after any error. Omnigent worker homes set "any".
             retry.fallbackOn = lib.mkDefault "usage-limit";
             # A same-provider candidate (Opus after Sonnet) is not skipped on a
             # rate limit for a turn whose thinking Sonnet signed.
@@ -782,8 +807,9 @@ in
       # Before a turn, a model whose every account has at most this percentage
       # of its quota left gives way to the next entry of its list. A
       # reservePct in auth.accountPolicies replaces it for that account. An
-      # entry with no login or no quota left is skipped, so Neon, last in the
-      # Opus lists, can serve a turn while Claude still has its reserve.
+      # entry with no login or no quota left is skipped. So Gemini, the next
+      # provider in the lists, can serve a turn while Claude still has its
+      # reserve.
       programs.omp.settings.retry.usageAwareFallback = lib.mkDefault true;
       programs.omp.settings.retry.usageReservePolicy = lib.mkDefault "auto";
       programs.omp.settings.retry.usageReservePct = lib.mkDefault 5;
@@ -822,9 +848,14 @@ in
       #
       # Neon is on a training provider. The terms table
       # (modules/lib/provider-terms.nix) accepts it as the review role's own
-      # value and as an allow-list entry. "@review" written elsewhere is still
-      # refused. The review role's fallback list is empty, so a
-      # session on that role falls back no further.
+      # value, as an allow-list entry, and for the reviewer agent through
+      # "@review", which is refused for any other agent. So the code that the
+      # reviewer agent reads goes to Google on every run; README.md says how a
+      # repository opts out.
+      #
+      # omp matches a list keyed by model before the role's own, so the review
+      # role's list is the one keyed by its model and level. The level keeps
+      # it from applying to a session on Neon at another one.
       programs.omp.settings.task.perCallModel = lib.mkDefault "on";
       programs.omp.settings.task.perCallModelAllow = lib.mkDefault [
         "anthropic/claude-opus-5-6"
@@ -832,8 +863,13 @@ in
         "anthropic/claude-haiku-5-5"
         "google-ai-ultra/gemini-4-neon"
       ];
-      programs.omp.settings.modelRoles.review = lib.mkDefault "google-ai-ultra/gemini-4-neon:high";
+      programs.omp.settings.modelRoles.review = lib.mkDefault "google-ai-ultra/gemini-4-neon:xhigh";
+      programs.omp.settings.task.agentModelOverrides.reviewer = lib.mkDefault "@review";
       programs.omp.settings.retry.fallbackChains.review = lib.mkDefault [ ];
+      programs.omp.settings.retry.fallbackChains."google-ai-ultra/gemini-4-neon:xhigh" = lib.mkDefault [
+        "anthropic/claude-opus-5-6:max"
+        "stencil/anthropic/claude-opus-5-6:low"
+      ];
     };
   flake.modules.homeManager.omp = content;
 
