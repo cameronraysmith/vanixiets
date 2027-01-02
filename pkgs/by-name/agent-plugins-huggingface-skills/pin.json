@@ -1,7 +1,7 @@
 {
   "name": "agent-plugins-huggingface-skills",
-  "version": "a36995947892afcd42e27f168c9d9962f54ff273",
-  "realizedVersion": "a36995947892afcd42e27f168c9d9962f54ff273",
+  "version": "a59341a672191f53d63157755606af3c3c3b2194",
+  "realizedVersion": "a59341a672191f53d63157755606af3c3c3b2194",
   "source": {
     "gitCommit": {
       "owner": "huggingface",
@@ -18,7 +18,7 @@
             "repo": "skills"
           }
         },
-        "hash": "sha256-2UKTkmOfYVKUvUum6I4hAwqzfj4goi18f9aYE7N+kLs=",
+        "hash": "sha256-wBMjXW650ireeAnm5pERX6dC9th81x8MxrOVkboUTEg=",
         "depsHash": {
           "none": {}
         }
