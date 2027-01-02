@@ -1,0 +1,19 @@
+[book]
+title = "vanixiets"
+language = "en"
+src = "."
+
+[build]
+create-missing = false
+
+[output.html]
+# Dark unless the reader chooses light; mdBook calls its dark theme navy.
+default-theme = "navy"
+preferred-dark-theme = "navy"
+# The contents have no numbers.
+no-section-label = true
+# The fonts.css of the theme names the font files as they are.
+hash-files = false
+
+# Each page's Markdown, beside the page.
+[output.markdown]

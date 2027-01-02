@@ -15,7 +15,7 @@ A recipe's description is its doc comment, so change the recipe rather than this
 |--------|------------|-------------|
 | `just activate` | `*FLAGS` | Auto-detect platform and activate current machine; --main activates a clean clone of origin/main instead of the working copy, and --rev REV a clean clone of the branch, tag, pr/N or commit id REV fetched from origin, refusing a commit not on main unless --unmerged is given and one from before the post-quantum re-encryption of the secrets; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
 | `just check-fast` | `nom="auto" push="off" system="" remote="magnetite"` | Build checks.&lt;system&gt; through nix-fast-build, skipping cached derivations; positional nom (auto\|on\|off), push (off\|on: upload to niks3), system, remote. A non-native system evaluates and builds on remote, magnetite or pyrite (any other value fails first), waiting on that host's evaluation lock. nixbot builds checks.x86_64-linux and checks.aarch64-darwin directly: check-fast auto off x86_64-linux builds the same Linux set, and check-fast on a Mac the darwin set |
-| `just check-ifd` | `systems="" workers="4" mem="4096"` | Evaluate every check of the given systems, or with systems empty of every system the flake publishes checks for, with import-from-derivation disallowed, as nixbot's CI does; nothing is built |
+| `just check-ifd` | `systems="" workers="4" mem="4096"` | Evaluate every check of the systems named, or with systems empty of every system the flake publishes checks for, with import-from-derivation disallowed, as nixbot's CI does; nothing is built |
 | `just comment-gate` | `rev` | Judge the comments one jj change adds, as the commit hook judges a staged commit, with the gate as of origin/main |
 | `just default` |  | Default command when 'just' is run without arguments |
 | `just drv-diff` | `before after allow="" systems="x86_64-linux aarch64-darwin" vm-systems="x86_64-linux aarch64-linux"` | Diff the drvPaths of every toplevel, home activationPackage, check and VM test between two commits with stock nix; every difference must be declared in allow |
@@ -77,7 +77,7 @@ Test the NixOS clusters in virtual machines on this computer, a Mac or Linux wit
 
 | Recipe | Parameters | Description |
 |--------|------------|-------------|
-| `just cluster test` | `cluster *FLAGS` | Run a cluster test (local, from-git, from-git-cilium, from-git-stream) on the computer one sits at, a Mac or Linux with kvm; shows the cases as they pass, keeps the whole output under logs/cluster/; --again runs a test that has passed |
+| `just cluster test` | `cluster *FLAGS` | Run a cluster test (local, from-git, from-git-cilium, from-git-stream) on this computer, a Mac or Linux with kvm; shows the cases as they pass, and writes the output to logs/cluster/; --again runs a test that has passed |
 | `just cluster up` | `cluster` | Start a cluster test's machines, leave them running until Ctrl-C, and print how to reach kubectl, a shell on the server and the database's page |
 
 ## docs
@@ -174,7 +174,7 @@ Build, check, update and measure the flake: check, check-quick, update-package, 
 | `just nix eval-identity` | `systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluators="commit"` | Run both iets identity oracles at one commit; any difference fails |
 | `just nix flake-info` |  | Print nix flake inputs and outputs |
 | `just nix gc` | `keep="5" keep_since="7d" [--dry]` | Execute nix store garbage collection; --dry previews it |
-| `just nix home-package-names` | `system=""` | Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them), from the working copy's flake, not origin/main, since the working copy is what it reports on; diff two runs to review a relocation |
+| `just nix home-package-names` | `system=""` | Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can build them), from the working copy's flake, not origin/main, since the working copy is what it reports on; diff two runs to review a relocation |
 | `just nix uncached` | `config` | List derivations that would be built (not cached) for a system configuration |
 | `just nix uncached-machine` | `hostname` | Preview uncached derivations for a machine (its class read from flake.lib.hosts) |
 | `just nix update` |  | Update nix flake |

@@ -60,7 +60,7 @@ check:
     {{ nix_cmd }} run .#vanixiets-check -- flake
 
 # pkgs/by-name/home-package-names holds the program.
-# Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can realise them), from the working copy's flake, not origin/main, since the working copy is what it reports on; diff two runs to review a relocation
+# Print the sorted package names of every home configuration for the current system (or SYSTEM's, given a builder that can build them), from the working copy's flake, not origin/main, since the working copy is what it reports on; diff two runs to review a relocation
 [positional-arguments]
 home-package-names system="":
     {{ nix_cmd }} run .#home-package-names -- "$@"

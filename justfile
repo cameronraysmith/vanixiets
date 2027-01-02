@@ -96,7 +96,7 @@ check-fast nom="auto" push="off" system="" remote="magnetite":
 # host's nix-eval-jobs (pkgs/by-name/vanixiets-check/vanixiets-check.sh, ifd).
 # Usage: just check-ifd                    (every system the flake publishes checks for)
 # just check-ifd "aarch64-darwin"
-[doc("Evaluate every check of the given systems, or with systems empty of every system the flake publishes checks for, with import-from-derivation disallowed, as nixbot's CI does; nothing is built")]
+[doc("Evaluate every check of the systems named, or with systems empty of every system the flake publishes checks for, with import-from-derivation disallowed, as nixbot's CI does; nothing is built")]
 [group('nix')]
 [positional-arguments]
 check-ifd systems="" workers="4" mem="4096":

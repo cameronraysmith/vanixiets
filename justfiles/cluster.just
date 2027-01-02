@@ -8,7 +8,7 @@ list:
     @just --list cluster
 
 # pkgs/by-name/cluster-test holds the program of both recipes.
-[doc('Run a cluster test (local, from-git, from-git-cilium, from-git-stream) on the computer one sits at, a Mac or Linux with kvm; shows the cases as they pass, keeps the whole output under logs/cluster/; --again runs a test that has passed')]
+[doc('Run a cluster test (local, from-git, from-git-cilium, from-git-stream) on this computer, a Mac or Linux with kvm; shows the cases as they pass, and writes the output to logs/cluster/; --again runs a test that has passed')]
 [positional-arguments]
 test cluster *FLAGS:
     @{{ nix_stock }} run --no-warn-dirty .#cluster-test -- test "$@"

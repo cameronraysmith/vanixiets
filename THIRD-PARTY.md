@@ -41,6 +41,7 @@ A patch is in this list because its context lines are code of the program that i
 | `packages/docs/src/fonts/*.woff2` | [Computer Modern Unicode](https://cm-unicode.sourceforge.io) 0.7.0 by Andrey V. Panov, in another container | SIL Open Font License 1.1, in `packages/docs/src/fonts/LICENSE-ComputerModernUnicode-OFL.txt` |
 | `packages/docs/src/assets/houston.webp` | the starter template of [Starlight](https://github.com/withastro/starlight) | MIT |
 | `packages/docs/public/nix-snowflake-colours.svg` and `packages/docs/public/favicon.svg`, with a smaller file size | the [NixOS logo](https://github.com/NixOS/branding) by Simon Frankau and Tim Cuthbertson | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| the snowflake in `docs-book/theme/favicon.svg`, in one flat blue, smaller and as part of a larger drawing | the "NixOS Logo" by Simon Frankau, Tim Cuthbertson and Daniel Baker, from [nixos/branding](https://github.com/NixOS/branding) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `modules/nixos/kanidm/matrix-logo.svg`, with a second color and a white ground | the logo of [Matrix](https://matrix.org) | a trademark of The Matrix.org Foundation, used under its [trademark policy](https://matrix.org/legal/trademark-policy/) |
 | `.github/CODE_OF_CONDUCT.md` | [Contributor Covenant](https://www.contributor-covenant.org) 2.1, named in the file | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
