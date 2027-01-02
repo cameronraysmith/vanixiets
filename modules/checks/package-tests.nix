@@ -79,7 +79,7 @@
         vanixiets-publish = [ "self-test" ];
         with-sops-identity = [ "integration" ];
       }
-      # pkgs/by-name/renovate and veil are packaged for x86_64-linux only.
+      # Packaged for x86_64-linux only.
       // lib.optionalAttrs (system == "x86_64-linux") {
         renovate = [ "version" ];
         veil = [
@@ -88,6 +88,7 @@
           "lists"
           "mutants"
         ];
+        sign-in-refusals = [ "counts" ];
       }
       # pkgs/by-name/tart-guest-agent is packaged for aarch64-darwin only.
       // lib.optionalAttrs (system == "aarch64-darwin") {
@@ -216,6 +217,10 @@
             };
             package-renovate-test-version.class = "small";
             package-secret-rotation-report-test-unit.class = "small";
+            package-sign-in-refusals-test-counts = {
+              class = "small";
+              measured = false;
+            };
             package-stack-land-test-integration.class = "small";
             package-terraform-from-main-test-integration.class = "small";
             package-vanixiets-root-test-directories = {

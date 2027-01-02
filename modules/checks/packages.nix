@@ -225,6 +225,10 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-sign-in-refusals = {
+              class = "small";
+              measured = false;
+            };
             package-tag-push-probe = {
               class = "medium";
               measured = false;

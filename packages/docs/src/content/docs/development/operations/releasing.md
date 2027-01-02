@@ -70,13 +70,13 @@ Otherwise one or more of these lines stand under the list of commits:
 | Line | Meaning | Do |
 |---|---|---|
 | `CHANGES KEYS OR WHO MAY RELEASE: <names>` | Each name is `sops/` or `vars/`, where some file changed, or a value that is different, new or gone, such as `fleetConvergence.signers`, whichever file sets it. Any change under `sops/` and `vars/` counts, because those files are encrypted and cannot be compared by meaning. After ten names the line gives only the number of the others. | Find the commit that made each change, and release only if you know why it was made. |
-| `<files> changed; the keys, signers and hosts are the same, the rest of the change is for review` | A file that holds these values changed, and the values are equal in both commits. What was not compared is the functions, which also decide what a server accepts, and the texts that only explain a value. | Read the changes to these files as you would any other. |
+| `<files> changed; the keys, signers and hosts are the same, the rest of the change is for review` | A file that holds these values, or that computes from them what a server accepts, changed, and the values are equal in both commits. What was not compared is the functions, which also decide what a server accepts, and the texts that only explain a value. | Read the changes to these files as you would any other. |
 | `CHANGES KEYS OR WHO MAY RELEASE: could not be compared (<reason>): <files>` | The values are unknown, because Nix could not evaluate one of the two commits, was not done after two minutes, or is missing. When none of the files that usually hold the values changed, the line ends in `; no file that usually holds them changed` instead of naming files. | Remove the cause and run the command again, or read the changes yourself. If the reason is an error in the new commit itself, do not release it: the servers could not evaluate it either. |
 
 To see the changes to the files that usually hold these values, in a clone of `sciexp/vanixiets` with the two commits that the list names:
 
 ```bash
-git diff <current release's commit> <new commit> -- sops vars modules/lib/fleet-convergence.nix 'modules/home/users/*/meta.nix'
+git diff <current release's commit> <new commit> -- sops vars modules/lib/fleet-convergence.nix modules/system/fleet-convergence.nix 'modules/home/users/*/meta.nix'
 ```
 
 If this shows nothing for a value that the line names, another file sets it: look through the whole difference, without the paths.
@@ -86,7 +86,7 @@ They include settings that are neither a key nor a signer, such as the time limi
 The comparison takes a few seconds, and up to a minute when Nix has to download the flake's inputs.
 
 These lines do not cover everything that decides which release a server accepts.
-`modules/system/fleet-convergence.nix` computes a part of it for each server from these values, and a change to that file alone prints no line.
+`modules/system/fleet-convergence.nix` computes a part of it for each server from these values, so a change to that file prints the line about a changed file, without saying what the servers will accept.
 The machine checks, which a commit has to pass before it is proposed, compare what each server's configuration accepts with the signers in `flake.lib.fleetConvergence`.
 
 To see the current release:

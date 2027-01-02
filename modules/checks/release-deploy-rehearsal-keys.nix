@@ -9,6 +9,7 @@ let
   # lines about keys that its release must print. A line that ends in `*` is
   # compared up to there.
   facts = "modules/lib/fleet-convergence.nix";
+  onServers = "modules/system/fleet-convergence.nix";
   strong = "  CHANGES KEYS OR WHO MAY RELEASE: ";
   same = "  ${facts} changed; the keys, signers and hosts are the same, the rest of the change is for review";
   inFile = file: script: says: { inherit file script says; };
@@ -51,6 +52,10 @@ let
   textOnly.text-changed = inFacts "s/a reason/another reason/" same;
   functionOnly.function-changed = inFacts "s/_: null/_: true/" same;
   withSecret.secret-and-text = inFacts "s/a reason/another reason/" "${strong}vars/\n${same}";
+  # What a server accepts is computed there, and no value holds it.
+  onServer.server-side-changed =
+    inFile onServers "s/first/second/"
+      "  ${onServers} changed; the keys, signers and hosts are the same, the rest of the change is for review";
   nothingToSay.readme-changed = inFile "README" "s/^/x/" "";
   failsToEvaluate = {
     inherit (setElsewhere) other-file-fails;
@@ -66,6 +71,7 @@ let
     // textOnly
     // functionOnly
     // withSecret
+    // onServer
     // failsToEvaluate;
   # For programs of their own: one that stops a comparison after a second, and
   # one built without nix.
@@ -106,12 +112,19 @@ let
       ];
       fails = [ "beside-out-path" ];
     };
+    server-side-unsaid = {
+      program = [
+        "    \"${onServers}\",\n"
+        ""
+      ];
+      fails = lib.attrNames onServer;
+    };
     equal-unsaid = {
       program = [
         "if files and not different:"
         "if False:"
       ];
-      fails = lib.attrNames (textOnly // functionOnly // withSecret);
+      fails = lib.attrNames (textOnly // functionOnly // withSecret // onServer);
     };
     incomparable-as-equal = {
       program = [
@@ -197,6 +210,8 @@ in
             };
           }
           EOF
+          mkdir -p work/${dirOf onServers}
+          echo '"first"' >work/${onServers}
           cat >work/${facts} <<'EOF'
           {
             signers = [ "key one" "key two" ];
