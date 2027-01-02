@@ -1,7 +1,7 @@
 {
   "name": "omnigraph-cookbooks",
-  "version": "848892d266bd717026801710946165078473c1b8",
-  "realizedVersion": "848892d266bd717026801710946165078473c1b8",
+  "version": "22060b05a0f150943a589f8a0f35ace4518d25f3",
+  "realizedVersion": "22060b05a0f150943a589f8a0f35ace4518d25f3",
   "source": {
     "gitCommit": {
       "owner": "ModernRelay",
@@ -18,7 +18,7 @@
             "repo": "omnigraph-cookbooks"
           }
         },
-        "hash": "sha256-QrtqBGKf9dGJAhdvzpdtJMBRpfKKCHAJDp3OE3oXhe0=",
+        "hash": "sha256-85fIigSlnrgl9zbeAJ7sCTGybTFgUJCOeTNLCsEeWXU=",
         "depsHash": {
           "none": {}
         }
